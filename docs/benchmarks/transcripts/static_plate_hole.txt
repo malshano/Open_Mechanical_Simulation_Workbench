@@ -1,0 +1,73 @@
+1. Start the Simulation Workbench window
+2. click 'New study… (home.new.static_structural)'
+3. type Plate with a hole into 'Name (newstudy.name)'
+4. click 'Create study (newstudy.create)'
+5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-struct\benchmarks\ui\cad\plate_hole.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. click the menu 'View'
+9. click the menu 'View'
+10. click 'Iso (viewbar.iso)'
+11. (picture of the window saved: static_plate_with_a_hole_1_geometry.jpg)
+12. click the step tab 'Setup'
+13. choose '＋ Add a material…' in the box '1 (setup.material.1)'
+14. type Structural steel 210 GPa into 'Name (materials.dialog.name)'
+15. type 7850.0 into 'Density [kg/m³] (materials.dialog.rho)'
+16. type 490.0 into 'Specific heat [J/(kg·K)] (materials.dialog.cp)'
+17. type 45.0 into 'Thermal conductivity [W/(m·K)] (materials.dialog.k)'
+18. type 210.0 into 'Young's modulus [GPa] (materials.dialog.E)'
+19. type 0.3 into 'Poisson's ratio [-] (materials.dialog.nu)'
+20. type 250.0 into 'Yield strength (optional) [MPa] (materials.dialog.Sy)'
+21. click 'Add the material (materials.dialog.ok)'
+22. click the view button 'Iso' to turn the model
+23. click the view button 'X' to turn the model
+24. click the view button 'X' to turn the model
+25. click the symmetry face x = 0 in the 3D view
+26. click the view button 'Iso' to turn the model
+27. click the symmetry face y = 0 in the 3D view with Ctrl held
+28. click the view button 'Iso' to turn the model
+29. click the view button 'X' to turn the model
+30. click the view button 'X' to turn the model
+31. click the view button 'Y' to turn the model
+32. click the view button 'Y' to turn the model
+33. click the view button 'Z' to turn the model
+34. click the view button 'Z' to turn the model
+35. click the mid-plane face z = 0 in the 3D view with Ctrl held
+36. choose 'Frictionless support / pin' in the box 'Add (setup.bc.add)'
+37. click the view button 'Iso' to turn the model
+38. click the loaded end face x = 75 in the 3D view
+39. choose 'Force' in the box 'Add (setup.bc.add)'
+40. type 1000.0 into 'Force x [N] (setup.bc.1.param.fx_N)'
+41. type 0 into 'Force z [N] (setup.bc.1.param.fz_N)'
+42. click 'Iso (viewbar.iso)'
+43. (picture of the window saved: static_plate_with_a_hole_2_setup.jpg)
+44. click the step tab 'Mesh'
+45. click 'Advanced sizes and defeaturing (mesh.sizes.toggle)'
+46. type 3.0 into 'Size max (mesh.size_max)'
+47. click 'Part sizing (0) (mesh.parts.toggle)'
+48. click 'Pick faces in the 3D view (mesh.part.pick_faces)'
+49. click the view button 'Iso' to turn the model
+50. click the the hole's face in the 3D view
+51. click '＋ Size the 1 selected face(s) (mesh.part.add_selected)'
+52. click 'Done' under the 3D view to stop picking faces
+53. type 0.3 into 'Size (mesh.part.0.size)'
+54. click 'Generate mesh (mesh.generate)'
+55. click the step tab 'Solve'
+56. click 'Run the simulation (solve.run)'
+57. click the step tab 'Results'
+58. click 'Summary (results.tab.summary)'
+59. click 'Z (viewbar.z)'
+60. (picture of the window saved: static_plate_with_a_hole_4_results_3.0mm_hole0.3.jpg)
+61. click the step tab 'Mesh'
+62. type 3.0 into 'Size max (mesh.size_max)'
+63. type 0.15 into 'Size (mesh.part.0.size)'
+64. click 'Regenerate mesh (mesh.generate)'
+65. click 'Z (viewbar.z)'
+66. (picture of the window saved: static_plate_with_a_hole_3_mesh.jpg)
+67. click 'Iso (viewbar.iso)'
+68. click the step tab 'Solve'
+69. click 'Run the simulation (solve.run)'
+70. click the step tab 'Results'
+71. click 'Summary (results.tab.summary)'
+72. click 'Z (viewbar.z)'
+73. (picture of the window saved: static_plate_with_a_hole_4_results_3.0mm_hole0.15.jpg)

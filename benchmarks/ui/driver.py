@@ -292,16 +292,23 @@ class UI:
                 self.wait_ms(120)
             p = p.parentWidget()
 
-    def _aim(self, w, need_enabled=True):
+    def _aim(self, w, need_enabled=True, refind=None):
         """Scroll the control into view and find the pointer position at its middle where it really is the widget under the pointer
-        (the panels draw themselves again and scroll for a moment after an action: look again until it is steady)."""
+        (the panels draw themselves again and scroll for a moment after an action: look again until it is steady). Returns (widget, pos, under):
+        the widget may be a newer one when the panel was drawn again meanwhile."""
         err = None
-        for _ in range(8):
-            self._scroll_into_view(w)
-            self._usable(w, need_enabled)
-            pos = self._centre(w)
+        for _ in range(10):
             try:
-                return pos, self._check_hit(w, pos)
+                self._scroll_into_view(w)
+                self._usable(w, need_enabled)
+                pos = self._centre(w)
+                return w, pos, self._check_hit(w, pos)
+            except RuntimeError as e:                     # (the control was deleted by a redraw of the panel: find its successor)
+                err = e
+                if refind is None:
+                    raise
+                self.wait_ms(250)
+                w = refind()
             except UIError as e:
                 err = e
                 self.wait_ms(250)
@@ -324,7 +331,15 @@ class UI:
         raise UIError(f"'{self._describe(w)}' is covered by '{self._describe(under)}' at the pointer position")
 
     def _describe(self, w) -> str:
-        return (str(w.property("wid") or "") or w.objectName() or self._label(w) or type(w).__name__)
+        """How a person would call the control: its text, or its accessible name ('Force z [N]'), with the id in brackets for the transcript."""
+        from PySide6.QtWidgets import QAbstractButton, QLabel
+        wid = str(w.property("wid") or "") or w.objectName()
+        name = self._label(w) if isinstance(w, (QAbstractButton, QLabel)) else ""
+        name = name or w.accessibleName() or ""
+        name = " ".join(name.replace("▼", "").replace("▶", "").split())[:60]
+        if name and wid and name != wid:
+            return f"{name} ({wid})"
+        return name or wid or type(w).__name__
 
     def _usable(self, w, need_enabled=True):
         if not w.isVisible():
@@ -337,9 +352,9 @@ class UI:
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
         w = self.find(target, cls=cls, nth=nth)
-        pos, under = self._aim(w)
+        w, pos, under = self._aim(w, refind=lambda: self.find(target, cls=cls, nth=nth))
         if log:
-            self.log(note or f"click '{self._describe(w)}'" if not isinstance(target, str) else (note or f"click {target}"))
+            self.log(note or f"click '{self._describe(w)}'")
         QTest.mouseMove(under, under.mapFromGlobal(w.mapToGlobal(pos)))
         self.wait_ms(30)
         if double:
@@ -413,12 +428,13 @@ class UI:
         from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QAbstractSpinBox, QLineEdit
         w = self.field_near_label(label, cls=cls, below=below) if label else self.find(target, cls=cls)
-        nm = label or (target if isinstance(target, str) else self._describe(w))
-        self.log(f"type {text} into {nm}")
+        nm = label or self._describe(w)
+        self.log(f"type {text} into '{nm}'")
         edit = w.lineEdit() if isinstance(w, QAbstractSpinBox) else w
         if not isinstance(edit, QLineEdit) and not isinstance(w, QLineEdit):
             raise UIError(f"'{nm}' is not a text box")
-        pos, _ = self._aim(w)
+        w, pos, _ = self._aim(w, refind=lambda: self.find(target, cls=cls) if not label else self.field_near_label(label, cls=cls, below=below))
+        edit = w.lineEdit() if isinstance(w, QAbstractSpinBox) else w
         QTest.mouseMove(w, pos)
         QTest.mouseClick(w, Qt.LeftButton, Qt.NoModifier, pos)
         self.wait_ms(30)
@@ -435,19 +451,23 @@ class UI:
         from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QApplication, QComboBox
         w = self.field_near_label(label, cls=QComboBox, below=below) if label else self.find(target, cls=QComboBox)
-        nm = label or (target if isinstance(target, str) else self._describe(w))
+        nm = label or self._describe(w)
         idx = w.findText(str(item))
         if idx < 0:
             idx = next((i for i in range(w.count()) if str(item).lower() in w.itemText(i).lower()), -1)
         if idx < 0:
             raise UIError(f"'{nm}' has no item '{item}'; its items: {[w.itemText(i) for i in range(w.count())]}")
-        self.log(f"choose '{w.itemText(idx)}' in {nm}")
-        pos, _ = self._aim(w)
-        QTest.mouseMove(w, pos)
-        QTest.mouseClick(w, Qt.LeftButton, Qt.NoModifier, pos)
-        self.wait_ms(250)
-        view = w.view()
-        if not view.isVisible():
+        self.log(f"choose '{w.itemText(idx)}' in the box '{nm}'")
+        for attempt in range(3):                      # (a click that arrives while the panel is being drawn again opens nothing: click again)
+            w, pos, _ = self._aim(w, refind=lambda: self.find(target, cls=QComboBox) if not label else self.field_near_label(label, cls=QComboBox, below=below))
+            QTest.mouseMove(w, pos)
+            QTest.mouseClick(w, Qt.LeftButton, Qt.NoModifier, pos)
+            self.wait_ms(300)
+            view = w.view()
+            if view.isVisible():
+                break
+            self.wait_ms(400)
+        else:
             raise UIError(f"'{nm}' did not open its list")
         view.scrollTo(view.model().index(idx, 0))
         self.wait_ms(80)
@@ -540,8 +560,8 @@ class UI:
                 continue
             if not (2 <= x < self.view.iren.width() - 2 and 2 <= y < self.view.iren.height() - 2):
                 continue
-            h = self.view.pick_ray(*self.view.screen_ray(x, y))
-            if h and h.get("kind") == "face" and h.get("face") == face_id:
+            if all((lambda h: bool(h) and h.get("kind") == "face" and h.get("face") == face_id)(self.view.pick_ray(*self.view.screen_ray(x + ox, y + oy)))
+                   for ox, oy in ((0, 0), (-2, 0), (2, 0), (0, -2), (0, 2))):       # (a spot with some room round it: a sliver of a few pixels is missed by a hand)
                 return x, y
         return None
 
@@ -557,7 +577,52 @@ class UI:
             if pt is not None:
                 self.click_3d(px=pt, add=add, note=f"click the {label} in the 3D view" + (" with Ctrl held" if add else ""))
                 return pt
-        raise UIError(f"the face {face_id} cannot be seen from any of the standard views")
+        # (a small face: zoom in on it with the mouse wheel)
+        for _ in range(4):
+            f = next(f for f in self.engine.project().faces() if f["id"] == face_id)
+            try:
+                px = self.screen_of(f["centroid"])
+            except Exception:  # noqa: BLE001
+                break
+            self.scroll_3d(2, px=px)
+            pt = self.face_screen_point(face_id)
+            if pt is not None:
+                self.click_3d(px=pt, add=add, note=f"click the {label} in the 3D view" + (" with Ctrl held" if add else ""))
+                return pt
+        # (still hidden: turn the model with the mouse, as a person does, from the isometric view, until the face can be clicked)
+        self.click("viewbar.iso", note="click the view button 'Iso'")
+        iren = self.view.iren
+        cx, cy = iren.width() // 2, iren.height() // 2
+        for dx, dy in ((-160, 0), (-320, 0), (160, 0), (320, 0), (0, -120), (0, 120), (-200, -100), (200, -100), (-200, 100), (200, 100)):
+            self.drag_3d((cx, cy + 60), (cx + dx, cy + 60 + dy), note=f"turn the model: drag the mouse in the 3D view by ({dx}, {dy}) pixels")
+            self.wait_ms(300)
+            pt = self.face_screen_point(face_id)
+            if pt is not None:
+                self.click_3d(px=pt, add=add, note=f"click the {label} in the 3D view" + (" with Ctrl held" if add else ""))
+                return pt
+            self.click("viewbar.iso", note="click the view button 'Iso'")
+        raise UIError(f"the face {face_id} cannot be seen from the standard views or by turning the model")
+
+    def click_surface_near(self, point, radius_px=60, step=2, note=None):
+        """Click the drawn result at the spot closest to a 3D point (world coordinates): the picture may be drawn deformed, so the pixels around the
+        point's screen position are searched for the hit that is nearest to it, as a person aims at the part of the picture they mean."""
+        import numpy as np
+        cx, cy = self.screen_of(point)
+        pt = np.asarray(point, float)
+        best = None
+        for dy in range(-radius_px, radius_px + 1, step):
+            for dx in range(-radius_px, radius_px + 1, step):
+                x, y = cx + dx, cy + dy
+                if not (2 <= x < self.view.iren.width() - 2 and 2 <= y < self.view.iren.height() - 2):
+                    continue
+                h = self.view.pick_ray(*self.view.screen_ray(x, y))
+                if h and h.get("kind") == "surface":
+                    d = float(np.linalg.norm(np.asarray(h["point"], float) - pt))
+                    if best is None or d < best[0]:
+                        best = (d, x, y)
+        if best is None:
+            raise UIError(f"no result surface near the screen position of {tuple(point)}")
+        return self.click_3d(px=(best[1], best[2]), note=note or f"click the result in the 3D view at screen ({best[1]}, {best[2]})")
 
     def drag_3d(self, start_px, end_px, steps=10, note=None):
         """Press at start, move in steps, release at end (a handle, or the camera)."""
