@@ -342,3 +342,25 @@ def test_a_keep_solid_face_keeps_a_pad_of_real_thickness_but_supports_and_loads_
     pb.grow_kept(0.2)                                                                             # idempotent and reversible: it is the radius that decides
     assert n0 < int(pb.passive.sum()) < n_big
     assert "Pad" in pb.owners and len(pb.owners["Pad"]) > 1
+
+
+def test_a_first_solution_that_is_only_good_to_a_few_digits_is_refined_not_refused(monkeypatch):
+    """Found by the UI benchmark: a thin 150 x 50 slab sometimes came back from the sparse solver good to 2e-5 only, and the run was refused with 'the supports do not hold the
+    part'. One or two steps of iterative refinement bring it to full accuracy; a part that really is free is still refused."""
+    from simwb.topopt import simp
+    mesh, props, bcs = _cantilever()
+    pb = build(mesh, props, bcs)
+    opt = Optimiser(pb, Settings(volume_fraction=0.4, radius=0.3), log=QUIET)
+    good = simp._factor_solve
+    calls = {"n": 0}
+
+    def poor_first(K, rhs, log):
+        calls["n"] += 1
+        x = good(K, rhs, log)
+        return x * (1.0 + 3e-4) if calls["n"] == 1 else x             # (the first solution is 3e-4 too large: a residual of about 3e-4)
+    monkeypatch.setattr(simp, "_factor_solve", poor_first)
+    u, _ = opt.solve(np.ones(pb.n), opt._solid)
+    assert calls["n"] >= 2                                            # (it was refined)
+    monkeypatch.setattr(simp, "_factor_solve", good)
+    u2, _ = opt.solve(np.ones(pb.n), opt._solid)
+    assert np.allclose(u, u2, rtol=1e-6, atol=1e-12 * np.abs(u2).max())

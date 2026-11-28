@@ -99,6 +99,15 @@ def labels(ui, containing=None) -> list[str]:
     return out
 
 
+def card_text(ui, target) -> str:
+    """The text of a note card (a frame holding labels): what a person reads in it."""
+    from PySide6.QtWidgets import QLabel
+    w = ui.find(target)
+    if isinstance(w, QLabel):
+        return re.sub(r"<[^>]+>", " ", w.text())
+    return " ".join(re.sub(r"<[^>]+>", " ", x.text()) for x in w.findChildren(QLabel))
+
+
 def number(text: str) -> float:
     m = re.search(r"[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?", text.replace(",", ""))
     return float(m.group(0))
@@ -317,16 +326,46 @@ def _answer_save_dialog(path: str, pid: int, stop, timeout: float) -> bool:
             edits = [c for c in kids(dlg) if cls(c) == "Edit" and u.IsWindowVisible(c)]
             if not edits:
                 continue
-            time.sleep(0.6)
-            named = [c for c in edits if text(c).strip()] or edits
-            u.SendMessageW(named[0], WM_SETTEXT, 0, ctypes.c_wchar_p(path))
+            time.sleep(0.8)
+            u.SetForegroundWindow(dlg)
             time.sleep(0.3)
-            ok = u.GetDlgItem(dlg, 1)
-            if ok:
-                u.SendMessageW(ok, BM_CLICK, 0, 0)
-                return True
+            _send_keys(ctypes, wintypes, u, path)                 # (the keyboard: Ctrl+A, the characters, Enter - a message to the box does not reach the dialog's own state)
+            return True
         time.sleep(0.2)
     return False
+
+
+def _send_keys(ctypes, wintypes, u, text):
+    """Real keyboard input (SendInput): Ctrl+A, then every character of text, then Enter, into the window that has the focus."""
+    KEYEVENTF_KEYUP, KEYEVENTF_UNICODE = 0x0002, 0x0004
+    VK_CONTROL, VK_RETURN, VK_A = 0x11, 0x0D, 0x41
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class _U(ctypes.Union):
+        _fields_ = [("ki", KEYBDINPUT), ("mi", MOUSEINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+
+    def key(vk=0, scan=0, flags=0):
+        i = INPUT(1, _U(ki=KEYBDINPUT(vk, scan, flags, 0, 0)))
+        u.SendInput(1, ctypes.byref(i), ctypes.sizeof(INPUT))
+        time.sleep(0.012)
+    key(VK_CONTROL)
+    key(VK_A)
+    key(VK_A, 0, KEYEVENTF_KEYUP)
+    key(VK_CONTROL, 0, KEYEVENTF_KEYUP)
+    for ch in text:
+        key(0, ord(ch), KEYEVENTF_UNICODE)
+        key(0, ord(ch), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)
+    time.sleep(0.2)
+    key(VK_RETURN)
+    key(VK_RETURN, 0, KEYEVENTF_KEYUP)
 
 
 def click_and_save_as(ui, target, path, timeout=40.0):

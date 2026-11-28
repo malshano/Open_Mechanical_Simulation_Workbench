@@ -4,7 +4,7 @@
   "radius_mm": 3.0,
   "version": {
     "simwb": "0.4.0b5",
-    "git": "7e9ad5d"
+    "git": "7daf050"
   },
   "ok": true,
   "mirror_planes": [
@@ -53,16 +53,16 @@
       ]
     ]
   ],
-  "mesh_stats": " 9,876  cells · 3,304 nodes · near-wall 1 mm, bulk 1 mm quality: min 0.34, mean 0.74, 0 poor cells",
-  "preflight": "Ready: 9,876 elements, smallest feature 3.2 mm (3.0 element sizes), needs about 0.1 GB of memory; 0 % of the mass is kept solid round supports and loads.The smallest feature size (3 mm) is below 3 element sizes, so it was raised to 3.2 mm: a member must be several cells wide, or the shape and its stiffness depend on the mesh. Use a finer mesh for finer members.The walls are about 0.9 mm thick and ",
+  "mesh_stats": " 9,967  cells · 3,318 nodes · near-wall 1 mm, bulk 1 mm quality: min 0.33, mean 0.82, 0 poor cells",
+  "preflight": "Ready: 9,967 elements, smallest feature 3.2 mm (3.0 element sizes), needs about 0.1 GB of memory; 0 % of the mass is kept solid round supports and loads.The smallest feature size (3 mm) is below 3 element sizes, so it was raised to 3.2 mm: a member must be several cells wide, or the shape and its stiffness depend on the mesh. Use a finer mesh for finer members.The walls are about 0.9 mm thick and ",
   "solve_state_text": "Done. The results are ready.",
   "solver_state": "Done. The results are ready.",
   "headline": "A stiff shape for these loads: it keeps 50 % of the mass (0.6 g of 1.2 g) and, by the optimiser's estimate, 62 % of the stiffness of the solid part. A concept: its stress has not been checked.",
-  "compliance_text": "Compliance (the loads times the movement under them): 92.4 J for this shape, 57.008 J for the solid part, by the optimiser's linear elements. Lower is stiffer.",
-  "window_compliance_J": 92.4,
-  "window_solid_compliance_J": 57.008,
-  "compliance_dimensionless": 184.8,
-  "solid_dimensionless": 114.016,
+  "compliance_text": "Compliance (the loads times the movement under them): 92.379 J for this shape, 57.028 J for the solid part, by the optimiser's linear elements. Lower is stiffer.",
+  "window_compliance_J": 92.379,
+  "window_solid_compliance_J": 57.028,
+  "compliance_dimensionless": 184.758,
+  "solid_dimensionless": 114.056,
   "tiles": [
     "A stiff shape for these loads: it keeps 50 % of the mass (0.6 g of 1.2 g) and, by the optimiser's estimate, 62 % of the stiffness of the solid part. A concept: its stress has not been checked.",
     "• The smallest feature size (3 mm) is below 3 element sizes, so it was raised to 3.2 mm: a member must be several cells wide, or the shape and its stiffness depend on the mesh. Use a finer mesh for finer members.",
@@ -73,9 +73,11 @@
   ],
   "threshold_text": "At this threshold the picture holds 50 % of the part's volume (0.6 g). The run was set to keep 50 %; the sharp shape at 50 % holds 50 %.",
   "threshold_value": "50 %",
-  "stl_status": "Saved 3,746 triangles to C:/Github/MechanicalSimulationWorkbench-bench-thermal/Half-MBB-beam-60x20-shape.stl",
-  "stl_bytes": null,
-  "check_text": "A stiff shape for these loads: it keeps 50 % of the mass (0.6 g of 1.2 g) and, by the optimiser's estimate, 62 % of the stiffness of the solid part. A concept: its stress has not been checked. • The smallest feature size (3 mm) is below 3 element sizes, so it was raised to 3.2 mm: a member must be several cells wide, or the shape and its stiffness depend on the mesh. Use a finer mesh for finer members. Compliance (the loads times the movement under them): 92.4 J for this shape, 57.008 J for the solid part, by the optimiser's linear elements. Lower is stiffer. On this mesh the optimiser's linear elements read 2 % stiffer than the quadratic ones of the Static structural study. 'Stiffness kept'",
+  "stl_status": "",
+  "stl_bytes": 187384,
+  "stl_triangles": 3746,
+  "check_text": "A stiff shape for these loads: it keeps 50 % of the mass (0.6 g of 1.2 g) and, by the optimiser's estimate, 62 % of the stiffness of the solid part. A concept: its stress has not been checked. • The smallest feature size (3 mm) is below 3 element sizes, so it was raised to 3.2 mm: a member must be several cells wide, or the shape and its stiffness depend on the mesh. Use a finer mesh for finer members. Compliance (the loads times the movement under them): 92.379 J for this shape, 57.028 J for the solid part, by the optimiser's linear elements. Lower is stiffer. On this mesh the optimiser's linear elements read 2 % stiffer than the quadratic ones of the Static structural study. 'Stiffness kept' compares the optimised part with the solid part in the same model, so the two errors largely cancel; absolute deflections need the static study. This is a concept shape, not a finished part. It is ",
+  "check_result": "Max von Mises stress 2735.5 MPa; largest movement 89.0902 mm (the solid part: 1715.6 MPa, 58.2115 mm). Stiffness kept: 65 % with quadratic elements, 62 % as the optimiser predicted. Stress at the held faces and under the loads depends on the mesh (a point load has no finite stress): read the peaks there as indicative; the unaveraged peak is 6277.2 MPa. The shape at a threshold depends on thin members near it: check at 30 %, 50 % and 70 % to see how much the answer moves. Body 1: no yield strength for this material (brittle or composite): judge the stress against its datasheet strength. The largest deflection (89.1 mm) is more than 2 % of the part size: small-deflection (linear) theory becomes inaccurate. Unaveraged peak stress 6.28e+03 MPa vs 2.74e+03 MPa averaged: a sharp corner or a point load concentrates stress there - refine the mesh locally (or add a fillet) before trusting the peak. Estimated stress error 18 % (energy norm): the mesh is too coarse for the stress field - use a finer preset, or part sizing on the highly stressed faces. The field 'Stress error estimate' shows where.",
   "transcript": [
     "1. Start the Simulation Workbench window",
     "2. click home.new.topology_optimization",
@@ -146,10 +148,9 @@
     "67. click viewbar.y",
     "68. drag the slider results.topopt.threshold to 50 %",
     "69. (picture of the window saved: topopt_mbb_60x20_r3_6_shape.jpg)",
-    "70. (the file dialog opens) type the path C:\\Users\\malsh\\AppData\\Local\\Temp\\bench_stl_jl4cwuwa\\topopt_mbb_60x20_r3.stl into the 'File name' box and press Open",
+    "70. (the save dialog opens) type the path C:\\Users\\malsh\\AppData\\Local\\Temp\\bench_stl_1vu4_uo4\\topopt_mbb_60x20_r3.stl into the 'File name' box and press Save",
     "71. click results.topopt.stl",
-    "72. (the dialog above is the save dialog: the file name was typed and Save pressed)",
-    "73. click results.topopt.check",
-    "74. (picture of the window saved: topopt_mbb_60x20_r3_7_check.jpg)"
+    "72. click results.topopt.check",
+    "73. (picture of the window saved: topopt_mbb_60x20_r3_7_check.jpg)"
   ]
 }

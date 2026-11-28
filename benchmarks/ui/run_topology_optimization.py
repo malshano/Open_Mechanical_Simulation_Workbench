@@ -105,6 +105,11 @@ def run(mesh, radius, max_iter=None, out_dir=None):
         ui.shot(f"{tag}_3_mesh", folder=IMG)
         ui.click_step("Solve")
         result["preflight"] = " ".join(H.labels(ui, "elements") + H.labels(ui, "Ready"))[:400]
+        try:
+            ui.wait_until(lambda: ui.find("solve.run").isEnabled(), 90, "the Find the shape button (the check of the run takes a few seconds)")
+        except UIError:
+            result["preflight_blocked"] = " ".join(H.labels(ui, "cannot start") + H.labels(ui, "Fix before"))[:600]
+            raise
         ui.click("solve.run")
         ui.wait_ms(1500)
         wait_for_run(ui)
@@ -185,7 +190,7 @@ def read_results(ui, nx, nz, tag):
     ui.wait_idle(600)
     ui.wait_until(lambda: ui.exists("results.topopt.check.result"), 120, "the result of the check")
     out["check_text"] = " ".join(H.labels(ui, "stiff"))[:900]
-    out["check_result"] = ui.text_of("results.topopt.check.result") if ui.exists("results.topopt.check.result") else ""
+    out["check_result"] = H.card_text(ui, "results.topopt.check.result") if ui.exists("results.topopt.check.result") else ""
     ui.shot(f"{tag}_7_check", folder=IMG)
     return out
 

@@ -74,8 +74,7 @@
 74. click viewbar.y
 75. drag the slider results.topopt.threshold to 50 %
 76. (picture of the window saved: topopt_mbb_150x50_r4p5_6_shape.jpg)
-77. (the file dialog opens) type the path C:\Users\malsh\AppData\Local\Temp\bench_stl__dqw1bmr\topopt_mbb_150x50_r4p5.stl into the 'File name' box and press Open
+77. (the save dialog opens) type the path C:\Users\malsh\AppData\Local\Temp\bench_stl_hex2c_tw\topopt_mbb_150x50_r4p5.stl into the 'File name' box and press Save
 78. click results.topopt.stl
-79. (the dialog above is the save dialog: the file name was typed and Save pressed)
-80. click results.topopt.check
-81. (picture of the window saved: topopt_mbb_150x50_r4p5_7_check.jpg)
+79. click results.topopt.check
+80. (picture of the window saved: topopt_mbb_150x50_r4p5_7_check.jpg)

@@ -199,6 +199,14 @@ class Optimiser:
         if not np.all(np.isfinite(uf)):
             raise ProblemError(loose)
         rel = float(np.linalg.norm(Kff @ uf - rhs) / max(np.linalg.norm(rhs), 1e-300))
+        for _ in range(2):                                           # (a thin slab is badly conditioned: the first solution can be good to only 4 or 5 digits, one or two
+            if rel <= 1e-5:                                          # steps of iterative refinement make it good, where a part that really is free stays far off)
+                break
+            try:
+                uf = uf + _factor_solve(Kff, rhs - Kff @ uf, lambda *_: None)
+            except Exception:  # noqa: BLE001
+                break
+            rel = float(np.linalg.norm(Kff @ uf - rhs) / max(np.linalg.norm(rhs), 1e-300))
         if rel > 1e-5:
             raise ProblemError(loose + f" (the equations could only be solved to {rel:.0e})")
         u[fr] = uf
