@@ -1,0 +1,47 @@
+1. Start the Simulation Workbench window
+2. click home.new.heat_conduction
+3. type Wall, two fixed temperatures into newstudy.name
+4. click newstudy.create
+5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-thermal\benchmarks\ui\cad\slab_100x20x20.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. (picture of the window saved: heat_slab_fixed_coarse_1_geometry.jpg)
+9. click the step tab 'Setup'
+10. click setup.body.1.use_default
+11. click viewbar.x
+12. click viewbar.x
+13. click the 3D view at screen (352, 238)
+14. choose 'Fixed temperature' in setup.bc.add
+15. type 100 into setup.bc.0.param.T
+16. click viewbar.x
+17. click the 3D view at screen (352, 238)
+18. choose 'Fixed temperature' in setup.bc.add
+19. type 20 into setup.bc.1.param.T
+20. click viewbar.iso
+21. (picture of the window saved: heat_slab_fixed_coarse_2_setup.jpg)
+22. click the step tab 'Mesh'
+23. click mesh.preset.coarse
+24. click mesh.generate
+25. (picture of the window saved: heat_slab_fixed_coarse_3_mesh.jpg)
+26. click the step tab 'Solve'
+27. click solve.run
+28. click solve.results
+29. (picture of the window saved: heat_slab_fixed_coarse_4_results.jpg)
+30. click the step tab 'Results'
+31. click results.tab.probe
+32. click viewbar.probe
+33. click viewbar.y
+34. click viewbar.y
+35. click the 3D view at screen (263, 182)
+36. click the 3D view at screen (352, 182)
+37. click the 3D view at screen (442, 182)
+38. type 25 into results.pin.0.x
+39. type 0 into results.pin.0.y
+40. type 10 into results.pin.0.z
+41. type 50 into results.pin.1.x
+42. type 0 into results.pin.1.y
+43. type 10 into results.pin.1.z
+44. type 75 into results.pin.2.x
+45. type 0 into results.pin.2.y
+46. type 10 into results.pin.2.z
+47. (picture of the window saved: heat_slab_fixed_coarse_5_probe.jpg)
