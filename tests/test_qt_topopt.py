@@ -108,6 +108,9 @@ def test_the_shape_is_found_drawn_and_explained(topo):
     nxt = _text(c, "results.topopt.next")
     assert "finished part" in nxt                                                          # (honest: not a finished part)
     assert "stress" in _text(c, "results.topopt.headline") and "concept" in _text(c, "results.topopt.headline")
+    comp = _text(c, "results.topopt.compliance")                                                    # (the compliance itself, the number a paper prints: found missing by the UI benchmark)
+    t = c.engine.state()["solve"]["summary"]["topopt"]
+    assert f"{t['compliance']:.5g} J" in comp and f"{t['compliance_solid']:.5g} J" in comp and t["compliance"] > t["compliance_solid"]
     assert c.widget_do("results.topopt.check")["visible"] and c.widget_do("results.topopt.stl")["visible"]   # (the way on is under the headline)
     assert "Read before you rely" in _text(c, "results.topopt.cautions")
     shown = _text(c, "results.topopt.threshold.text")

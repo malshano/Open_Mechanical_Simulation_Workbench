@@ -520,6 +520,7 @@ class SetupPanel(_Panel):
             self.view.set_selection(bc.get("faces", []) if bc else [])
         else:
             self.view.set_selection([])
+            self.last_selection = []          # (picking is over: a condition added next must not take the faces the last one was given)
         self.engine.changed.emit()
 
     def set_bc_faces(self, bid, ids):

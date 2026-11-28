@@ -1323,6 +1323,9 @@ class ResultsPanel(_Panel):
                 self._display_changed()
         sl.valueChanged.connect(update)
         update()
+        if t.get("compliance") and t.get("compliance_solid"):          # (the number that papers print: loads times the displacement where they act)
+            lay.addWidget(wid(self._wrapped(f"Compliance (the loads times the movement under them): {t['compliance']:.5g} J for this shape, {t['compliance_solid']:.5g} J for the solid "
+                                            "part, by the optimiser's linear elements. Lower is stiffer."), "results.topopt.compliance"))
         lay.addWidget(self._wrapped("Colours show the density: 0 is empty and 1 is solid. In-between values are material the optimiser could not decide on; "
                              f"{100 * (t.get('grey_fraction') or 0):.0f} % of the changeable material is in between here."))
         hist = t.get("history") or []

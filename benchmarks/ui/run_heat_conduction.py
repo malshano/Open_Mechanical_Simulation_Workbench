@@ -230,32 +230,41 @@ def read_results(ui, case, steps, meas, tag):
     return out
 
 
-def read_transient(ui, meas, tag, out):
-    """Pin A at the mid plane (x = 0) and B on the cooled face, at three saved times chosen with the time slider."""
-    ui.click_step("Results")
+def place_plate_pins(ui, meas):
+    """Probe A at the mid plane (x = 0), probe B on the cooled face (x = L): click, then type the exact position. (Moving the time slider clears the probes: they are
+    placed again at every time.)"""
     ui.click("results.tab.probe")
-    ui.click("viewbar.probe")
+    if not ui.find("results.probe").isChecked():
+        ui.click("viewbar.probe")
     H.look_from(ui, *meas["pin_view"])
     ui.click_3d((0.0, 0.01, 0.01))
-    ui.click_3d((0.0, 0.015, 0.012))
+    H.look_from(ui, "x", "+")
+    ui.click_3d((PLATE["L"], 0.005, 0.004))          # (not at the middle: the first probe's ball is behind it on the screen; its position is typed below)
     ui.wait_ms(600)
     for i, p in enumerate(meas["pins"]):
         H.move_pin(ui, i, *p)
+
+
+def read_transient(ui, meas, tag, out):
+    """The centre and the cooled face of the wall at three saved times chosen with the time slider (Display tab), read with the probe (Probe tab)."""
+    ui.click_step("Results")
     out["times"] = []
     for frac in meas["times"]:
+        ui.click("results.tab.display")                  # (the time slider is on the Display tab, the probe list on the Probe tab)
         ui.drag_slider("results.time.slider", frac)
         ui.wait_ms(900)
-        label = ui.text_of("results.time.label")
-        t = H.number(re.search(r"[-+\d.]+ ?s", label).group(0)) if re.search(r"[-+\d.]+ ?s", label) else None
+        label = re.sub(r"<[^>]+>", "", ui.text_of("results.time.label"))
+        m = re.search(r"Time ([\d.]+) s", label)
+        t = float(m.group(1)) if m else None
+        place_plate_pins(ui, meas)
         pv = H.pins(ui)
         row = {"label": label, "t_s": t, "pins": pv}
-        if t is not None and pv:
+        if t is not None and len(pv) >= 2:
             row["T_centre_ref"], row["T_surface_ref"] = meas["T_ref"](t, 0.0), meas["T_ref"](t, 1.0)
             row["error_centre_K"] = pv[0]["value"] - row["T_centre_ref"]
-            if len(pv) > 1:
-                row["error_surface_K"] = pv[1]["value"] - row["T_surface_ref"]
+            row["error_surface_K"] = pv[1]["value"] - row["T_surface_ref"]
         out["times"].append(row)
-        ui.shot(f"{tag}_5_probe_{int(frac * 100):03d}", folder=IMG)
+        ui.shot(f"{tag}_5_probe_{int(round(frac * 100)):03d}", folder=IMG)
     return out
 
 

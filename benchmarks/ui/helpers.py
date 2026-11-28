@@ -31,34 +31,35 @@ def _retry_find(self, target, *a, **k):
             self.wait_ms(250)
 
 
-def _retry_click(self, *a, **k):
-    for i in range(6):
-        try:
-            return _orig_click(self, *a, **k)
-        except UIError as e:
-            if i == 5 or not any(s in str(e) for s in ("nothing is under", "covered", "not visible", "disabled")):
-                raise
-            self.wait_ms(500)
-        except RuntimeError as e:                        # (the widget was deleted by a rebuild between looking it up and clicking it)
-            if i == 5 or "already deleted" not in str(e):
-                raise
-            self.wait_ms(400)
+_RETRY_WORDS = ("nothing is under", "covered", "not visible", "disabled")
 
 
-def _retry_choose(self, *a, **k):
-    for i in range(6):
-        n = len(self.lines)
-        try:
-            return _orig_choose(self, *a, **k)
-        except RuntimeError as e:
-            if "already deleted" not in str(e):
-                raise
-            if len(self.lines) > n:                      # the item was clicked; the panel rebuilt itself and the drop-down list is gone
-                return
-            self.wait_ms(400)
+def _retrying(orig):
+    """Run a driver action; when the panel is being rebuilt (the control is gone, covered or not yet shown) wait and do it again, and drop the failed
+    attempt's line from the transcript so that it lists each action once."""
+    def run(self, *a, **k):
+        for i in range(6):
+            n, cnt = len(self.lines), self.n
+            try:
+                return orig(self, *a, **k)
+            except UIError as e:
+                if i == 5 or not any(s in str(e) for s in _RETRY_WORDS):
+                    raise
+            except RuntimeError as e:                       # (the widget was deleted by a rebuild between looking it up and using it)
+                if "already deleted" not in str(e):
+                    raise
+                if orig is _orig_choose and len(self.lines) > n:    # (the item of a drop-down list was clicked; the list is gone because the panel rebuilt)
+                    return
+                if i == 5:
+                    raise
+            del self.lines[n:]
+            self.n = cnt
+            self.wait_ms(600)
+    return run
 
 
-UI.find, UI.click, UI.choose = _retry_find, _retry_click, _retry_choose
+_orig_type = UI.type_into
+UI.find, UI.click, UI.choose, UI.type_into = _retry_find, _retrying(_orig_click), _retrying(_orig_choose), _retrying(_orig_type)
 
 
 def code_version() -> dict:
