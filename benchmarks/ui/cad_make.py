@@ -31,6 +31,16 @@ def mbb(nx, nz, t=2.0, patch=1.0):
     gmsh.model.occ.synchronize()
 
 
+def cavity(L=50.0, depth=10.0, plate=3.0):
+    """A differentially heated square cavity as the electronics-cooling study can take it: the air between two copper plates (x: the hot plate -plate..0, the air 0..L, the cold
+    plate L..L+plate), L high (z) and `depth` deep (y). Three solids that touch (the window fragments them, so the faces are shared)."""
+    gmsh.clear()
+    gmsh.model.occ.addBox(-plate, 0, 0, plate, depth, L)
+    gmsh.model.occ.addBox(0, 0, 0, L, depth, L)
+    gmsh.model.occ.addBox(L, 0, 0, plate, depth, L)
+    gmsh.model.occ.synchronize()
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     gmsh.initialize()
@@ -39,6 +49,9 @@ def main():
         mbb(nx, nz)
         gmsh.write(str(OUT / f"mbb_{nx}x{nz}.step"))
         print("wrote", OUT / f"mbb_{nx}x{nz}.step")
+    cavity()
+    gmsh.write(str(OUT / "cavity_50mm.step"))
+    print("wrote", OUT / "cavity_50mm.step")
     for name, (x, y, z) in BOXES.items():
         gmsh.clear()
         gmsh.model.occ.addBox(0, 0, 0, x, y, z)

@@ -267,3 +267,93 @@ def zoom_to(ui, point, px_per_mm=14.0, axis_dir=(1, 0, 0), max_wheel=14):
         ui.scroll_3d(1, px=(int(cx), int(cy)))
         n += 1
     return scale()
+
+
+def _answer_save_dialog(path: str, pid: int, stop, timeout: float) -> bool:
+    """Win32, like the driver's answer to the open dialog, for a save dialog: the file-name box is the Edit that holds the suggested name; its text is replaced by
+    the path and the Save button (id 1) is pressed."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    WM_SETTEXT, BM_CLICK = 0x000C, 0x00F5
+    cb_t = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def own_dialogs():
+        found = []
+
+        def cb(h, _):
+            p = wintypes.DWORD()
+            u.GetWindowThreadProcessId(h, ctypes.byref(p))
+            if p.value == pid and u.IsWindowVisible(h):
+                buf = ctypes.create_unicode_buffer(64)
+                u.GetClassNameW(h, buf, 64)
+                if buf.value == "#32770":
+                    found.append(h)
+            return True
+        u.EnumWindows(cb_t(cb), 0)
+        return found
+
+    def kids(h):
+        out = []
+
+        def cb(c, _):
+            out.append(c)
+            return True
+        u.EnumChildWindows(h, cb_t(cb), 0)
+        return out
+
+    def text(h):
+        b = ctypes.create_unicode_buffer(512)
+        u.GetWindowTextW(h, b, 512)
+        return b.value
+
+    def cls(h):
+        b = ctypes.create_unicode_buffer(64)
+        u.GetClassNameW(h, b, 64)
+        return b.value
+    t_end = time.time() + timeout
+    while time.time() < t_end and not stop.is_set():
+        for dlg in own_dialogs():
+            edits = [c for c in kids(dlg) if cls(c) == "Edit" and u.IsWindowVisible(c)]
+            if not edits:
+                continue
+            time.sleep(0.6)
+            named = [c for c in edits if text(c).strip()] or edits
+            u.SendMessageW(named[0], WM_SETTEXT, 0, ctypes.c_wchar_p(path))
+            time.sleep(0.3)
+            ok = u.GetDlgItem(dlg, 1)
+            if ok:
+                u.SendMessageW(ok, BM_CLICK, 0, 0)
+                return True
+        time.sleep(0.2)
+    return False
+
+
+def click_and_save_as(ui, target, path, timeout=40.0):
+    """Click a button that opens the system's save dialog, type the file name into the dialog's name box and press Save (with Win32 messages from a helper thread,
+    as the driver does for the open dialog)."""
+    import os
+    import threading
+    path = str(Path(path).resolve())
+    res: dict = {}
+    stop = threading.Event()
+
+    def answer():
+        try:
+            res["ok"] = _answer_save_dialog(path, os.getpid(), stop, timeout)
+        except Exception as e:  # noqa: BLE001
+            res["err"] = repr(e)
+    th = threading.Thread(target=answer, daemon=True)
+    th.start()
+    ui.log(f"(the save dialog opens) type the path {path} into the 'File name' box and press Save")
+    try:
+        ui.click(target)
+        t0 = time.time()
+        while th.is_alive() and time.time() - t0 < timeout:
+            ui.wait_ms(200)
+    finally:
+        stop.set()
+        th.join(5)
+    if not res.get("ok"):
+        raise UIError(f"the save dialog was not answered: {res.get('err') or 'no dialog found'}")
+    ui.wait_ms(500)

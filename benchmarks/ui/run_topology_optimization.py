@@ -169,8 +169,7 @@ def read_results(ui, nx, nz, tag):
     ui.shot(f"{tag}_6_shape", folder=IMG)
     # the shape as an STL file: the Save as STL button opens the system's save dialog, answered like the import dialog
     stl = Path(tempfile.mkdtemp(prefix="bench_stl_")) / f"{tag}.stl"
-    ui.import_cad_button("results.topopt.stl", stl)
-    ui.log("(the dialog above is the save dialog: the file name was typed and Save pressed)")
+    H.click_and_save_as(ui, "results.topopt.stl", stl)
     ui.wait_ms(1500)
     out["stl_status"] = ui.win.statusBar().currentMessage()
     out["stl_bytes"] = stl.stat().st_size if stl.exists() else None
@@ -182,10 +181,11 @@ def read_results(ui, nx, nz, tag):
         shutil.copy(stl, keep / stl.name)
     # the check with the quadratic elements of the Static structural study
     ui.click("results.topopt.check")
-    ui.wait_ms(1000)
-    ui.wait_until(lambda: "heck" not in ui.text_of("results.topopt.check") or ui.text_of("results.topopt.check") == "Check stress and stiffness", 600, "the check")
-    ui.wait_idle(300)
-    out["check_text"] = " ".join(H.labels(ui, "stiff"))[:700]
+    ui.wait_ms(1500)
+    ui.wait_idle(600)
+    ui.wait_until(lambda: ui.exists("results.topopt.check.result"), 120, "the result of the check")
+    out["check_text"] = " ".join(H.labels(ui, "stiff"))[:900]
+    out["check_result"] = ui.text_of("results.topopt.check.result") if ui.exists("results.topopt.check.result") else ""
     ui.shot(f"{tag}_7_check", folder=IMG)
     return out
 

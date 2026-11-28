@@ -4,7 +4,7 @@
   "radius_mm": 4.5,
   "version": {
     "simwb": "0.4.0b5",
-    "git": "8d294e5"
+    "git": "7e9ad5d"
   },
   "ok": true,
   "mirror_planes": [
@@ -53,23 +53,28 @@
       ]
     ]
   ],
-  "mesh_stats": " 56,163  cells · 18,731 nodes · near-wall 1 mm, bulk 1 mm quality: min 0.38, mean 0.81, 0 poor cells",
-  "preflight": "Ready: 56,163 elements, smallest feature 4.5 mm (4.2 element sizes), needs about 0.7 GB of memory; 0 % of the mass is kept solid round supports and loads.The walls are about 1.0 mm thick and the smallest feature is 4.5 mm, so the optimiser cannot thin them. To thin walls use a finer mesh and a smaller smallest feature size. Ready: 56,163 elements, smallest feature 4.5 mm (4.2 element sizes), needs",
+  "mesh_stats": " 56,123  cells · 18,722 nodes · near-wall 1 mm, bulk 1 mm quality: min 0.40, mean 0.81, 0 poor cells",
+  "preflight": "Ready: 56,123 elements, smallest feature 4.5 mm (4.2 element sizes), needs about 0.7 GB of memory; 0 % of the mass is kept solid round supports and loads.The walls are about 1.0 mm thick and the smallest feature is 4.5 mm, so the optimiser cannot thin them. To thin walls use a finer mesh and a smaller smallest feature size. Ready: 56,123 elements, smallest feature 4.5 mm (4.2 element sizes), needs",
   "solve_state_text": "Done. The results are ready.",
   "solver_state": "Done. The results are ready.",
-  "headline": "A stiff shape for these loads: it keeps 50 % of the mass (3.7 g of 7.5 g) and, by the optimiser's estimate, 63 % of the stiffness of the solid part. A concept: its stress has not been checked.",
-  "compliance_text": "Compliance (the loads times the movement under them): 95.685 J for this shape, 60.703 J for the solid part, by the optimiser's linear elements. Lower is stiffer.",
-  "window_compliance_J": 95.685,
-  "window_solid_compliance_J": 60.703,
-  "compliance_dimensionless": 191.37,
-  "solid_dimensionless": 121.406,
+  "headline": "A stiff shape for these loads: it keeps 50 % of the mass (3.8 g of 7.5 g) and, by the optimiser's estimate, 63 % of the stiffness of the solid part. A concept: its stress has not been checked.",
+  "compliance_text": "Compliance (the loads times the movement under them): 95.69 J for this shape, 60.712 J for the solid part, by the optimiser's linear elements. Lower is stiffer.",
+  "window_compliance_J": 95.69,
+  "window_solid_compliance_J": 60.712,
+  "compliance_dimensionless": 191.38,
+  "solid_dimensionless": 121.424,
   "tiles": [
-    "A stiff shape for these loads: it keeps 50 % of the mass (3.7 g of 7.5 g) and, by the optimiser's estimate, 63 % of the stiffness of the solid part. A concept: its stress has not been checked.",
+    "A stiff shape for these loads: it keeps 50 % of the mass (3.8 g of 7.5 g) and, by the optimiser's estimate, 63 % of the stiffness of the solid part. A concept: its stress has not been checked.",
     "of the solid part",
     "4.2 mesh cells wide",
     "settled",
     "At this threshold the picture holds 50 % of the part's volume (3.8 g). The run was set to keep 50 %; the sharp shape at 50 % holds 50 %."
   ],
+  "threshold_text": "At this threshold the picture holds 50 % of the part's volume (3.8 g). The run was set to keep 50 %; the sharp shape at 50 % holds 50 %.",
+  "threshold_value": "50 %",
+  "stl_status": "Saved 20,300 triangles to C:/Github/MechanicalSimulationWorkbench-bench-thermal/Half-MBB-beam-150x50-shape.stl",
+  "stl_bytes": null,
+  "check_text": "A stiff shape for these loads: it keeps 50 % of the mass (3.8 g of 7.5 g) and, by the optimiser's estimate, 63 % of the stiffness of the solid part. A concept: its stress has not been checked. Compliance (the loads times the movement under them): 95.69 J for this shape, 60.712 J for the solid part, by the optimiser's linear elements. Lower is stiffer. On this mesh the optimiser's linear elements read 1 % stiffer than the quadratic ones of the Static structural study. 'Stiffness kept' compares the optimised part with the solid part in the same model, so the two errors largely cancel; absolute deflections need the static study. This is a concept shape, not a finished part. It is the stiffest f",
   "transcript": [
     "1. Start the Simulation Workbench window",
     "2. click home.new.topology_optimization",
@@ -142,6 +147,15 @@
     "69. (picture of the window saved: topopt_mbb_150x50_r4p5_4_solve.jpg)",
     "70. click solve.results",
     "71. click results.tab.summary",
-    "72. (picture of the window saved: topopt_mbb_150x50_r4p5_5_results.jpg)"
+    "72. (picture of the window saved: topopt_mbb_150x50_r4p5_5_results.jpg)",
+    "73. click viewbar.y",
+    "74. click viewbar.y",
+    "75. drag the slider results.topopt.threshold to 50 %",
+    "76. (picture of the window saved: topopt_mbb_150x50_r4p5_6_shape.jpg)",
+    "77. (the file dialog opens) type the path C:\\Users\\malsh\\AppData\\Local\\Temp\\bench_stl__dqw1bmr\\topopt_mbb_150x50_r4p5.stl into the 'File name' box and press Open",
+    "78. click results.topopt.stl",
+    "79. (the dialog above is the save dialog: the file name was typed and Save pressed)",
+    "80. click results.topopt.check",
+    "81. (picture of the window saved: topopt_mbb_150x50_r4p5_7_check.jpg)"
   ]
 }
