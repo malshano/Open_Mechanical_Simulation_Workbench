@@ -4,7 +4,7 @@
   "radius_mm": 3.0,
   "version": {
     "simwb": "0.4.0b5",
-    "git": "2a8afaa"
+    "git": "1e6840d"
   },
   "ok": true,
   "mirror_planes": [
@@ -53,16 +53,15 @@
       ]
     ]
   ],
-  "mesh_stats": " 9,893  cells · 3,310 nodes · near-wall 1 mm, bulk 1 mm quality: min 0.33, mean 0.74, 0 poor cells",
-  "preflight": "Ready: 9,893 elements, smallest feature 3.2 mm (3.0 element sizes), needs about 0.1 GB of memory; 0 % of the mass is kept solid round supports and loads.The smallest feature size (3 mm) is below 3 element sizes, so it was raised to 3.2 mm: a member must be several cells wide, or the shape and its stiffness depend on the mesh. Use a finer mesh for finer members.The walls are about 0.9 mm thick and ",
-  "solve_state_text": "Done. The results are ready.",
+  "mesh_stats": " 9,911  cells · 3,312 nodes · near-wall 1 mm, bulk 1 mm quality: min 0.33, mean 0.74, 0 poor cells",
+  "preflight": "Ready: 9,911 elements, smallest feature 3.2 mm (3.0 element sizes), needs about 0.1 GB of memory; 0 % of the mass is kept solid round supports and loads.The smallest feature size (3 mm) is below 3 element sizes, so it was raised to 3.2 mm: a member must be several cells wide, or the shape and its stiffness depend on the mesh. Use a finer mesh for finer members.The walls are about 0.9 mm thick and ",
   "solver_state": "Done. The results are ready.",
   "headline": "A stiff shape for these loads: it keeps 50 % of the mass (0.6 g of 1.2 g) and, by the optimiser's estimate, 62 % of the stiffness of the solid part. A concept: its stress has not been checked.",
-  "compliance_text": "Compliance (the loads times the movement under them): 92.405 J for this shape, 57.018 J for the solid part, by the optimiser's linear elements. Lower is stiffer.",
-  "window_compliance_J": 92.405,
-  "window_solid_compliance_J": 57.018,
-  "compliance_dimensionless": 184.81,
-  "solid_dimensionless": 114.036,
+  "compliance_text": "Compliance (the loads times the movement under them): 92.332 J for this shape, 56.997 J for the solid part, by the optimiser's linear elements. Lower is stiffer.",
+  "window_compliance_J": 92.332,
+  "window_solid_compliance_J": 56.997,
+  "compliance_dimensionless": 184.664,
+  "solid_dimensionless": 113.994,
   "tiles": [
     "A stiff shape for these loads: it keeps 50 % of the mass (0.6 g of 1.2 g) and, by the optimiser's estimate, 62 % of the stiffness of the solid part. A concept: its stress has not been checked.",
     "• The smallest feature size (3 mm) is below 3 element sizes, so it was raised to 3.2 mm: a member must be several cells wide, or the shape and its stiffness depend on the mesh. Use a finer mesh for finer members.",

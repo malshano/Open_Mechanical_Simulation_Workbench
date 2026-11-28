@@ -160,6 +160,33 @@ def read_results(ui, nx, nz, tag):
         out["solid_dimensionless"] = 2.0 * out["window_solid_compliance_J"]
     out["tiles"] = [t for t in H.labels(ui) if re.search(r"cells wide|settled|limit reached|of the solid part|g\)", t)][:8]
     ui.shot(f"{tag}_5_results", folder=IMG)
+    # the shape from the side (the view bar's Y button), at the usual threshold of 50 % (the slider of the Results step)
+    H.look_from(ui, "y", "-")
+    ui.drag_slider("results.topopt.threshold", 0.5)
+    ui.wait_ms(1000)
+    out["threshold_text"] = " ".join(H.labels(ui, "At this threshold"))
+    out["threshold_value"] = ui.text_of("results.topopt.threshold.value")
+    ui.shot(f"{tag}_6_shape", folder=IMG)
+    # the shape as an STL file: the Save as STL button opens the system's save dialog, answered like the import dialog
+    stl = Path(tempfile.mkdtemp(prefix="bench_stl_")) / f"{tag}.stl"
+    ui.import_cad_button("results.topopt.stl", stl)
+    ui.log("(the dialog above is the save dialog: the file name was typed and Save pressed)")
+    ui.wait_ms(1500)
+    out["stl_status"] = ui.win.statusBar().currentMessage()
+    out["stl_bytes"] = stl.stat().st_size if stl.exists() else None
+    if stl.exists():
+        out["stl_triangles"] = (stl.stat().st_size - 84) // 50
+        import shutil
+        keep = RES / "shapes"
+        keep.mkdir(parents=True, exist_ok=True)
+        shutil.copy(stl, keep / stl.name)
+    # the check with the quadratic elements of the Static structural study
+    ui.click("results.topopt.check")
+    ui.wait_ms(1000)
+    ui.wait_until(lambda: "heck" not in ui.text_of("results.topopt.check") or ui.text_of("results.topopt.check") == "Check stress and stiffness", 600, "the check")
+    ui.wait_idle(300)
+    out["check_text"] = " ".join(H.labels(ui, "stiff"))[:700]
+    ui.shot(f"{tag}_7_check", folder=IMG)
     return out
 
 
