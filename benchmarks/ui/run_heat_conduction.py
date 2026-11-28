@@ -69,7 +69,7 @@ def _fin(tip):
     steps = dict(cad="fin_5x5x50.step", material=FIN_MATERIAL, study=f"Straight fin, {tip} tip",
                  conditions=[dict(label="Fixed temperature", faces=[("x", "-", (0.0, w / 2, w / 2))], params={"T": FIN["Tb"]}),
                              dict(label="Convection to air", faces=conv, params={"h": FIN["h"], "T_inf": FIN["Tinf"]})])
-    return steps, dict(pins=[(50, 2.5, 2.5)], pin_view=("x", "+"), q_ref=q["q_W"], T_tip_ref=q["T_tip"], mL=q["mL"], tip=tip)
+    return steps, dict(pins=[(50, 2.5, 2.5)], pin_clicks=[(50, 2.5, 0.7)], pin_view=("x", "+"), q_ref=q["q_W"], T_tip_ref=q["T_tip"], mL=q["mL"], tip=tip)
 
 
 def case_fin_adiabatic(ui, mesh):
@@ -180,13 +180,13 @@ def boundary_lines(ui):
     return out
 
 
-def pin_values(ui, positions, view):
+def pin_values(ui, positions, view, clicks=None):
     """Probe on: click the shown surface at each position, then type the exact position into the probe's boxes."""
     ui.click_step("Results")
     ui.click("results.tab.probe")
     ui.click("viewbar.probe")
     H.look_from(ui, *view)
-    for p in positions:
+    for p in (clicks or positions):                       # (where it is clicked may differ a little from where the probe is wanted: the min/max labels can lie over it)
         ui.click_3d(tuple(c * 1e-3 for c in p))
     ui.wait_ms(600)
     for i, p in enumerate(positions):
@@ -202,19 +202,19 @@ def read_results(ui, case, steps, meas, tag):
     ui.shot(f"{tag}_4_results", folder=IMG)
     if case == "plate_cooling":
         return read_transient(ui, meas, tag, out)
-    pv = pin_values(ui, meas["pins"], meas["pin_view"])
+    pv = pin_values(ui, meas["pins"], meas["pin_view"], meas.get("pin_clicks"))
     out["pins"] = pv
     ui.shot(f"{tag}_5_probe", folder=IMG)
     out["reference"], out["error"] = {}, {}
     err = lambda a, b: 100.0 * (a - b) / b                                                                         # noqa: E731
     if case in ("slab_fixed", "slab_conv"):
         out["reference"]["q_W"] = meas["q_ref"]
-        names = list(out["boundaries"])
-        qcold = out["boundaries"][names[-1]]["W"]
+        cold = "Convection to air" if case == "slab_conv" else "Fixed temperature 2"          # (the face the heat leaves through; the window names the conditions)
+        qcold = out["boundaries"][cold]["W"]
         out["measured_q_W"] = qcold
         out["error"]["q_percent"] = err(qcold, meas["q_ref"])
         if case == "slab_conv":
-            out["measured_T_surface"] = out["boundaries"][names[-1]]["T_avg"]
+            out["measured_T_surface"] = out["boundaries"][cold]["T_avg"]
             out["reference"]["T_surface"] = 20 + meas["q_ref"] / (450.0 * SLAB["w"] ** 2)
             out["error"]["T_surface_K"] = out["measured_T_surface"] - out["reference"]["T_surface"]
         out["profile"] = [dict(x_mm=p["x"], T=p["value"], T_ref=meas["T_ref"](p["x"]), error_K=p["value"] - meas["T_ref"](p["x"])) for p in pv if "x" in p]

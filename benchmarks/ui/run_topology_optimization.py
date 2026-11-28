@@ -1,0 +1,142 @@
+"""Literature benchmark of the topology optimisation study: the half MBB beam of Andreassen, Clausen, Schevenels, Lazarov and Sigmund, "Efficient topology
+optimization in MATLAB using 88 lines of code", Struct Multidisc Optim 43 (2011) 1-16, run only through the window (real mouse and keyboard events, see
+benchmarks/ui/driver.py).
+
+    python benchmarks/ui/run_topology_optimization.py <mesh> <radius_mm>
+
+mesh: '60x20' | '150x50' | '300x100' (cells along the beam and in its height; one cell is 1 mm, the STEP file is made by benchmarks/ui/cad_make.py).
+radius_mm: the 'Smallest feature size' typed in Setup, the filter radius in mm = cells (the paper uses 0.03 x nx cells for the Heaviside filter, 0.04 x nx for the sensitivity
+and density filters; PUBLISHED_MBB in simwb/topopt/literature.py has the printed values).
+
+The model is half of the half beam in thickness: the slab is 2 mm thick, the window models its half (y = 0 to 1 mm) with a symmetry plane at y = 0, and a symmetry plane at x = 0 (the
+mid-span) as in the paper. The material is a unit-like one typed into the material dialog (E = 2 GPa, nu = 0.3), the load is 1000 N on the model's half, which gives
+c = F_full^2 / (E t) * c_paper = (2000 N)^2 / (2 GPa x 2 mm) = 1 times the dimensionless compliance of the paper; the window shows half of it for the half model, so the
+dimensionless compliance is twice the value the window reports.
+
+A slow manual script (minutes for 60x20 and 150x50). It writes pictures (docs/benchmarks/img), a transcript and benchmarks/results/topology_optimization_<mesh>_r<radius>.json.
+"""
+from __future__ import annotations
+
+import os
+import re
+import sys
+import tempfile
+import traceback
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from benchmarks.ui import helpers as H  # noqa: E402
+from benchmarks.ui.driver import UI  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+CAD = ROOT / "benchmarks" / "ui" / "cad"
+IMG = ROOT / "docs" / "benchmarks" / "img"
+RES = ROOT / "benchmarks" / "results"
+
+MATERIAL = dict(name="Unit stiffness (E = 2 GPa)", rho=1000.0, cp=1000.0, k=1.0, E=2.0, nu=0.3)
+FORCE_N = 1000.0                       # on the half model (2000 N on the whole thickness): see the module text
+PUBLISHED = {"60x20": {"density": 233.71, "sensitivity": 216.81, "heaviside": 189.14}, "150x50": {"density": 235.73, "sensitivity": 219.52, "heaviside": 191.49},
+             "300x100": {"density": 238.31, "sensitivity": 222.29, "heaviside": 193.24}}
+
+
+def run(mesh, radius, max_iter=None, out_dir=None):
+    nx, nz = (int(v) for v in mesh.split("x"))
+    work = Path(tempfile.mkdtemp(prefix=f"bench_mbb_{mesh}_"))
+    tag = f"topopt_mbb_{mesh}_r{radius}".replace(".", "p")
+    ui = UI(work / "ws", work / "shots", transcript_title=tag)
+    result = {"case": "mbb", "mesh": mesh, "radius_mm": float(radius), "version": H.code_version(), "ok": False}
+    try:
+        ui.start()
+        H.new_study(ui, "topology_optimization", f"Half MBB beam {mesh}")
+        H.import_step(ui, CAD / f"mbb_{mesh}.step")
+        ui.shot(f"{tag}_1_geometry", folder=IMG)
+        ui.click_step("Setup")
+        # the material, typed in the material dialog
+        ui.click("setup.materials.open")
+        ui.click("materials.library.add")
+        ui.type_into("materials.dialog.name", MATERIAL["name"], enter=False)
+        for key in ("rho", "cp", "k", "E", "nu"):
+            ui.type_into(f"materials.dialog.{key}", MATERIAL[key], enter=False)
+        ui.click("materials.dialog.ok")
+        ui.wait_ms(400)
+        ui.click("materials.library.close")
+        ui.wait_ms(300)
+        ui.choose("setup.material.1", MATERIAL["name"])
+        # the two mirror planes: through the face at x = 0 and through the face at y = 0
+        for axis, sign, pt in (("x", "-", (0.0, 0.0005, nz * 0.0005)), ("y", "-", (nx * 0.0005, 0.0, nz * 0.0005))):
+            ui.click("setup.sym.from_face")
+            H.look_from(ui, axis, sign)
+            ui.click_3d(pt)
+            ui.wait_ms(800)
+            ui.click("setup.sym.draft.set")
+            ui.wait_ms(1500)
+            ui.wait_idle(120)
+        # the load on the patch at the top of the mirror plane, the roller under the far end
+        H.select_face(ui, (0.0005, 0.0005, nz * 1e-3), "z", "+")
+        i = H.add_condition(ui, "Force")
+        H.set_param(ui, i, "fz_N", -FORCE_N)
+        H.select_face(ui, ((nx - 0.5) * 1e-3, 0.0005, 0.0), "z", "-")
+        H.add_condition(ui, "Frictionless support")
+        # what to keep and the smallest feature
+        H.setting(ui, "mass_percent", 50)
+        H.setting(ui, "member_mm", radius)
+        if max_iter:
+            ui.click("setup.advanced.toggle")
+            H.setting(ui, "max_iterations", max_iter)
+        result["conditions_read_back"] = H.held_faces(ui)
+        ui.click("viewbar.iso")
+        ui.shot(f"{tag}_2_setup", folder=IMG)
+        # mesh: cells of 1 mm
+        result["mesh_stats"] = H.mesh_and_wait(ui, None, 1.0)
+        ui.shot(f"{tag}_3_mesh", folder=IMG)
+        ui.click_step("Solve")
+        result["preflight"] = " ".join(H.labels(ui, "elements") + H.labels(ui, "Ready"))[:400]
+        ui.click("solve.run")
+        ui.wait_ms(1500)
+        ui.wait_idle(3600, quiet_ms=1500)
+        ui.wait_until(lambda: ui.find("solve.results").isEnabled(), 3600, "the optimisation to finish")
+        result["solver_state"] = ui.text_of("solve.state")
+        ui.shot(f"{tag}_4_solve", folder=IMG)
+        ui.click("solve.results")
+        ui.wait_ms(2000)
+        result.update(read_results(ui, nx, nz, tag))
+        result["ok"] = True
+    except Exception:  # noqa: BLE001
+        result["error"] = traceback.format_exc()
+        print(result["error"])
+        try:
+            ui.shot(f"{tag}_error", folder=work)
+        except Exception:  # noqa: BLE001
+            pass
+    result["transcript"] = ui.transcript().splitlines()
+    (RES / "ui_transcripts").mkdir(parents=True, exist_ok=True)
+    ui.save_transcript(RES / "ui_transcripts" / f"{tag}.txt")
+    H.save_json(Path(out_dir or RES) / f"{tag}.json", result)
+    print(ui.transcript())
+    sys.stdout.flush()
+    os._exit(0 if result["ok"] else 1)
+
+
+def read_results(ui, nx, nz, tag):
+    out = {}
+    ui.click("results.tab.summary")
+    ui.wait_ms(800)
+    out["headline"] = " ".join(H.labels(ui, "A stiff shape"))[:300]
+    comp = " ".join(H.labels(ui, "Compliance"))
+    out["compliance_text"] = comp
+    m = re.search(r"([\d.e+-]+) J for this shape, ([\d.e+-]+) J for the solid", comp)
+    if m:
+        out["window_compliance_J"], out["window_solid_compliance_J"] = float(m.group(1)), float(m.group(2))
+        out["compliance_dimensionless"] = 2.0 * out["window_compliance_J"]          # (the window models half the thickness: the paper's number is for the whole slab)
+        out["solid_dimensionless"] = 2.0 * out["window_solid_compliance_J"]
+    out["tiles"] = [t for t in H.labels(ui) if re.search(r"cells wide|settled|limit reached|of the solid part|g\)", t)][:8]
+    ui.shot(f"{tag}_5_results", folder=IMG)
+    return out
+
+
+if __name__ == "__main__":
+    a = [x for x in sys.argv[1:] if not x.startswith("--")]
+    if len(a) < 2:
+        print(__doc__)
+        sys.exit(2)
+    run(a[0], a[1], int(a[2]) if len(a) > 2 else None)
