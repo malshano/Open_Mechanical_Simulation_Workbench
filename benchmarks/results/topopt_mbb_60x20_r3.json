@@ -4,9 +4,9 @@
   "radius_mm": 3.0,
   "version": {
     "simwb": "0.4.0b5",
-    "git": "1e6840d"
+    "git": "2a8afaa"
   },
-  "ok": false,
+  "ok": true,
   "mirror_planes": [
     "keeps +x",
     "keeps +y"
@@ -53,9 +53,24 @@
       ]
     ]
   ],
-  "mesh_stats": " 52,672  cells · 15,076 nodes · near-wall 0.5 mm, bulk 1 mm quality: min 0.37, mean 0.80, 0 poor cells",
-  "preflight": "Fix before solving:• The smallest feature size (3 mm) is large for a mesh with 52,672 elements (56 million filter links). Reduce the feature size or use a coarser mesh. Before it can run: The smallest feature size (3 mm) is large for a mesh with 52,672 elements (56 million filter links). Reduce the feature size or use a coarser mesh. The optimisation cannot start: The smallest feature size (3 mm) ",
-  "error": "Traceback (most recent call last):\n  File \"C:\\Github\\MechanicalSimulationWorkbench-bench-thermal\\benchmarks\\ui\\run_topology_optimization.py\", line 106, in run\n    ui.click(\"solve.run\")\n  File \"C:\\Github\\MechanicalSimulationWorkbench-bench-thermal\\benchmarks\\ui\\helpers.py\", line 44, in run\n    return orig(self, *a, **k)\n           ^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Github\\MechanicalSimulationWorkbench-bench-thermal\\benchmarks\\ui\\driver.py\", line 309, in click\n    self._usable(w)\n  File \"C:\\Github\\MechanicalSimulationWorkbench-bench-thermal\\benchmarks\\ui\\driver.py\", line 301, in _usable\n    raise UIError(f\"'{self._describe(w)}' is disabled\")\nbenchmarks.ui.driver.UIError: 'solve.run' is disabled\n",
+  "mesh_stats": " 9,893  cells · 3,310 nodes · near-wall 1 mm, bulk 1 mm quality: min 0.33, mean 0.74, 0 poor cells",
+  "preflight": "Ready: 9,893 elements, smallest feature 3.2 mm (3.0 element sizes), needs about 0.1 GB of memory; 0 % of the mass is kept solid round supports and loads.The smallest feature size (3 mm) is below 3 element sizes, so it was raised to 3.2 mm: a member must be several cells wide, or the shape and its stiffness depend on the mesh. Use a finer mesh for finer members.The walls are about 0.9 mm thick and ",
+  "solve_state_text": "Done. The results are ready.",
+  "solver_state": "Done. The results are ready.",
+  "headline": "A stiff shape for these loads: it keeps 50 % of the mass (0.6 g of 1.2 g) and, by the optimiser's estimate, 62 % of the stiffness of the solid part. A concept: its stress has not been checked.",
+  "compliance_text": "Compliance (the loads times the movement under them): 92.405 J for this shape, 57.018 J for the solid part, by the optimiser's linear elements. Lower is stiffer.",
+  "window_compliance_J": 92.405,
+  "window_solid_compliance_J": 57.018,
+  "compliance_dimensionless": 184.81,
+  "solid_dimensionless": 114.036,
+  "tiles": [
+    "A stiff shape for these loads: it keeps 50 % of the mass (0.6 g of 1.2 g) and, by the optimiser's estimate, 62 % of the stiffness of the solid part. A concept: its stress has not been checked.",
+    "• The smallest feature size (3 mm) is below 3 element sizes, so it was raised to 3.2 mm: a member must be several cells wide, or the shape and its stiffness depend on the mesh. Use a finer mesh for finer members.",
+    "of the solid part",
+    "3.0 mesh cells wide: a finer mesh is more exact",
+    "settled",
+    "At this threshold the picture holds 50 % of the part's volume (0.6 g). The run was set to keep 50 %; the sharp shape at 50 % holds 50 %."
+  ],
   "transcript": [
     "1. Start the Simulation Workbench window",
     "2. click home.new.topology_optimization",
@@ -113,9 +128,14 @@
     "54. click the step tab 'Mesh'",
     "55. click mesh.sizes.toggle",
     "56. type 1.0 into mesh.size_max",
-    "57. click mesh.generate",
-    "58. (picture of the window saved: topopt_mbb_60x20_r3_3_mesh.jpg)",
-    "59. click the step tab 'Solve'",
-    "60. (picture of the window saved: topopt_mbb_60x20_r3_error.jpg)"
+    "57. type 1.0 into mesh.size_min",
+    "58. click mesh.generate",
+    "59. (picture of the window saved: topopt_mbb_60x20_r3_3_mesh.jpg)",
+    "60. click the step tab 'Solve'",
+    "61. click solve.run",
+    "62. (picture of the window saved: topopt_mbb_60x20_r3_4_solve.jpg)",
+    "63. click solve.results",
+    "64. click results.tab.summary",
+    "65. (picture of the window saved: topopt_mbb_60x20_r3_5_results.jpg)"
   ]
 }

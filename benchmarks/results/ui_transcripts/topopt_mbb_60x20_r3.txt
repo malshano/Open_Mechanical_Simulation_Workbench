@@ -54,7 +54,12 @@
 54. click the step tab 'Mesh'
 55. click mesh.sizes.toggle
 56. type 1.0 into mesh.size_max
-57. click mesh.generate
-58. (picture of the window saved: topopt_mbb_60x20_r3_3_mesh.jpg)
-59. click the step tab 'Solve'
-60. (picture of the window saved: topopt_mbb_60x20_r3_error.jpg)
+57. type 1.0 into mesh.size_min
+58. click mesh.generate
+59. (picture of the window saved: topopt_mbb_60x20_r3_3_mesh.jpg)
+60. click the step tab 'Solve'
+61. click solve.run
+62. (picture of the window saved: topopt_mbb_60x20_r3_4_solve.jpg)
+63. click solve.results
+64. click results.tab.summary
+65. (picture of the window saved: topopt_mbb_60x20_r3_5_results.jpg)

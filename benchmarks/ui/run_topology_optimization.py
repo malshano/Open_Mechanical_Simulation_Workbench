@@ -21,18 +21,20 @@ import os
 import re
 import sys
 import tempfile
+import time
 import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from benchmarks.ui import helpers as H  # noqa: E402
-from benchmarks.ui.driver import UI  # noqa: E402
+from benchmarks.ui.driver import UI, UIError  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CAD = ROOT / "benchmarks" / "ui" / "cad"
 IMG = ROOT / "docs" / "benchmarks" / "img"
 RES = ROOT / "benchmarks" / "results"
 
+TIMEOUT = float(os.environ.get("BENCH_SOLVE_TIMEOUT", 1800))      # seconds the script waits for the optimisation
 MATERIAL = dict(name="Unit stiffness (E = 2 GPa)", rho=1000.0, cp=1000.0, k=1.0, E=2.0, nu=0.3)
 FORCE_N = 1000.0                       # on the half model (2000 N on the whole thickness): see the module text
 PUBLISHED = {"60x20": {"density": 233.71, "sensitivity": 216.81, "heaviside": 189.14}, "150x50": {"density": 235.73, "sensitivity": 219.52, "heaviside": 191.49},
@@ -105,8 +107,8 @@ def run(mesh, radius, max_iter=None, out_dir=None):
         result["preflight"] = " ".join(H.labels(ui, "elements") + H.labels(ui, "Ready"))[:400]
         ui.click("solve.run")
         ui.wait_ms(1500)
-        ui.wait_idle(3600, quiet_ms=1500)
-        ui.wait_until(lambda: ui.find("solve.results").isEnabled(), 3600, "the optimisation to finish")
+        wait_for_run(ui)
+        result["solve_state_text"] = ui.text_of("solve.state")
         result["solver_state"] = ui.text_of("solve.state")
         ui.shot(f"{tag}_4_solve", folder=IMG)
         ui.click("solve.results")
@@ -127,6 +129,21 @@ def run(mesh, radius, max_iter=None, out_dir=None):
     print(ui.transcript())
     sys.stdout.flush()
     os._exit(0 if result["ok"] else 1)
+
+
+def wait_for_run(ui):
+    """Wait for the optimisation, looking at the window every few seconds only (a busy wait that walks all widgets many times a second slows the job thread down), and say
+    how far it is: the 'Solve' step shows the iteration in its progress text."""
+    t0, last = time.time(), ""
+    while time.time() - t0 < TIMEOUT:
+        ui.wait_ms(4000)
+        state = ui.text_of("solve.state")
+        if state != last:
+            print(f"[{time.time() - t0:5.0f} s] {state}", flush=True)
+            last = state
+        if ui.find("solve.results").isEnabled() or "ailed" in state:
+            return
+    raise UIError(f"waited {TIMEOUT:.0f} s for the optimisation to finish (last state: {last})")
 
 
 def read_results(ui, nx, nz, tag):

@@ -59,6 +59,22 @@ def _retrying(orig):
 
 
 _orig_type = UI.type_into
+def _wait_ms(self, ms=None):
+    """Let the window handle its events for ms milliseconds while sleeping between rounds: QTest.qWait does not let go of Python's global lock, so a job thread (the solver,
+    the optimiser) hardly ran while the script waited for it (an optimisation of 10,000 elements: 70 s an iteration instead of 0.15 s)."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import QApplication
+    end = time.time() + (self.settle_ms if ms is None else ms) / 1000.0
+    app = QApplication.instance()
+    while True:
+        app.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        if time.time() >= end:
+            return
+        time.sleep(0.004)
+
+
+UI.wait_ms = _wait_ms
 UI.find, UI.click, UI.choose, UI.type_into = _retry_find, _retrying(_orig_click), _retrying(_orig_choose), _retrying(_orig_type)
 
 
