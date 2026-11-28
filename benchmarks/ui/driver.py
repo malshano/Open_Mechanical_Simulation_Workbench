@@ -106,8 +106,15 @@ class UI:
 
     # ------------------------------------------------------------------ events and waiting
     def wait_ms(self, ms=None):
-        from PySide6.QtTest import QTest
-        QTest.qWait(self.settle_ms if ms is None else ms)
+        """Let the window work for ms milliseconds. Events are processed in short slices with real sleeps between them: QTest.qWait spins the
+        event loop and, in Python, starves the solver and mesher threads of the interpreter lock (a solve that takes a second ran for minutes)."""
+        from PySide6.QtWidgets import QApplication
+        end = time.time() + (self.settle_ms if ms is None else ms) / 1000.0
+        while True:
+            QApplication.processEvents()
+            if time.time() >= end:
+                break
+            time.sleep(0.01)
 
     def wait_until(self, cond, timeout=60.0, what="the window to show it", poll_ms=100):
         t = time.time()
@@ -181,12 +188,22 @@ class UI:
             return w.currentText()
         return ""
 
-    def find(self, target, cls=None, nth=0, visible=True, near=None):
+    def find(self, target, cls=None, nth=0, visible=True, near=None, patience=3.0):
         """target: a "wid"/objectName ('geometry.import'), or visible text ('Setup', matched exactly, then at the start, then inside).
         cls limits to a widget class; nth takes the nth match (top to bottom); near=(widget) prefers matches inside that widget."""
         from PySide6.QtWidgets import QWidget
         if isinstance(target, QWidget):
             return target
+        t_end = time.time() + patience
+        while True:                       # (a panel draws itself again after most actions: look again for a moment before giving up)
+            try:
+                return self._find_now(target, cls, nth, visible, near)
+            except UIError:
+                if time.time() > t_end:
+                    raise
+                self.wait_ms(150)
+
+    def _find_now(self, target, cls, nth, visible, near):
         cand = []
         want = str(target).replace("&", "").strip().lower()
         for w in self.all_widgets():
@@ -275,6 +292,21 @@ class UI:
                 self.wait_ms(120)
             p = p.parentWidget()
 
+    def _aim(self, w, need_enabled=True):
+        """Scroll the control into view and find the pointer position at its middle where it really is the widget under the pointer
+        (the panels draw themselves again and scroll for a moment after an action: look again until it is steady)."""
+        err = None
+        for _ in range(8):
+            self._scroll_into_view(w)
+            self._usable(w, need_enabled)
+            pos = self._centre(w)
+            try:
+                return pos, self._check_hit(w, pos)
+            except UIError as e:
+                err = e
+                self.wait_ms(250)
+        raise err
+
     def _centre(self, w):
         from PySide6.QtCore import QPoint
         r = w.rect()
@@ -305,10 +337,7 @@ class UI:
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
         w = self.find(target, cls=cls, nth=nth)
-        self._scroll_into_view(w)
-        self._usable(w)
-        pos = self._centre(w)
-        under = self._check_hit(w, pos)
+        pos, under = self._aim(w)
         if log:
             self.log(note or f"click '{self._describe(w)}'" if not isinstance(target, str) else (note or f"click {target}"))
         QTest.mouseMove(under, under.mapFromGlobal(w.mapToGlobal(pos)))
@@ -384,15 +413,12 @@ class UI:
         from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QAbstractSpinBox, QLineEdit
         w = self.field_near_label(label, cls=cls, below=below) if label else self.find(target, cls=cls)
-        self._scroll_into_view(w)
-        self._usable(w)
         nm = label or (target if isinstance(target, str) else self._describe(w))
         self.log(f"type {text} into {nm}")
         edit = w.lineEdit() if isinstance(w, QAbstractSpinBox) else w
         if not isinstance(edit, QLineEdit) and not isinstance(w, QLineEdit):
             raise UIError(f"'{nm}' is not a text box")
-        pos = self._centre(w)
-        self._check_hit(w, pos)
+        pos, _ = self._aim(w)
         QTest.mouseMove(w, pos)
         QTest.mouseClick(w, Qt.LeftButton, Qt.NoModifier, pos)
         self.wait_ms(30)
@@ -409,8 +435,6 @@ class UI:
         from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QApplication, QComboBox
         w = self.field_near_label(label, cls=QComboBox, below=below) if label else self.find(target, cls=QComboBox)
-        self._scroll_into_view(w)
-        self._usable(w)
         nm = label or (target if isinstance(target, str) else self._describe(w))
         idx = w.findText(str(item))
         if idx < 0:
@@ -418,8 +442,7 @@ class UI:
         if idx < 0:
             raise UIError(f"'{nm}' has no item '{item}'; its items: {[w.itemText(i) for i in range(w.count())]}")
         self.log(f"choose '{w.itemText(idx)}' in {nm}")
-        pos = self._centre(w)
-        self._check_hit(w, pos)
+        pos, _ = self._aim(w)
         QTest.mouseMove(w, pos)
         QTest.mouseClick(w, Qt.LeftButton, Qt.NoModifier, pos)
         self.wait_ms(250)
@@ -433,9 +456,12 @@ class UI:
         self.wait_ms(40)
         QTest.mouseClick(view.viewport(), Qt.LeftButton, Qt.NoModifier, rc.center())
         self.wait_ms(250)
-        if view.isVisible():
-            QTest.keyClick(view, Qt.Key_Return)
-            self.wait_ms(150)
+        try:
+            if view.isVisible():
+                QTest.keyClick(view, Qt.Key_Return)
+                self.wait_ms(150)
+        except RuntimeError:                       # (the choice rebuilt the panel and the list went with it: it was chosen)
+            pass
         return w
 
     def key(self, key_name, target=None):
@@ -497,6 +523,41 @@ class UI:
         QTest.mouseClick(iren, Qt.LeftButton, mod, QPoint(x, y))
         self.wait_ms(200)
         return x, y
+
+    def face_screen_point(self, face_id, tries=7):
+        """A screen position inside the face that the picture shows (a ray through it hits this face first), or None when the face is
+        not visible from the current camera. The faces' centroids and boxes are read only to know where on the picture to look."""
+        import itertools
+        f = next(f for f in self.engine.project().faces() if f["id"] == face_id)
+        lo, hi = f["bbox"][:3], f["bbox"][3:]
+        c = f["centroid"]
+        fr = [0.5, 0.25, 0.75, 0.1, 0.9, 0.4, 0.6]
+        pts = [c] + [[lo[k] + (hi[k] - lo[k]) * u[k] for k in range(3)] for u in itertools.product(fr[:tries], repeat=3)]
+        for p in pts:
+            try:
+                x, y = self.screen_of(p)
+            except Exception:  # noqa: BLE001
+                continue
+            if not (2 <= x < self.view.iren.width() - 2 and 2 <= y < self.view.iren.height() - 2):
+                continue
+            h = self.view.pick_ray(*self.view.screen_ray(x, y))
+            if h and h.get("kind") == "face" and h.get("face") == face_id:
+                return x, y
+        return None
+
+    def click_face(self, face_id, add=False, name=None):
+        """Click a face of the model in the 3D view. When it is on the far side the view buttons (Iso, X, Y, Z; again = the other side) are
+        pressed, as a person turns the model, until the face can be clicked."""
+        label = name or f"face {face_id}"
+        for look in (None, "viewbar.iso", "viewbar.x", "viewbar.x", "viewbar.y", "viewbar.y", "viewbar.z", "viewbar.z"):
+            if look:
+                self.click(look, note=f"click the view button '{self._label(self.find(look)) or look}' to turn the model")
+                self.wait_ms(300)
+            pt = self.face_screen_point(face_id)
+            if pt is not None:
+                self.click_3d(px=pt, add=add, note=f"click the {label} in the 3D view" + (" with Ctrl held" if add else ""))
+                return pt
+        raise UIError(f"the face {face_id} cannot be seen from any of the standard views")
 
     def drag_3d(self, start_px, end_px, steps=10, note=None):
         """Press at start, move in steps, release at end (a handle, or the camera)."""
