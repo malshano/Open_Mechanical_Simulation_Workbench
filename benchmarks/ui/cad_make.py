@@ -15,15 +15,16 @@ BOXES = {                       # name: (x, y, z) size in mm, lowest corner at t
 }
 
 
-def mbb(nx, nz, t=1.0, patch=1.0):
-    """The half MBB beam: x along the beam (0 = the mid-span plane), y the thickness t, z the height; the top face is split by a patch of width `patch` at x = 0
-    (where the load acts) and the bottom face by one at x = nx (the roller under the support). Lengths in mm; one cell is 1 mm."""
+def mbb(nx, nz, t=2.0, patch=1.0):
+    """The MBB beam, whole: 2 nx mm long (x), t mm thick (y) and nz mm high (z); one cell is 1 mm. The top face is split by a patch of width 2 x `patch` at the
+    middle (x = nx), where the load acts, and the bottom face by a patch of width `patch` under each end (the rollers). The window cuts it at the middle plane (x = nx)
+    and at the plane half way through the thickness (y = t / 2) with its symmetry planes, which leaves the half MBB beam of the paper, half of its thickness."""
     gmsh.clear()
-    box = gmsh.model.occ.addBox(0, 0, 0, nx, t, nz)
-    pts_top = [gmsh.model.occ.addPoint(x, y, nz) for x, y in ((0, 0), (patch, 0), (patch, t), (0, t))]
-    pts_bot = [gmsh.model.occ.addPoint(x, y, 0) for x, y in ((nx - patch, 0), (nx, 0), (nx, t), (nx - patch, t))]
+    box = gmsh.model.occ.addBox(0, 0, 0, 2 * nx, t, nz)
+    pts_top = [gmsh.model.occ.addPoint(x, y, nz) for x, y in ((nx - patch, 0), (nx + patch, 0), (nx + patch, t), (nx - patch, t))]
+    pts_bot = [[gmsh.model.occ.addPoint(x, y, 0) for x, y in ((x0, 0), (x0 + patch, 0), (x0 + patch, t), (x0, t))] for x0 in (0, 2 * nx - patch)]
     surfaces = []
-    for pts in (pts_top, pts_bot):
+    for pts in [pts_top] + pts_bot:
         lines = [gmsh.model.occ.addLine(pts[i], pts[(i + 1) % 4]) for i in range(4)]
         surfaces.append((2, gmsh.model.occ.addPlaneSurface([gmsh.model.occ.addCurveLoop(lines)])))
     gmsh.model.occ.fragment([(3, box)], surfaces)

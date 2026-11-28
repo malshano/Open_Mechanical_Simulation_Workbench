@@ -4,12 +4,12 @@ benchmarks/ui/driver.py).
 
     python benchmarks/ui/run_topology_optimization.py <mesh> <radius_mm>
 
-mesh: '60x20' | '150x50' | '300x100' (cells along the beam and in its height; one cell is 1 mm, the STEP file is made by benchmarks/ui/cad_make.py).
+mesh: '60x20' | '150x50' | '300x100' (cells along the half beam and in its height; one cell is 1 mm, the STEP file is made by benchmarks/ui/cad_make.py).
 radius_mm: the 'Smallest feature size' typed in Setup, the filter radius in mm = cells (the paper uses 0.03 x nx cells for the Heaviside filter, 0.04 x nx for the sensitivity
 and density filters; PUBLISHED_MBB in simwb/topopt/literature.py has the printed values).
 
-The model is half of the half beam in thickness: the slab is 2 mm thick, the window models its half (y = 0 to 1 mm) with a symmetry plane at y = 0, and a symmetry plane at x = 0 (the
-mid-span) as in the paper. The material is a unit-like one typed into the material dialog (E = 2 GPa, nu = 0.3), the load is 1000 N on the model's half, which gives
+The STEP file holds the whole beam (2 nx x 2 mm x nz); two symmetry planes of the window cut it at the middle (x = nx, the mid-span, as in the paper) and half way through the
+thickness (y = 1 mm): the model that is optimised is the paper's half beam, half of its thickness. The material is a unit-like one typed into the material dialog (E = 2 GPa, nu = 0.3), the load is 1000 N on the model's half, which gives
 c = F_full^2 / (E t) * c_paper = (2000 N)^2 / (2 GPa x 2 mm) = 1 times the dimensionless compliance of the paper; the window shows half of it for the half model, so the
 dimensionless compliance is twice the value the window reports.
 
@@ -62,21 +62,33 @@ def run(mesh, radius, max_iter=None, out_dir=None):
         ui.click("materials.library.close")
         ui.wait_ms(300)
         ui.choose("setup.material.1", MATERIAL["name"])
-        # the two mirror planes: through the face at x = 0 and through the face at y = 0
-        for axis, sign, pt in (("x", "-", (0.0, 0.0005, nz * 0.0005)), ("y", "-", (nx * 0.0005, 0.0, nz * 0.0005))):
-            ui.click("setup.sym.from_face")
-            H.look_from(ui, axis, sign)
-            ui.click_3d(pt)
-            ui.wait_ms(800)
+        # the two mirror planes: across x through the middle of the beam, across y through the middle of its thickness; each keeps the +side
+        for key, pos in (("x", nx), ("y", 1)):
+            ui.click(f"setup.sym.add_{key}")
+            ui.wait_ms(600)
+            ui.type_into("setup.sym.draft.pos", str(pos))
+            if f"+{key}" not in ui.text_of("setup.sym.draft.keeps"):
+                ui.click("setup.sym.draft.flip")
             ui.click("setup.sym.draft.set")
-            ui.wait_ms(1500)
+            ui.wait_ms(2000)
             ui.wait_idle(120)
-        # the load on the patch at the top of the mirror plane, the roller under the far end
-        H.select_face(ui, (0.0005, 0.0005, nz * 1e-3), "z", "+")
+        result["mirror_planes"] = [t for t in H.labels(ui) if t.startswith("keeps")]
+        # the load on the patch at the top of the mirror plane, the roller under the far end: small faces, so the view is zoomed to them first
+        H.look_from(ui, "z", "+")
+        top = ((nx + 0.5) * 1e-3, 1.5e-3, nz * 1e-3)
+        H.zoom_to(ui, top)
+        ui.click_3d(top)
+        ui.wait_ms(500)
         i = H.add_condition(ui, "Force")
         H.set_param(ui, i, "fz_N", -FORCE_N)
-        H.select_face(ui, ((nx - 0.5) * 1e-3, 0.0005, 0.0), "z", "-")
+        ui.click("viewbar.fit")
+        H.look_from(ui, "z", "-")
+        bottom = ((2 * nx - 0.5) * 1e-3, 1.5e-3, 0.0)
+        H.zoom_to(ui, bottom)
+        ui.click_3d(bottom)
+        ui.wait_ms(500)
         H.add_condition(ui, "Frictionless support")
+        ui.click("viewbar.fit")
         # what to keep and the smallest feature
         H.setting(ui, "mass_percent", 50)
         H.setting(ui, "member_mm", radius)
@@ -86,8 +98,8 @@ def run(mesh, radius, max_iter=None, out_dir=None):
         result["conditions_read_back"] = H.held_faces(ui)
         ui.click("viewbar.iso")
         ui.shot(f"{tag}_2_setup", folder=IMG)
-        # mesh: cells of 1 mm
-        result["mesh_stats"] = H.mesh_and_wait(ui, None, 1.0)
+        # mesh: cells of 1 mm everywhere (largest and smallest cell both 1 mm)
+        result["mesh_stats"] = H.mesh_and_wait(ui, None, 1.0, 1.0)
         ui.shot(f"{tag}_3_mesh", folder=IMG)
         ui.click_step("Solve")
         result["preflight"] = " ".join(H.labels(ui, "elements") + H.labels(ui, "Ready"))[:400]

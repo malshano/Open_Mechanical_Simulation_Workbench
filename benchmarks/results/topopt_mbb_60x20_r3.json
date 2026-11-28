@@ -1,0 +1,121 @@
+{
+  "case": "mbb",
+  "mesh": "60x20",
+  "radius_mm": 3.0,
+  "version": {
+    "simwb": "0.4.0b5",
+    "git": "1e6840d"
+  },
+  "ok": false,
+  "mirror_planes": [
+    "keeps +x",
+    "keeps +y"
+  ],
+  "conditions_read_back": [
+    [
+      "Symmetry plane 1",
+      [
+        [
+          60.0,
+          1.5,
+          10.0
+        ]
+      ]
+    ],
+    [
+      "Symmetry plane 2",
+      [
+        [
+          90.0,
+          1.0,
+          10.0
+        ]
+      ]
+    ],
+    [
+      "Force",
+      [
+        [
+          60.5,
+          1.5,
+          20.0
+        ]
+      ]
+    ],
+    [
+      "Frictionless support / pin",
+      [
+        [
+          119.5,
+          1.5,
+          0.0
+        ]
+      ]
+    ]
+  ],
+  "mesh_stats": " 52,672  cells · 15,076 nodes · near-wall 0.5 mm, bulk 1 mm quality: min 0.37, mean 0.80, 0 poor cells",
+  "preflight": "Fix before solving:• The smallest feature size (3 mm) is large for a mesh with 52,672 elements (56 million filter links). Reduce the feature size or use a coarser mesh. Before it can run: The smallest feature size (3 mm) is large for a mesh with 52,672 elements (56 million filter links). Reduce the feature size or use a coarser mesh. The optimisation cannot start: The smallest feature size (3 mm) ",
+  "error": "Traceback (most recent call last):\n  File \"C:\\Github\\MechanicalSimulationWorkbench-bench-thermal\\benchmarks\\ui\\run_topology_optimization.py\", line 106, in run\n    ui.click(\"solve.run\")\n  File \"C:\\Github\\MechanicalSimulationWorkbench-bench-thermal\\benchmarks\\ui\\helpers.py\", line 44, in run\n    return orig(self, *a, **k)\n           ^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Github\\MechanicalSimulationWorkbench-bench-thermal\\benchmarks\\ui\\driver.py\", line 309, in click\n    self._usable(w)\n  File \"C:\\Github\\MechanicalSimulationWorkbench-bench-thermal\\benchmarks\\ui\\driver.py\", line 301, in _usable\n    raise UIError(f\"'{self._describe(w)}' is disabled\")\nbenchmarks.ui.driver.UIError: 'solve.run' is disabled\n",
+  "transcript": [
+    "1. Start the Simulation Workbench window",
+    "2. click home.new.topology_optimization",
+    "3. type Half MBB beam 60x20 into newstudy.name",
+    "4. click newstudy.create",
+    "5. (the file dialog opens) type the path C:\\Github\\MechanicalSimulationWorkbench-bench-thermal\\benchmarks\\ui\\cad\\mbb_60x20.step into the 'File name' box and press Open",
+    "6. click the menu 'File'",
+    "7. click the menu item 'Import 3D model'",
+    "8. (picture of the window saved: topopt_mbb_60x20_r3_1_geometry.jpg)",
+    "9. click the step tab 'Setup'",
+    "10. click setup.materials.open",
+    "11. click materials.library.add",
+    "12. type Unit stiffness (E = 2 GPa) into materials.dialog.name",
+    "13. type 1000.0 into materials.dialog.rho",
+    "14. type 1000.0 into materials.dialog.cp",
+    "15. type 1.0 into materials.dialog.k",
+    "16. type 2.0 into materials.dialog.E",
+    "17. type 0.3 into materials.dialog.nu",
+    "18. click materials.dialog.ok",
+    "19. click materials.library.close",
+    "20. choose 'Unit stiffness (E = 2 GPa)' in setup.material.1",
+    "21. click setup.sym.add_x",
+    "22. type 60 into setup.sym.draft.pos",
+    "23. click setup.sym.draft.set",
+    "24. click setup.sym.add_y",
+    "25. type 1 into setup.sym.draft.pos",
+    "26. click setup.sym.draft.set",
+    "27. click viewbar.z",
+    "28. drag with Shift held in the 3D view from (352, 239) to (539, 154) (pan)",
+    "29. drag with Shift held in the 3D view from (352, 239) to (338, 245) (pan)",
+    "30. turn the mouse wheel +1 over the 3D view",
+    "31. turn the mouse wheel +1 over the 3D view",
+    "32. turn the mouse wheel +1 over the 3D view",
+    "33. turn the mouse wheel +1 over the 3D view",
+    "34. click the 3D view at screen (352, 241)",
+    "35. choose 'Force' in setup.bc.add",
+    "36. type -1000.0 into setup.bc.2.param.fz_N",
+    "37. click viewbar.fit",
+    "38. click viewbar.z",
+    "39. click viewbar.z",
+    "40. drag with Shift held in the 3D view from (352, 239) to (541, 162) (pan)",
+    "41. drag with Shift held in the 3D view from (352, 239) to (316, 254) (pan)",
+    "42. drag with Shift held in the 3D view from (352, 239) to (359, 236) (pan)",
+    "43. turn the mouse wheel +1 over the 3D view",
+    "44. turn the mouse wheel +1 over the 3D view",
+    "45. turn the mouse wheel +1 over the 3D view",
+    "46. turn the mouse wheel +1 over the 3D view",
+    "47. click the 3D view at screen (358, 238)",
+    "48. choose 'Frictionless support / pin' in setup.bc.add",
+    "49. click viewbar.fit",
+    "50. type 50 into setup.setting.mass_percent",
+    "51. type 3 into setup.setting.member_mm",
+    "52. click viewbar.iso",
+    "53. (picture of the window saved: topopt_mbb_60x20_r3_2_setup.jpg)",
+    "54. click the step tab 'Mesh'",
+    "55. click mesh.sizes.toggle",
+    "56. type 1.0 into mesh.size_max",
+    "57. click mesh.generate",
+    "58. (picture of the window saved: topopt_mbb_60x20_r3_3_mesh.jpg)",
+    "59. click the step tab 'Solve'",
+    "60. (picture of the window saved: topopt_mbb_60x20_r3_error.jpg)"
+  ]
+}

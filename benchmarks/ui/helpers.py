@@ -119,12 +119,13 @@ def select_face(ui, point, axis: str, sign: str, add: bool = False):
 
 
 def _condition_cards(ui) -> int:
-    n = 0
+    """How many condition cards the Setup panel shows now (mirror planes have a card too): the highest 'setup.bc.N.' number plus one."""
+    top = -1
     for w in ui.all_widgets():
-        i = str(w.property("wid") or "")
-        if i.startswith("setup.bc.") and i.endswith(".name") and w.isVisible():
-            n += 1
-    return n
+        m = re.match(r"setup\.bc\.(\d+)\.", str(w.property("wid") or ""))
+        if m and w.isVisible():
+            top = max(top, int(m.group(1)))
+    return top + 1
 
 
 def add_condition(ui, label: str) -> int:
@@ -158,12 +159,14 @@ def held_faces(ui) -> list:
     return out
 
 
-def mesh_and_wait(ui, preset: str | None = None, size_max_mm: float | None = None):
+def mesh_and_wait(ui, preset: str | None = None, size_max_mm: float | None = None, size_min_mm: float | None = None):
     ui.click_step("Mesh")
     if size_max_mm is not None:
         if not ui.exists("mesh.size_max"):
             ui.click("mesh.sizes.toggle")
         ui.type_into("mesh.size_max", str(size_max_mm))
+        if size_min_mm is not None:
+            ui.type_into("mesh.size_min", str(size_min_mm))
     elif preset:
         ui.click(f"mesh.preset.{preset}")
     ui.click("mesh.generate")
@@ -208,3 +211,43 @@ def save_json(path, data):
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def drag_with_shift(ui, start_px, end_px, steps=8, note=None):
+    """Shift + left button drag in the 3D view: the camera pans (the model follows the pointer)."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    iren = ui.view.iren
+    a, b = start_px, end_px
+    ui.log(note or f"drag with Shift held in the 3D view from {tuple(map(int, a))} to {tuple(map(int, b))} (pan)")
+    QTest.mouseMove(iren, QPoint(int(a[0]), int(a[1])))
+    ui.wait_ms(40)
+    QTest.mousePress(iren, Qt.LeftButton, Qt.ShiftModifier, QPoint(int(a[0]), int(a[1])))
+    ui.wait_ms(40)
+    for i in range(1, steps + 1):
+        QTest.mouseMove(iren, QPoint(int(a[0] + (b[0] - a[0]) * i / steps), int(a[1] + (b[1] - a[1]) * i / steps)))
+        ui.wait_ms(15)
+    QTest.mouseRelease(iren, Qt.LeftButton, Qt.ShiftModifier, QPoint(int(b[0]), int(b[1])))
+    ui.wait_ms(250)
+
+
+def zoom_to(ui, point, px_per_mm=14.0, axis_dir=(1, 0, 0), max_wheel=14):
+    """Bring a small face into reach of the mouse: pan so that `point` is in the middle of the 3D view (Shift + drag), then turn the wheel until one millimetre
+    along `axis_dir` is at least `px_per_mm` pixels long. Returns the pixels per millimetre reached."""
+    iren = ui.view.iren
+    cx, cy = iren.width() / 2.0, iren.height() / 2.0
+
+    def scale():
+        a = ui.screen_of(point)
+        b = ui.screen_of(tuple(p + 1e-3 * d for p, d in zip(point, axis_dir)))
+        return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+    for _ in range(3):
+        a = ui.screen_of(point)
+        if abs(a[0] - cx) < 6 and abs(a[1] - cy) < 6:
+            break
+        drag_with_shift(ui, (cx, cy), (cx + (cx - a[0]), cy + (cy - a[1])))
+    n = 0
+    while scale() < px_per_mm and n < max_wheel:
+        ui.scroll_3d(1, px=(int(cx), int(cy)))
+        n += 1
+    return scale()
