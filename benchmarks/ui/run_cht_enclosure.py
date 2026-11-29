@@ -234,32 +234,37 @@ def read_results(ui, result, tag):
         out["Nu_error_percent"] = 100 * (out["Nu"] - ref["Nu"]) / ref["Nu"]
     if vmax is not None:
         out["max_speed_dimensionless"] = vmax * L / a["alpha"]
-    # the probes: A where the horizontal speed on the vertical mid plane is largest, B where the vertical speed on the horizontal mid plane is largest (mm)
-    if ui.find("view.air_box").isChecked():           # (the see-through air box would take the click meant for the result)
-        ui.click("view.air_box")
-    if ui.exists("viewbar.section.hide_air") and ui.find("viewbar.section.hide_air").isChecked():     # (show the air: the probe reads the air)
-        ui.click("viewbar.section.hide_air")
+    # The Probe cannot be used on the air of this study: the drawn result surface has no faces of the air's slip walls (the coloured square is a contour plane, which is not
+    # probed), so a click finds nothing. The LINE PLOT can be typed, and its summary line gives the minimum, maximum and mean of the field along it (six digits).
     ui.click("results.tab.probe")
-    ui.click("viewbar.probe")
-    H.look_from(ui, "y", "-")
-    pa = (result["L_mm"] / 2, depth * 500, ref["y_Umax"] * result["L_mm"])
-    pb = (ref["x_Vmax"] * result["L_mm"], depth * 500, result["L_mm"] / 2)
-    ui.click_surface_near(mm(pa[0], 0.0, pa[2]))           # (the pixel of the projected point may miss the drawn surface by a hair: the nearest hit is clicked)
-    ui.click_surface_near(mm(pb[0], 0.0, pb[2]))
-    ui.wait_ms(800)
-    try:
-        H.move_pin(ui, 0, *pa)
-        H.move_pin(ui, 1, *pb)
-    except UIError as e:                       # (the click found no surface to probe: written down, see the document)
-        out["probe_error"] = str(e)[:200]
-    pv = H.pins(ui)
-    out["pins"] = pv
-    ui.shot(f"{tag}_6_probe", folder=IMG)
-    if len(pv) >= 2:
-        out["U_mid"] = pv[0]["value"] * L / a["alpha"]
-        out["V_mid"] = pv[1]["value"] * L / a["alpha"]
-        out["U_error_percent"] = 100 * (out["U_mid"] - ref["Umax"]) / ref["Umax"]
-        out["V_error_percent"] = 100 * (out["V_mid"] - ref["Vmax"]) / ref["Vmax"]
+    ui.click("results.line.minmax")                                   # (makes a line on the temperature, which is drawn on the plates; its ends are then typed)
+    ui.wait_ms(1500)
+    ui.click("results.tab.display")
+    ui.choose("results.field", "Velocity")                           # (the line plot follows the field)
+    ui.wait_ms(1500)
+    if ui.exists("viewbar.section.hide_air") and ui.find("viewbar.section.hide_air").isChecked():      # (the ends of a line slide onto the drawn surface: show the air so that they stay where they are typed)
+        ui.click("viewbar.section.hide_air")
+        ui.wait_ms(1500)
+    ui.click("results.tab.probe")
+    lines = {}
+    # (Only the horizontal mid line: the ends of a line slide onto the drawn surface, and the air's top and bottom walls are not in it, so a vertical line through the air
+    # cannot be typed: the largest horizontal speed on the vertical mid plane is therefore not read.)
+    for name, a_, b_ in (("horizontal_midline", (0.0, depth * 500, result["L_mm"] / 2), (result["L_mm"], depth * 500, result["L_mm"] / 2)),):
+        for end, pt in (("a", a_), ("b", b_)):
+            for ax, v in zip("xyz", pt):
+                ui.type_into(f"results.line.{end}.{ax}", f"{v:g}")
+        ui.wait_ms(1500)
+        ends = [ui.text_of(f"results.line.{e}.{ax}") for e in "ab" for ax in "xyz"]
+        lines_ends = ends
+        info = ui.text_of("results.line.info")
+        m = re.search(r"min ([\d.eE+-]+), max ([\d.eE+-]+), mean ([\d.eE+-]+) (\S+) over ([\d.eE+-]+) mm", info)
+        lines[name] = dict(ends_mm=lines_ends, text=info, min=float(m.group(1)), max=float(m.group(2)), mean=float(m.group(3)), unit=m.group(4)) if m else dict(text=info)
+        ui.shot(f"{tag}_6_{name}", folder=IMG)
+    out["lines"] = lines
+    hv = lines["horizontal_midline"].get("max")
+    if hv is not None:
+        out["Vmax_midline"] = hv * L / a["alpha"]                         # largest speed on the horizontal mid plane (the paper's largest vertical speed, x/L = 0.07 to 0.18)
+        out["Vmax_error_percent"] = 100 * (out["Vmax_midline"] - ref["Vmax"]) / ref["Vmax"]
     return out
 
 

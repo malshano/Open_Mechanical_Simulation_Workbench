@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from benchmarks.ui.driver import UI, UIError  # noqa: E402
+from benchmarks.ui.driver import UI, UIError, shown_path  # noqa: E402
 
 _orig_find, _orig_click, _orig_choose = UI.find, UI.click, UI.choose
 
@@ -384,7 +384,7 @@ def click_and_save_as(ui, target, path, timeout=40.0):
             res["err"] = repr(e)
     th = threading.Thread(target=answer, daemon=True)
     th.start()
-    ui.log(f"(the save dialog opens) type the path {path} into the 'File name' box and press Save")
+    ui.log(f"(the save dialog opens) type the path {shown_path(path)} into the 'File name' box and press Save")
     try:
         ui.click(target)
         t0 = time.time()

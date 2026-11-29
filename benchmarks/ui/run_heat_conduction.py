@@ -11,7 +11,7 @@ cases (reference: Incropera, Fundamentals of Heat and Mass Transfer, 7th ed., th
 mesh: 'coarse' | 'medium' | 'fine' (the presets of the Mesh step) or a number (largest cell in mm, typed into 'Advanced sizes').
 
 A slow manual script (about 2 to 4 minutes a run). It writes the pictures (docs/benchmarks/img), the transcript and a json with the measured values
-(benchmarks/results/heat_conduction_<case>_<mesh>.json). Nothing in it calls the control layer or an engine function to set a study up.
+(benchmarks/results/heat_<case>_<mesh>.json). Nothing in it calls the control layer or an engine function to set a study up.
 """
 from __future__ import annotations
 

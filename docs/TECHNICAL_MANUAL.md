@@ -1000,37 +1000,43 @@ The two walls have exactly linear solutions, so they test the wiring of the cond
 Behaviour found while running: a condition added after "Done picking" took the faces of the previous condition (fixed: `SetupPanel.pick_faces(None)` forgets the selection; `tests/test_qt_setup.py`); the Results summary shows "Heat in 0 W" for a
 study with fixed temperatures only; the probes are cleared when the time slider moves (a transient result needs them placed again at each time); the "Max"/"Min" labels take the click meant for a probe (details in `benchmarks/results/ui_findings_heat.md`).
 
-**Topology optimisation** (half MBB beam of Andreassen et al., Struct Multidisc Optim 43 (2011), Heaviside filter; `PUBLISHED_MBB` in `simwb/topopt/literature.py`). The whole beam is a STEP file (1 mm cells, 2 mm thick); two symmetry planes of the window
+**Topology optimisation** (half MBB beam of Andreassen et al., Struct Multidisc Optim 43 (2011), Heaviside filter; full write-up `docs/benchmarks/topology_optimization.md`). The whole beam is a STEP file (1 mm cells, 2 mm thick); two symmetry planes of the window
 (across x at the middle, across y half way through the thickness) leave the paper's half beam, half thickness; the material is E = 2 GPa so that 1000 N on the half model makes the window's compliance half of the paper's dimensionless one. The load and the roller act on 1 mm patches, not on nodes.
+The reference is the repo's own port of the paper's appendix code (`simwb/topopt/literature.py`, which reproduces all nine printed compliances), also with the load spread over one cell like the window's model (`benchmarks/ui/ref_topopt_patch.py`), so the check is the window against the port and the port against the paper, not an independent second implementation.
 
-| model | tets | radius used | window (dimensionless) | published | error |
-|---|---|---|---|---|---|
-| 150 x 50 | 56,435 | 4.5 mm (4.2 element sizes) | 191.25 | 191.49 (r = 4.5) | -0.13 % |
-| 60 x 20 | 9,967 | 3.2 mm (raised from 3.0 by the 3-element-size floor) | 184.76 | 189.14 (r = 1.8) / 215.04 (reference code at r = 3.2) | -2.3 % / -14.1 % |
-| 300 x 100 | 216,905 | 9 mm | refused by the window: 369 million filter links | 193.24 | not run |
+| model | tets | radius used | window | published | port, point load | port, patch load | vs published | vs patch port |
+|---|---|---|---|---|---|---|---|---|
+| 150 x 50 | 56,435 | 4.5 (4.2 element sizes) | 191.25 | 191.49 | 191.49 | 182.89 | -0.13 % | +4.6 % |
+| 60 x 20, 1 mm | 9,967 | 3.2 (typed 3.0 raised by the 3-element-size floor) | 184.76 | - | 215.04 | 194.67 | - | -5.1 % |
+| 60 x 20, 0.5 mm | 51,685 | 1.8 (the paper's, 3.3 element sizes) | 180.61 | 189.14 | 189.14 | 173.49 | -4.5 % | +4.1 % |
+| 300 x 100 | 216,905 | 9 | refused: 369 million filter links | 193.24 | - | - | not run | |
 
-This is **not** proof of 0.1 % accuracy: the solid beam's compliance in the window is 6 % (150 x 50) and 9 % (60 x 20) below the paper's point-loaded one because the load is a patch, and the compliance ratio to the solid part differs from the paper's by +6.3 % and -5.2 %,
-so the 150 x 50 agreement is two effects cancelling. At 60 x 20 the window's optimiser result is 14 % stiffer than the reference code at the same radius; the cause was not found (loading, the coarse tetrahedral mesh at 3 element sizes per radius, the projection
-formula differ). The stiffness kept (a ratio inside the model: 62 to 63 % by the optimiser, 65 to 67 % by the quadratic check) is consistent.
+The loading alone explains the solid beam (window 114.06 / 115.22 / 121.32 against the patch-loaded port 114.73 / 114.73 / 121.57, point-loaded 125.88 / 125.88 / 129.13). The optimised compliance agrees with the like-for-like port to about 5 % in both directions: that is the accuracy shown; the -0.13 % against the printed value is not a result on its own (it is a point-load number against a patch-loaded model). The causes of the remaining 4 to 5 % (the window's projection, grey material, linear tetrahedra with 3 to 4 elements per radius) were not separated.
 
 ## Literature benchmark: electronics cooling (conjugate heat transfer), the differentially heated cavity
 
-The Electronics cooling module of issue #64. Full write-up: `docs/benchmarks/cht_enclosure.md`; script `benchmarks/ui/run_cht_enclosure.py <Ra> <cell_mm>`; summary `benchmarks/results/cht_enclosure.json`
+The Electronics cooling module of issue #64. Full write-up: `docs/benchmarks/cht_enclosure.md`; script `benchmarks/ui/run_cht_enclosure.py <Ra> <cell_mm> [--L= --depth=]`; summary `benchmarks/results/cht_enclosure.json`
 (`summarise_cht.py`); transcripts `docs/benchmarks/transcripts/cht_cavity_*.txt`. Run through the window only; OpenFOAM `chtMultiRegionSimpleFoam` (laminar, steady, perfect gas with buoyancy, no radiation).
 
-**Benchmark.** G. de Vahl Davis, Int J Numer Methods Fluids 3 (1983) 249-264: the square cavity with a hot and a cold wall, Pr = 0.71 (Nu = 1.118, 2.243, 4.519 at Ra = 1e3, 1e4, 1e5). In the window the cavity is the air layer between two copper plates (one STEP file), the plates'
+**Benchmark.** G. de Vahl Davis, Int J Numer Methods Fluids 3 (1983) 249-264: the square cavity with a hot and a cold wall, Pr = 0.71 (Nu = 1.118, 2.243, 4.519 at Ra = 1e3, 1e4, 1e5; the values were recalled, not checked against the paper). In the window the cavity is the air layer between two copper plates (one STEP file), the plates'
 outer faces carry "Wall at fixed temperature" (T_mean +- dT/2, dT typed so that Ra = g beta dT L^3/(nu alpha) with the solver's own air), the front and back faces of the air "Open side / symmetry (slip, adiabatic)", air flow natural, laminar. Nu = Q/(k dT depth) from the heat each plate gives
-to the air (a new line of the Results summary).
+to the air (a new line of the Results summary, six digits); the largest speed from the line plot of the Velocity along the horizontal mid line.
 
-| Ra | meshes (cells) | Nu measured | Nu reference | error |
-|---|---|---|---|---|
-| 1e3 | 9,468 and 22,013 | 1.134 and 1.129 | 1.118 | +1.4 % and +1.0 % |
-| 1e4 | 67,384 and 193,792 | 2.246 and 2.172 | 2.243 | +0.1 % and -3.1 % |
-| 1e5 | 72,699 and 214,077 | 4.876 and 4.894 | 4.519 | +7.9 % and +8.3 % |
+| Ra | L / depth (mm) | dT (K) | cell (mm) | cells | Q hot plate (W) | Nu hot | Nu cold | reference | error | largest speed on the horizontal mid line, u L/alpha | reference Vmax | error |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1e3 | 17 / 4 | 2.0126 | 1.7 | 9,445 | 0.000235093 | 1.1341 | 1.1339 | 1.118 | +1.44 % | 3.25 | 3.697 | -12.0 % |
+| 1e3 | 17 / 4 | 2.0126 | 1.2 | 21,992 | 0.0002338 | 1.1279 | 1.1277 | 1.118 | +0.88 % | 3.31 | 3.697 | -10.4 % |
+| 1e4 | 36 / 9 | 2.1193 | 1.5 | 67,388 | 0.00110609 | 2.2521 | 2.2400 | 2.243 | +0.40 % | 18.57 | 19.617 | -5.3 % |
+| 1e4 | 36 / 9 | 2.1193 | 1 | 194,634 | 0.00106013 | 2.1585 | 2.1332 | 2.243 | -3.77 % | 18.55 | 19.617 | -5.4 % |
+| 1e5 | 78 / 10 | 2.0836 | 2 | 115,097 | 0.00262305 | 4.8890 | 4.8908 | 4.519 | +8.19 % | 71.87 | 68.59 | +4.8 % |
+| 1e5 | 78 / 20 | 2.0836 | 3 | 72,579 | 0.00525565 | 4.8979 | 4.9199 | 4.519 | +8.38 % | 70.33 | 68.59 | +2.5 % |
+| 1e5 | 78 / 20 | 2.0836 | 2 | 214,457 | 0.00522995 | 4.8740 | 4.8903 | 4.519 | +7.85 % | 72.14 | 68.59 | +5.2 % |
+| 1e5 | 98 / 25 | 1.0506 | 2.5 | 208,810 | 0.00328195 | 4.8527 | 4.8507 | 4.519 | +7.38 % | 72.18 | 68.59 | +5.2 % |
 
-The Nusselt number is within 1 % at Ra = 1e3, 0.1 to 3 % at 1e4 (the finer mesh is not closer) and **8 % high at 1e5 on both meshes**; the cause was not found. The largest air speed (the Summary tile, two significant digits) is 6 to 10 % off the paper's maxima. The Probe could not
-be used to read the velocity at the paper's points (the clicks found no surface to probe in this study's Results); this was not resolved.
+Nusselt number: +0.9 to +1.4 % at Ra 1e3, +0.4 % and -3.8 % at 1e4 (the finer mesh is not closer and its two plates differ by 1.2 % in heat), **+7.4 to +8.4 % at 1e5**. The 1e5 excess does not change with a finer mesh (3 and 2 mm), with half the depth, or with half the temperature difference in a larger cavity (L = 98 mm, dT = 1.05 K): not mesh, not
+three dimensionality, at most 0.5 % non-Boussinesq; the cause was not found. The largest speed is -5 % (1e4), +2.5 to +5 % (1e5) and -10 to -12 % (1e3, closer to the paper on the finer mesh) off the paper's maximum. The Probe cannot be used on the air of this study (the drawn surface has no air faces) and a vertical line cannot be typed (its ends slide onto the surface), so the largest horizontal speed
+and the profiles are not compared.
 
-**Defects found and fixed** (`tests/test_cht_air_body.py`): choosing "a body is the air" went back to the air box when no body encloses the others (`Project.set_domain`); a study with no heat-generating part was refused by the Setup check and by `write_cht` even with walls at two
-temperatures; every case with two or more cooled walls was refused by the case-file check because of the order of `("air_to_.*" wallA wallB)` in the `wallHeatFlux` entry; and the steady stop test (hottest part's temperature only) ended the run at iteration 600 with the flow still developing
-(Nusselt number 36 % low) when walls are held at a temperature: the largest air speed (a `fieldMinMax air_U` record) has to settle as well (`runner._speed_stable`). Not changed: the run's convergence line still says "hottest part changed by 0.000 K".
+**Defects found and fixed** (`tests/test_cht_air_body.py`, `tests/test_qt_flow_results.py`): choosing "a body is the air" went back to the air box when no body encloses the others (`Project.set_domain`); a study with no heat-generating part was refused by the Setup check and by `write_cht` even with walls at two
+temperatures (`studies.cht_has_heat_source`); every case with two or more cooled walls was refused by the case-file check because of the order in `("air_to_.*" wallA wallB)` (`cases.wall_heat_flux_function`); the steady stop test (hottest part's temperature only) did not wait for the flow when walls are held at a temperature: the largest air speed (a `fieldMinMax air_U` record) has to settle as well (`runner._speed_stable`). The
+size of that effect in the first run was an unrecorded observation and is not claimed. Not changed: the convergence line still says "hottest part changed by 0.000 K". The driver's retries and engine reads are disclosed in the module documents ("Notes on the driver").

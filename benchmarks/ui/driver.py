@@ -45,6 +45,17 @@ def _prepare_env(workspace: Path):
     os.environ["QT_QPA_PLATFORM"] = os.environ.get("SIMWB_DRIVE_PLATFORM", "windows" if sys.platform == "win32" else "xcb")
 
 
+def shown_path(path) -> str:
+    """The path as the transcript shows it: inside the repository relative to it, anywhere else only its folder's role (<temp>) and file name, so that no machine path is written."""
+    from pathlib import Path
+    p = Path(str(path))
+    root = Path(__file__).resolve().parents[2]
+    try:
+        return str(p.resolve().relative_to(root))
+    except (ValueError, OSError):
+        return "<temp>\\" + p.name
+
+
 class UI:
     def __init__(self, workspace, shots, size=(1500, 950), settle_ms=60, transcript_title="benchmark"):
         self.workspace = Path(workspace)
@@ -694,7 +705,7 @@ class UI:
                 res["err"] = repr(e)
         th = threading.Thread(target=answer, daemon=True)
         th.start()
-        self.log(f"(the file dialog opens) type the path {path} into the 'File name' box and press Open")
+        self.log(f"(the file dialog opens) type the path {shown_path(path)} into the 'File name' box and press Open")
         try:
             self.menu(*menu)
         finally:
@@ -722,7 +733,7 @@ class UI:
                 res["err"] = repr(e)
         th = threading.Thread(target=answer, daemon=True)
         th.start()
-        self.log(f"(the file dialog opens) type the path {path} into the 'File name' box and press Open")
+        self.log(f"(the file dialog opens) type the path {shown_path(path)} into the 'File name' box and press Open")
         try:
             self.click(target)
         finally:

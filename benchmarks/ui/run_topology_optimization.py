@@ -13,7 +13,7 @@ thickness (y = 1 mm): the model that is optimised is the paper's half beam, half
 c = F_full^2 / (E t) * c_paper = (2000 N)^2 / (2 GPa x 2 mm) = 1 times the dimensionless compliance of the paper; the window shows half of it for the half model, so the
 dimensionless compliance is twice the value the window reports.
 
-A slow manual script (minutes for 60x20 and 150x50). It writes pictures (docs/benchmarks/img), a transcript and benchmarks/results/topology_optimization_<mesh>_r<radius>.json.
+A slow manual script (minutes for 60x20 and 150x50). It writes pictures (docs/benchmarks/img), a transcript and benchmarks/results/topopt_mbb_<mesh>_r<radius>[_cell<mm>].json.
 """
 from __future__ import annotations
 

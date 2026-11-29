@@ -1,6 +1,6 @@
 # Literature benchmark: electronics cooling (conjugate heat transfer), the differentially heated square cavity
 
-Run on version 0.4.0b5 (2026-11-29, code of `staging` plus the four fixes listed in section 5), **only through the window** (real mouse and keyboard events, `benchmarks/ui/driver.py`; no control-layer calls, no engine calls
+Run on version 0.4.0b5 (2026-11-29, code of `staging` plus the fixes listed under "Defects of the product found by the benchmark" below), **only through the window** (real mouse and keyboard events, `benchmarks/ui/driver.py`; no control-layer calls, no engine calls
 to set a study up). Rerun one case: `python benchmarks/ui/run_cht_enclosure.py <Ra> <cell_mm>` with Ra `1e3 | 1e4 | 1e5` (needs a display with OpenGL and OpenFOAM: `SIMWB_OPENFOAM_DIR=C:/SimWB/openfoam`, `SIMWB_MPI_DIR=C:/SimWB/mpi`;
 5 to 60 minutes a case). Numbers: `benchmarks/results/cht_cavity_Ra*_*mm.json` (one file per run) and the summary `benchmarks/results/cht_enclosure.json` (`benchmarks/ui/summarise_cht.py`); the numbered actions of every run:
 `docs/benchmarks/transcripts/cht_cavity_*.txt`; pictures: `docs/benchmarks/img/cht_cavity_*`. The STEP models are written by `benchmarks/ui/cad_make.py` (`cavity_L17.step`, `cavity_L36.step`, `cavity_L78.step`).
@@ -28,53 +28,208 @@ of about 2 K; the depth is L/4, small because the flow is made two dimensional w
 The person's steps (`transcripts/cht_cavity_Ra1e4_1.5mm.txt`):
 
 1. **New study** on the **Electronics cooling** card, import the STEP.
-2. Geometry step, **Air volume**: choose **A body in the STEP is the air**, then the body **Body 2 (11.664 cm3)**, the big one (the file's air layer; see section 5, fix 1).
+2. Geometry step, **Air volume**: choose **A body in the STEP is the air**, then the body **Body 2 (11.664 cm3)**, the big one (the file's air layer; see defect 1 below).
 3. Setup: **Copper** for the two plates; **Air flow = natural**, **Room temperature** 20, **Flow model = laminar**, **Initial temperature** 20, **Max iterations** 8000 (the run stops by itself when the results settle; the default 2000 is too few for the fine meshes).
 4. Click the outer face of one plate (view buttons **X**), **Add boundary condition > Wall at fixed temperature**, type T_mean + dT/2; the same on the other plate with T_mean - dT/2. dT is typed with four digits so that the Rayleigh number is the target value (`run_cht_enclosure.delta_T_for`: Ra = g beta dT L^3 / (nu alpha) with the solver's own air: perfect gas at 1e5 Pa and 20 C, mu = 1.825e-5, Pr = 0.713, beta = 1/T).
 5. Click the air's front face, Ctrl-click the back face (view buttons **Y**), **Open side / symmetry (slip, adiabatic)**: the flow is two dimensional (the top and bottom are the default adiabatic wall).
 6. Mesh: **Advanced sizes**, type the largest cell; **Generate mesh**. Solve: **Run the simulation**. Results.
-7. Read: the **Summary** now lists under **Parts** the heat each plate gives to the air ("Body 1: 0.001103 W into the air") and the **Max air speed** tile. Nu = Q / (k dT depth), k = 0.02575 W/(m K) (the solver's air); velocities `u L / alpha` with alpha = 2.154e-5 m2/s.
+7. Read: the **Summary** lists under **Parts** the heat each plate gives to the air ("Body 1: 0.00110609 W into the air", six digits) and the **Max air speed** tile (three digits). Nu = Q / (k dT depth), k = 0.02575 W/(m K) (the solver's air). For the speed: **Probe** tab, **Min -> max** (this makes a line while the temperature, which is drawn on the plates, is the field), then **Display** tab, field **Velocity** (the line follows), show the air (untick **Hide air**), back to **Probe** and type the ends of the horizontal mid line (x = 0 and x = L, y = depth/2, z = L/2) into the A and B boxes: the line summary gives "Velocity: min ..., max ..., mean ..." with six digits. Velocities as `u L / alpha`, alpha = 2.154e-5 m2/s.
+
+**Why a line and not the Probe.** Clicking the result with the Probe on creates no point in this study: the drawn result surface has no faces of the air's slip walls (the coloured square is a contour plane, which cannot be probed; checked with rays: none of the 1,004 front-face triangles of the surface lies in the air). The ends of a line slide onto the drawn surface, so a vertical mid line through the air cannot be typed either: the largest *horizontal* speed on the vertical mid plane is therefore **not** read. This is a limit of the window's results for this study (reported, not fixed).
 
 ![geometry](img/cht_cavity_Ra1e4_1.5mm_1_geometry.jpg) ![setup](img/cht_cavity_Ra1e4_1.5mm_2_setup.jpg) ![mesh](img/cht_cavity_Ra1e4_1.5mm_3_mesh.jpg)
 
 ## Results
 
-| Ra | cell (mm) | cells | Nu hot plate | Nu cold plate | reference | error | max speed u L/alpha | reference Vmax | error |
-|---|---|---|---|---|---|---|---|---|---|
-| 1e3 | 1.7 | 9,468 | 1.134 | 1.133 | 1.118 | +1.4 % | 3.4 (0.0043 m/s) | 3.697 | -8.2 % |
-| 1e3 | 1.2 | 22,013 | 1.129 | 1.129 | 1.118 | +1.0 % | 3.3 (0.0042 m/s) | 3.697 | -10.4 % |
-| 1e4 | 1.5 | 67,384 | 2.246 | 2.234 | 2.243 | +0.1 % | 18.4 (0.011 m/s) | 19.617 | -6.3 % |
-| 1e4 | 1 | 193,792 | 2.172 | 2.152 | 2.243 | -3.1 % | 18.4 (0.011 m/s) | 19.617 | -6.3 % |
-| 1e5 | 3 | 72,699 | 4.876 | 4.888 | 4.519 | +7.9 % | 72.4 (0.02 m/s) | 68.59 | +5.6 % |
-| 1e5 | 2 | 214,077 | 4.894 | 4.895 | 4.519 | +8.3 % | 72.4 (0.02 m/s) | 68.59 | +5.6 % |
+| Ra | L / depth (mm) | dT (K) | cell (mm) | cells | Q hot plate (W) | Nu hot | Nu cold | reference | error | largest speed on the horizontal mid line, u L/alpha | reference Vmax | error |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1e3 | 17 / 4 | 2.0126 | 1.7 | 9,445 | 0.000235093 | 1.1341 | 1.1339 | 1.118 | +1.44 % | 3.25 | 3.697 | -12.0 % |
+| 1e3 | 17 / 4 | 2.0126 | 1.2 | 21,992 | 0.0002338 | 1.1279 | 1.1277 | 1.118 | +0.88 % | 3.31 | 3.697 | -10.4 % |
+| 1e4 | 36 / 9 | 2.1193 | 1.5 | 67,388 | 0.00110609 | 2.2521 | 2.2400 | 2.243 | +0.40 % | 18.57 | 19.617 | -5.3 % |
+| 1e4 | 36 / 9 | 2.1193 | 1 | 194,634 | 0.00106013 | 2.1585 | 2.1332 | 2.243 | -3.77 % | 18.55 | 19.617 | -5.4 % |
+| 1e5 | 78 / 10 | 2.0836 | 2 | 115,097 | 0.00262305 | 4.8890 | 4.8908 | 4.519 | +8.19 % | 71.87 | 68.59 | +4.8 % |
+| 1e5 | 78 / 20 | 2.0836 | 3 | 72,579 | 0.00525565 | 4.8979 | 4.9199 | 4.519 | +8.38 % | 70.33 | 68.59 | +2.5 % |
+| 1e5 | 78 / 20 | 2.0836 | 2 | 214,457 | 0.00522995 | 4.8740 | 4.8903 | 4.519 | +7.85 % | 72.14 | 68.59 | +5.2 % |
+| 1e5 | 98 / 25 | 1.0506 | 2.5 | 208,810 | 0.00328195 | 4.8527 | 4.8507 | 4.519 | +7.38 % | 72.18 | 68.59 | +5.2 % |
 
-Nu hot and cold plate are the heat into the air from the hot plate and out of the air into the cold plate: they agree to 0.0 to 1 %, which is a check of the energy balance. "Max speed" is the Summary tile "Max air speed" (the 99.9th percentile of the speed over all cells,
-printed with two significant digits) made dimensionless; it is compared with the largest vertical speed on the horizontal mid plane (the overall maximum is on that plane to within a few per cent at these Ra, and the paper's value is a maximum, so the comparison is made like for like only roughly).
+`Q hot plate` is the heat the hot plate gives to the air (Summary, Parts, six digits); Nu = Q / (k dT depth) with k = 0.02575 W/(m K); `Nu cold` is the same from the heat the cold plate takes from the air (they differ by 0.0 to 1.2 %: the energy balance). The speed is the largest value of the Velocity along the horizontal mid line (160 samples), made dimensionless with alpha, compared with the paper's largest vertical speed on the horizontal mid plane (its position, x/L = 0.07 to 0.18, is on the line).
 
-![Ra 1e4 results](img/cht_cavity_Ra1e4_1.5mm_5_results.jpg) ![Ra 1e5 results](img/cht_cavity_Ra1e5_2.0mm_5_results.jpg) ![Ra 1e5 mesh](img/cht_cavity_Ra1e5_2.0mm_3_mesh.jpg)
+Runs: the transcripts are `transcripts/cht_cavity_Ra*_*mm*.txt`; each run used Max iterations 8000 and stopped by itself ("Converged after ..." in the Summary: 855 to 2,981 iterations).
 
 ## What agrees and what does not
 
-* **Ra = 1e3 and 1e4**: the Nusselt number is within about 1 % (1e3) and between +0.1 % and -3 % (1e4) of the benchmark. The 1e4 pair is not monotone: the coarse mesh (67,000 cells) is closer (+0.1 %) than the fine one (194,000 cells, -3.1 %). The runs are converged by the window's own test, but
-  the fine-mesh heat flows of the two plates differ by 1 %, so about 1 % of the difference is settling that the test does not see; the spread of 3 % is the honest uncertainty of the 1e4 figure.
-* **Ra = 1e5**: the Nusselt number is **8 % above** the benchmark on both meshes (72,000 and 214,000 cells), i.e. not a mesh effect. I did not find the cause. Candidates that were not tested: the ideal-gas (non-Boussinesq) buoyancy (the density varies by 0.7 % over the cavity, which should
-  matter at the per cent level), the thermal boundary layer of the tetrahedral mesh, the three dimensional model with slip walls instead of a two dimensional one, and the reading of Ra (effective beta, air properties at 1e5 Pa instead of 1.013e5 Pa).
-* **Speeds** are 6 to 10 % under (Ra 1e3, 1e4) and 6 % over (1e5) the largest speed of the paper, and are limited by the two-digit display of the tile: a reading of 0.011 m/s is 0.0105 to 0.0115 m/s, +-5 %. They are indications, not tests to better than that.
-* **The probe check failed.** The plan was to read the speed with the Probe at the places where the paper has its maxima (the mid planes). The clicks on the result found no surface to probe in the Results of this study (the probe list stayed empty; `probe_error` in each json), so the velocity
-  profile and the velocity at the paper's maxima are **not** compared. This is a limit of the window or of the driver that I did not resolve.
-* **Run time.** A finer mesh at Ra 1e3 (0.9 mm and 0.8 mm) was started twice and stopped after 15 minutes each (about 2 to 3 iterations a second, the weak flow settles slowly); neither is in the results, the two meshes of Ra 1e3 are 1.7 and 1.2 mm.
+* **Nusselt number**: +0.9 to +1.4 % at Ra 1e3, +0.4 % and -3.8 % at 1e4, +7.4 to +8.4 % at 1e5.
+* **Ra 1e5 is 8 % high, and the tests I made do not move it.** Same Ra with (a) a finer mesh (3.0 mm, 72,579 cells: +8.38 %; 2.0 mm, 214,457 cells: +7.85 %), (b) half the depth with slip walls (depth 10 mm instead of 20, 115,097 cells: +8.19 %; this tests two against three dimensional), (c) half the temperature difference in a larger cavity (L = 98 mm, dT = 1.05 K instead of 2.08 K, 208,810 cells: +7.38 %; the density variation over the cavity is halved, so this tests the non-Boussinesq effect). The cause is not the mesh (converged to about 0.5 %), not the depth, and at most about 0.5 % of it is the ideal-gas density variation (halving dT changes Nu by 0.5 %). It remains unexplained. Not tested: a Boussinesq run (the study has no such option), the discretisation (second-order upwind on tetrahedra), and whether my recalled value of the paper's Nu(1e5) = 4.519 is right (I could not check it here).
+* **Ra 1e4 is not monotone**: the coarse mesh is +0.4 % and the finer one -3.8 %. The finer run's two plates differ by 1.2 % in heat (1.06e-3 W and 1.05e-3 W), so it is probably not fully settled even though the window calls it converged (the stop test uses 1 % of the air speed over 300 iterations). Treat 3 to 4 % as the uncertainty of the 1e4 figure; I did not run it longer.
+* **Largest speed**: -5.3 % and -5.4 % (Ra 1e4, both meshes), +2.5 % and +5.2 % (1e5, 3 and 2 mm; +4.8 % and +5.2 % for the two variants), and -12.0 % and -10.4 % at Ra 1e3. At 1e3 the finer mesh (1.2 mm) is closer to the paper than the coarse one (1.7 mm), so the speed moves towards the paper with refinement, not away from it; the impression of a drift away in the first set of runs came from the two-digit tile ("0.0043" against "0.0042" m/s) and from the 99.9th percentile that tile reports instead of a maximum. The remaining -10 % at 1e3 is not explained (the weak flow of 3 mm/s and the 160-point line are candidates, untested).
+* **Not compared**: the largest horizontal speed on the vertical mid plane, the velocity profiles, the Nusselt number along the wall, and the positions of the maxima (no Probe on the air, see above).
+* The 1.5 mm Ra 1e4 case (+0.4 %) would look like a pass on its own; with the finer mesh at -3.8 % and Ra 1e5 at +8 % the honest summary is "within about 4 % up to Ra 1e4, 8 % high at 1e5".
 
 ## Limits
 
-2D reference against a 3D model with slip walls; perfect gas against Boussinesq; steady laminar solver; no radiation (the window warns "No fan and no radiation"); one geometry per Ra and two meshes; the Rayleigh number is computed by me from the solver's air properties (the
-window does not report one for a closed cavity: its note "Rayleigh number ~1.4e+05" assumes a 30 K rise). The first mesh at 1e4 (1.5 mm) was run with the default 2000 iterations (it converged at 1,708); all others with 8000.
+2D reference against a 3D model with slip walls (depth tested at Ra 1e5 only); perfect gas against Boussinesq (dT tested at Ra 1e5 only); steady laminar solver; no radiation (the window warns "No fan and no radiation"); the paper's table was recalled, not checked against the paper; the Rayleigh number is computed from the solver's air properties (perfect gas at 1e5 Pa, mu = 1.825e-5, Pr = 0.713, beta = 1/T) and typed into the window as a temperature difference with four digits; two meshes per case, no convergence study beyond them.
 
-## 5. Defects of the product found by the benchmark (fixed, each with a test in `tests/test_cht_air_body.py`)
+## Defects of the product found by the benchmark
 
-1. **"A body in the STEP is the air" went back to the air box by itself** when no body encloses the others (an air layer between two plates): the builder fell back, and the box that names the body never appeared. `Project.set_domain` now names the largest body.
-2. **A study with no part generating heat was refused** twice (the Setup check, and `write_cht`: "No solid generates heat"), even with two walls held at different temperatures. Walls at different temperatures (or one differing from the room's) now count as the heat source.
-3. **Every cooling case with two or more walls at a temperature or losing heat was refused before the run**: the generated `wallHeatFlux` entry read `("air_to_.*" wallA wallB)` and the case-file check allows one plain word after a quoted pattern at most. The quoted pattern now comes last.
-4. **The steady run stopped at iteration 600 with the flow still developing** (Nusselt number 36 % low, speed 45 % low) because its only stop test was the hottest part's temperature, which never changes when walls are held at a temperature. The largest air speed has to settle too (a new `fieldMinMax` record).
+Fixed, with tests in `tests/test_cht_air_body.py` (and `tests/test_qt_flow_results.py` for item 5), except where stated:
 
-Also added (not a defect fix): the Results summary lists the heat each part gives to the air or takes from it; without it the cavity's only heat flow could not be read in the window.
-Not changed, noted: the convergence line of the Summary still says "hottest part changed by 0.000 K" for a run held at fixed wall temperatures (the speed test is in the stop rule, not in the text); the monitor reads the whole solver log again at every check, which may slow long runs (not measured).
+1. **"A body in the STEP is the air" went back to the air box by itself** when no body encloses the others (an air layer between two plates). `Project.set_domain` now names the largest body. Test: `test_the_air_body_choice_stays_on_body_when_no_body_encloses_the_others` (fails without the fix).
+2. **A study with no part generating heat was refused** by the Setup check and by `write_cht` ("No solid generates heat"), even with two walls at different temperatures. One rule, `studies.cht_has_heat_source`, is used by both. Tests: `test_a_cavity_with_two_walls_at_different_temperatures_needs_no_heat_source` and `test_a_heated_cavity_case_is_written` (the latter writes the case and fails with the old `write_cht`).
+3. **Every cooling case with two or more walls at a temperature or losing heat was refused before the run** by the case-file check: the generated `wallHeatFlux` entry read `("air_to_.*" wallA wallB)`. The quoted pattern now comes last (`cases.wall_heat_flux_function`). Test: `test_the_wall_heat_flux_function_passes_the_case_file_check_with_several_cooled_walls` (it checks the new function; the refusal itself was seen in a real run, not reproduced by a test of the old code).
+4. **The steady run stopped with the flow still developing**: its only stop test was the hottest part's temperature, which never changes when walls are held at a temperature. The largest air speed (a new `fieldMinMax air_U` record) has to settle too (`runner._speed_stable`). Test: `test_a_cooling_run_is_not_stopped_while_the_air_speed_is_still_changing` (fails without the change). The size of the effect in the first run (Nusselt number about a third low) was an observation that is **not** kept in the repository, so it is not claimed as a result.
+5. **Added** (a feature, not a defect fix): the Results summary lists the heat each part gives to the air or takes from it (`heat_to_air_W`, `results_loader.heat_to_air`), because the cavity's only heat flow could not be read in the window otherwise. Tests: `test_the_heat_a_part_gives_to_the_air_is_the_integral_of_the_wall_heat_flux`, `test_the_cooling_summary_lists_the_heat_each_part_gives_to_the_air`.
+6. **Not changed, reported**: no probe or vertical line on the air in the Results of this study (see above); the Summary's convergence line still says "hottest part changed by 0.000 K" for a run held at fixed wall temperatures; the monitor reads the whole solver log again at every check, which may slow long runs (not measured); the "Max air speed" tile is the 99.9th percentile of the cell speeds, not the maximum.
+
+## Notes on the driver
+
+The driver (`benchmarks/ui/driver.py`, `helpers.py`) sends real mouse and key events to the window, with these disclosures: failed attempts are retried (a control found a moment before may be gone because the Setup panel rebuilds after every edit) and the failed attempt's line is dropped from the transcript, so a transcript lists each action once and not the number of attempts; `click_face` and `face_screen_point` read the faces' geometry from the engine to know where on the screen to click (the click is a mouse event at that pixel, checked with a pick ray); `held_faces` reads which faces each condition holds, to check that the clicks hit the intended faces. Nothing sets a study up through the engine.
+
+<!-- images:start -->
+## Image index
+Every picture of this module, in the order of the steps of a run. The values in the captions are read from the run's json.
+
+![cht_cavity_Ra1e3_1.2mm_1_geometry](img/cht_cavity_Ra1e3_1.2mm_1_geometry.jpg)  
+`cht_cavity_Ra1e3_1.2mm_1_geometry.jpg`: heated cavity Ra 1e3, 1.2 mm cells (L = 17 mm, depth 4 mm). Geometry step: the three touching bodies (plate, air, plate) after choosing 'A body in the STEP is the air' and the air body; the Air label in the outline.
+
+![cht_cavity_Ra1e3_1.2mm_2_setup](img/cht_cavity_Ra1e3_1.2mm_2_setup.jpg)  
+`cht_cavity_Ra1e3_1.2mm_2_setup.jpg`: heated cavity Ra 1e3, 1.2 mm cells (L = 17 mm, depth 4 mm). Setup step: copper plates, air flow natural, the two 'Wall at fixed temperature' conditions (21.0063 and 18.9937 C, dT = 2.0126 K for Ra = 1e3) and the slip walls front and back; look at the three conditions in the outline.
+
+![cht_cavity_Ra1e3_1.2mm_3_mesh](img/cht_cavity_Ra1e3_1.2mm_3_mesh.jpg)  
+`cht_cavity_Ra1e3_1.2mm_3_mesh.jpg`: heated cavity Ra 1e3, 1.2 mm cells (L = 17 mm, depth 4 mm). Mesh step after Generate mesh: 21,992 cells (min 0.32, mean 0.79, 0 poor cells).
+
+![cht_cavity_Ra1e3_1.2mm_4_solve](img/cht_cavity_Ra1e3_1.2mm_4_solve.jpg)  
+`cht_cavity_Ra1e3_1.2mm_4_solve.jpg`: heated cavity Ra 1e3, 1.2 mm cells (L = 17 mm, depth 4 mm). Solve step after the run (Done. The results are ready.): the run stops by itself when the results settle.
+
+![cht_cavity_Ra1e3_1.2mm_5_results](img/cht_cavity_Ra1e3_1.2mm_5_results.jpg)  
+`cht_cavity_Ra1e3_1.2mm_5_results.jpg`: heated cavity Ra 1e3, 1.2 mm cells (L = 17 mm, depth 4 mm). Results, Summary with the velocity plane: the convergence line (Converged after 1,791 iterations), the heat of each plate under Parts (Body 1 0.0002338 W into the air, Body 3 0.000233774 W taken from the air) and the Max air speed tile. Values read: Nu = 1.1279 (hot plate), 1.1277 (cold plate), reference 1.118.
+
+![cht_cavity_Ra1e3_1.2mm_6_horizontal_midline](img/cht_cavity_Ra1e3_1.2mm_6_horizontal_midline.jpg)  
+`cht_cavity_Ra1e3_1.2mm_6_horizontal_midline.jpg`: heated cavity Ra 1e3, 1.2 mm cells (L = 17 mm, depth 4 mm). Results, Probe tab, line plot of the Velocity along the horizontal mid line (ends typed: z = L/2): the plot and the line summary. Value read: Velocity: min 6.23598e-05, max 0.00419616, mean 0.00266303 m/s over 17 mm; largest speed 3.31 in u L/alpha against 3.697 (paper), -10.4 %.
+
+![cht_cavity_Ra1e3_1.7mm_1_geometry](img/cht_cavity_Ra1e3_1.7mm_1_geometry.jpg)  
+`cht_cavity_Ra1e3_1.7mm_1_geometry.jpg`: heated cavity Ra 1e3, 1.7 mm cells (L = 17 mm, depth 4 mm). Geometry step: the three touching bodies (plate, air, plate) after choosing 'A body in the STEP is the air' and the air body; the Air label in the outline.
+
+![cht_cavity_Ra1e3_1.7mm_2_setup](img/cht_cavity_Ra1e3_1.7mm_2_setup.jpg)  
+`cht_cavity_Ra1e3_1.7mm_2_setup.jpg`: heated cavity Ra 1e3, 1.7 mm cells (L = 17 mm, depth 4 mm). Setup step: copper plates, air flow natural, the two 'Wall at fixed temperature' conditions (21.0063 and 18.9937 C, dT = 2.0126 K for Ra = 1e3) and the slip walls front and back; look at the three conditions in the outline.
+
+![cht_cavity_Ra1e3_1.7mm_3_mesh](img/cht_cavity_Ra1e3_1.7mm_3_mesh.jpg)  
+`cht_cavity_Ra1e3_1.7mm_3_mesh.jpg`: heated cavity Ra 1e3, 1.7 mm cells (L = 17 mm, depth 4 mm). Mesh step after Generate mesh: 9,445 cells (min 0.30, mean 0.77, 0 poor cells).
+
+![cht_cavity_Ra1e3_1.7mm_4_solve](img/cht_cavity_Ra1e3_1.7mm_4_solve.jpg)  
+`cht_cavity_Ra1e3_1.7mm_4_solve.jpg`: heated cavity Ra 1e3, 1.7 mm cells (L = 17 mm, depth 4 mm). Solve step after the run (Done. The results are ready.): the run stops by itself when the results settle.
+
+![cht_cavity_Ra1e3_1.7mm_5_results](img/cht_cavity_Ra1e3_1.7mm_5_results.jpg)  
+`cht_cavity_Ra1e3_1.7mm_5_results.jpg`: heated cavity Ra 1e3, 1.7 mm cells (L = 17 mm, depth 4 mm). Results, Summary with the velocity plane: the convergence line (Converged after 1,212 iterations), the heat of each plate under Parts (Body 1 0.000235093 W into the air, Body 3 0.000235062 W taken from the air) and the Max air speed tile. Values read: Nu = 1.1341 (hot plate), 1.1339 (cold plate), reference 1.118.
+
+![cht_cavity_Ra1e3_1.7mm_6_horizontal_midline](img/cht_cavity_Ra1e3_1.7mm_6_horizontal_midline.jpg)  
+`cht_cavity_Ra1e3_1.7mm_6_horizontal_midline.jpg`: heated cavity Ra 1e3, 1.7 mm cells (L = 17 mm, depth 4 mm). Results, Probe tab, line plot of the Velocity along the horizontal mid line (ends typed: z = L/2): the plot and the line summary. Value read: Velocity: min 5.46848e-05, max 0.00412285, mean 0.00264779 m/s over 17 mm; largest speed 3.25 in u L/alpha against 3.697 (paper), -12.0 %.
+
+![cht_cavity_Ra1e4_1.0mm_1_geometry](img/cht_cavity_Ra1e4_1.0mm_1_geometry.jpg)  
+`cht_cavity_Ra1e4_1.0mm_1_geometry.jpg`: heated cavity Ra 1e4, 1.0 mm cells (L = 36 mm, depth 9 mm). Geometry step: the three touching bodies (plate, air, plate) after choosing 'A body in the STEP is the air' and the air body; the Air label in the outline.
+
+![cht_cavity_Ra1e4_1.0mm_2_setup](img/cht_cavity_Ra1e4_1.0mm_2_setup.jpg)  
+`cht_cavity_Ra1e4_1.0mm_2_setup.jpg`: heated cavity Ra 1e4, 1.0 mm cells (L = 36 mm, depth 9 mm). Setup step: copper plates, air flow natural, the two 'Wall at fixed temperature' conditions (21.05965 and 18.94035 C, dT = 2.1193 K for Ra = 1e4) and the slip walls front and back; look at the three conditions in the outline.
+
+![cht_cavity_Ra1e4_1.0mm_3_mesh](img/cht_cavity_Ra1e4_1.0mm_3_mesh.jpg)  
+`cht_cavity_Ra1e4_1.0mm_3_mesh.jpg`: heated cavity Ra 1e4, 1.0 mm cells (L = 36 mm, depth 9 mm). Mesh step after Generate mesh: 194,634 cells (min 0.38, mean 0.82, 0 poor cells).
+
+![cht_cavity_Ra1e4_1.0mm_4_solve](img/cht_cavity_Ra1e4_1.0mm_4_solve.jpg)  
+`cht_cavity_Ra1e4_1.0mm_4_solve.jpg`: heated cavity Ra 1e4, 1.0 mm cells (L = 36 mm, depth 9 mm). Solve step after the run (Done. The results are ready.): the run stops by itself when the results settle.
+
+![cht_cavity_Ra1e4_1.0mm_5_results](img/cht_cavity_Ra1e4_1.0mm_5_results.jpg)  
+`cht_cavity_Ra1e4_1.0mm_5_results.jpg`: heated cavity Ra 1e4, 1.0 mm cells (L = 36 mm, depth 9 mm). Results, Summary with the velocity plane: the convergence line (Converged after 2,981 iterations), the heat of each plate under Parts (Body 1 0.00106013 W into the air, Body 3 0.0010477 W taken from the air) and the Max air speed tile. Values read: Nu = 2.1585 (hot plate), 2.1332 (cold plate), reference 2.243.
+
+![cht_cavity_Ra1e4_1.0mm_6_horizontal_midline](img/cht_cavity_Ra1e4_1.0mm_6_horizontal_midline.jpg)  
+`cht_cavity_Ra1e4_1.0mm_6_horizontal_midline.jpg`: heated cavity Ra 1e4, 1.0 mm cells (L = 36 mm, depth 9 mm). Results, Probe tab, line plot of the Velocity along the horizontal mid line (ends typed: z = L/2): the plot and the line summary. Value read: Velocity: min 8.95719e-05, max 0.0111015, mean 0.00602324 m/s over 36 mm; largest speed 18.55 in u L/alpha against 19.617 (paper), -5.4 %.
+
+![cht_cavity_Ra1e4_1.5mm_1_geometry](img/cht_cavity_Ra1e4_1.5mm_1_geometry.jpg)  
+`cht_cavity_Ra1e4_1.5mm_1_geometry.jpg`: heated cavity Ra 1e4, 1.5 mm cells (L = 36 mm, depth 9 mm). Geometry step: the three touching bodies (plate, air, plate) after choosing 'A body in the STEP is the air' and the air body; the Air label in the outline.
+
+![cht_cavity_Ra1e4_1.5mm_2_setup](img/cht_cavity_Ra1e4_1.5mm_2_setup.jpg)  
+`cht_cavity_Ra1e4_1.5mm_2_setup.jpg`: heated cavity Ra 1e4, 1.5 mm cells (L = 36 mm, depth 9 mm). Setup step: copper plates, air flow natural, the two 'Wall at fixed temperature' conditions (21.05965 and 18.94035 C, dT = 2.1193 K for Ra = 1e4) and the slip walls front and back; look at the three conditions in the outline.
+
+![cht_cavity_Ra1e4_1.5mm_3_mesh](img/cht_cavity_Ra1e4_1.5mm_3_mesh.jpg)  
+`cht_cavity_Ra1e4_1.5mm_3_mesh.jpg`: heated cavity Ra 1e4, 1.5 mm cells (L = 36 mm, depth 9 mm). Mesh step after Generate mesh: 67,388 cells (min 0.34, mean 0.81, 0 poor cells).
+
+![cht_cavity_Ra1e4_1.5mm_4_solve](img/cht_cavity_Ra1e4_1.5mm_4_solve.jpg)  
+`cht_cavity_Ra1e4_1.5mm_4_solve.jpg`: heated cavity Ra 1e4, 1.5 mm cells (L = 36 mm, depth 9 mm). Solve step after the run (Done. The results are ready.): the run stops by itself when the results settle.
+
+![cht_cavity_Ra1e4_1.5mm_5_results](img/cht_cavity_Ra1e4_1.5mm_5_results.jpg)  
+`cht_cavity_Ra1e4_1.5mm_5_results.jpg`: heated cavity Ra 1e4, 1.5 mm cells (L = 36 mm, depth 9 mm). Results, Summary with the velocity plane: the convergence line (Converged after 1,732 iterations), the heat of each plate under Parts (Body 1 0.00110609 W into the air, Body 3 0.00110014 W taken from the air) and the Max air speed tile. Values read: Nu = 2.2521 (hot plate), 2.2400 (cold plate), reference 2.243.
+
+![cht_cavity_Ra1e4_1.5mm_6_horizontal_midline](img/cht_cavity_Ra1e4_1.5mm_6_horizontal_midline.jpg)  
+`cht_cavity_Ra1e4_1.5mm_6_horizontal_midline.jpg`: heated cavity Ra 1e4, 1.5 mm cells (L = 36 mm, depth 9 mm). Results, Probe tab, line plot of the Velocity along the horizontal mid line (ends typed: z = L/2): the plot and the line summary. Value read: Velocity: min 6.83065e-05, max 0.0111144, mean 0.00596835 m/s over 36 mm; largest speed 18.57 in u L/alpha against 19.617 (paper), -5.3 %.
+
+![cht_cavity_Ra1e5_2.0mm_1_geometry](img/cht_cavity_Ra1e5_2.0mm_1_geometry.jpg)  
+`cht_cavity_Ra1e5_2.0mm_1_geometry.jpg`: heated cavity Ra 1e5, 2.0 mm cells (L = 78 mm, depth 20 mm). Geometry step: the three touching bodies (plate, air, plate) after choosing 'A body in the STEP is the air' and the air body; the Air label in the outline.
+
+![cht_cavity_Ra1e5_2.0mm_2_setup](img/cht_cavity_Ra1e5_2.0mm_2_setup.jpg)  
+`cht_cavity_Ra1e5_2.0mm_2_setup.jpg`: heated cavity Ra 1e5, 2.0 mm cells (L = 78 mm, depth 20 mm). Setup step: copper plates, air flow natural, the two 'Wall at fixed temperature' conditions (21.0418 and 18.9582 C, dT = 2.0836 K for Ra = 1e5) and the slip walls front and back; look at the three conditions in the outline.
+
+![cht_cavity_Ra1e5_2.0mm_3_mesh](img/cht_cavity_Ra1e5_2.0mm_3_mesh.jpg)  
+`cht_cavity_Ra1e5_2.0mm_3_mesh.jpg`: heated cavity Ra 1e5, 2.0 mm cells (L = 78 mm, depth 20 mm). Mesh step after Generate mesh: 214,457 cells (min 0.37, mean 0.82, 0 poor cells).
+
+![cht_cavity_Ra1e5_2.0mm_4_solve](img/cht_cavity_Ra1e5_2.0mm_4_solve.jpg)  
+`cht_cavity_Ra1e5_2.0mm_4_solve.jpg`: heated cavity Ra 1e5, 2.0 mm cells (L = 78 mm, depth 20 mm). Solve step after the run (Done. The results are ready.): the run stops by itself when the results settle.
+
+![cht_cavity_Ra1e5_2.0mm_5_results](img/cht_cavity_Ra1e5_2.0mm_5_results.jpg)  
+`cht_cavity_Ra1e5_2.0mm_5_results.jpg`: heated cavity Ra 1e5, 2.0 mm cells (L = 78 mm, depth 20 mm). Results, Summary with the velocity plane: the convergence line (Converged after 1,619 iterations), the heat of each plate under Parts (Body 1 0.00522995 W into the air, Body 3 0.00524749 W taken from the air) and the Max air speed tile. Values read: Nu = 4.8740 (hot plate), 4.8903 (cold plate), reference 4.519.
+
+![cht_cavity_Ra1e5_2.0mm_6_horizontal_midline](img/cht_cavity_Ra1e5_2.0mm_6_horizontal_midline.jpg)  
+`cht_cavity_Ra1e5_2.0mm_6_horizontal_midline.jpg`: heated cavity Ra 1e5, 2.0 mm cells (L = 78 mm, depth 20 mm). Results, Probe tab, line plot of the Velocity along the horizontal mid line (ends typed: z = L/2): the plot and the line summary. Value read: Velocity: min 1.89088e-05, max 0.0199229, mean 0.00681378 m/s over 78 mm; largest speed 72.14 in u L/alpha against 68.59 (paper), +5.2 %.
+
+![cht_cavity_Ra1e5_2.0mm_L78d10_1_geometry](img/cht_cavity_Ra1e5_2.0mm_L78d10_1_geometry.jpg)  
+`cht_cavity_Ra1e5_2.0mm_L78d10_1_geometry.jpg`: heated cavity Ra 1e5, 2.0 mm cells, variant L78d10. Geometry step: the three touching bodies (plate, air, plate) after choosing 'A body in the STEP is the air' and the air body; the Air label in the outline.
+
+![cht_cavity_Ra1e5_2.0mm_L78d10_2_setup](img/cht_cavity_Ra1e5_2.0mm_L78d10_2_setup.jpg)  
+`cht_cavity_Ra1e5_2.0mm_L78d10_2_setup.jpg`: heated cavity Ra 1e5, 2.0 mm cells, variant L78d10. Setup step: copper plates, air flow natural, the two 'Wall at fixed temperature' conditions (21.0418 and 18.9582 C, dT = 2.0836 K for Ra = 1e5) and the slip walls front and back; look at the three conditions in the outline.
+
+![cht_cavity_Ra1e5_2.0mm_L78d10_3_mesh](img/cht_cavity_Ra1e5_2.0mm_L78d10_3_mesh.jpg)  
+`cht_cavity_Ra1e5_2.0mm_L78d10_3_mesh.jpg`: heated cavity Ra 1e5, 2.0 mm cells, variant L78d10. Mesh step after Generate mesh: 115,097 cells (min 0.23, mean 0.81, 0 poor cells).
+
+![cht_cavity_Ra1e5_2.0mm_L78d10_4_solve](img/cht_cavity_Ra1e5_2.0mm_L78d10_4_solve.jpg)  
+`cht_cavity_Ra1e5_2.0mm_L78d10_4_solve.jpg`: heated cavity Ra 1e5, 2.0 mm cells, variant L78d10. Solve step after the run (Done. The results are ready.): the run stops by itself when the results settle.
+
+![cht_cavity_Ra1e5_2.0mm_L78d10_5_results](img/cht_cavity_Ra1e5_2.0mm_L78d10_5_results.jpg)  
+`cht_cavity_Ra1e5_2.0mm_L78d10_5_results.jpg`: heated cavity Ra 1e5, 2.0 mm cells, variant L78d10. Results, Summary with the velocity plane: the convergence line (Converged after 1,656 iterations), the heat of each plate under Parts (Body 1 0.00262305 W into the air, Body 3 0.00262401 W taken from the air) and the Max air speed tile. Values read: Nu = 4.8890 (hot plate), 4.8908 (cold plate), reference 4.519.
+
+![cht_cavity_Ra1e5_2.0mm_L78d10_6_horizontal_midline](img/cht_cavity_Ra1e5_2.0mm_L78d10_6_horizontal_midline.jpg)  
+`cht_cavity_Ra1e5_2.0mm_L78d10_6_horizontal_midline.jpg`: heated cavity Ra 1e5, 2.0 mm cells, variant L78d10. Results, Probe tab, line plot of the Velocity along the horizontal mid line (ends typed: z = L/2): the plot and the line summary. Value read: Velocity: min 5.07067e-05, max 0.0198501, mean 0.00690855 m/s over 78 mm; largest speed 71.87 in u L/alpha against 68.59 (paper), +4.8 %.
+
+![cht_cavity_Ra1e5_2.5mm_L98d25_1_geometry](img/cht_cavity_Ra1e5_2.5mm_L98d25_1_geometry.jpg)  
+`cht_cavity_Ra1e5_2.5mm_L98d25_1_geometry.jpg`: heated cavity Ra 1e5, 2.5 mm cells, variant L98d25. Geometry step: the three touching bodies (plate, air, plate) after choosing 'A body in the STEP is the air' and the air body; the Air label in the outline.
+
+![cht_cavity_Ra1e5_2.5mm_L98d25_2_setup](img/cht_cavity_Ra1e5_2.5mm_L98d25_2_setup.jpg)  
+`cht_cavity_Ra1e5_2.5mm_L98d25_2_setup.jpg`: heated cavity Ra 1e5, 2.5 mm cells, variant L98d25. Setup step: copper plates, air flow natural, the two 'Wall at fixed temperature' conditions (20.5253 and 19.4747 C, dT = 1.0506 K for Ra = 1e5) and the slip walls front and back; look at the three conditions in the outline.
+
+![cht_cavity_Ra1e5_2.5mm_L98d25_3_mesh](img/cht_cavity_Ra1e5_2.5mm_L98d25_3_mesh.jpg)  
+`cht_cavity_Ra1e5_2.5mm_L98d25_3_mesh.jpg`: heated cavity Ra 1e5, 2.5 mm cells, variant L98d25. Mesh step after Generate mesh: 208,810 cells (min 0.35, mean 0.82, 0 poor cells).
+
+![cht_cavity_Ra1e5_2.5mm_L98d25_4_solve](img/cht_cavity_Ra1e5_2.5mm_L98d25_4_solve.jpg)  
+`cht_cavity_Ra1e5_2.5mm_L98d25_4_solve.jpg`: heated cavity Ra 1e5, 2.5 mm cells, variant L98d25. Solve step after the run (Done. The results are ready.): the run stops by itself when the results settle.
+
+![cht_cavity_Ra1e5_2.5mm_L98d25_5_results](img/cht_cavity_Ra1e5_2.5mm_L98d25_5_results.jpg)  
+`cht_cavity_Ra1e5_2.5mm_L98d25_5_results.jpg`: heated cavity Ra 1e5, 2.5 mm cells, variant L98d25. Results, Summary with the velocity plane: the convergence line (Converged after 1,587 iterations), the heat of each plate under Parts (Body 1 0.00328195 W into the air, Body 3 0.00328063 W taken from the air) and the Max air speed tile. Values read: Nu = 4.8527 (hot plate), 4.8507 (cold plate), reference 4.519.
+
+![cht_cavity_Ra1e5_2.5mm_L98d25_6_horizontal_midline](img/cht_cavity_Ra1e5_2.5mm_L98d25_6_horizontal_midline.jpg)  
+`cht_cavity_Ra1e5_2.5mm_L98d25_6_horizontal_midline.jpg`: heated cavity Ra 1e5, 2.5 mm cells, variant L98d25. Results, Probe tab, line plot of the Velocity along the horizontal mid line (ends typed: z = L/2): the plot and the line summary. Value read: Velocity: min 5.78427e-05, max 0.0158675, mean 0.00551365 m/s over 98 mm; largest speed 72.18 in u L/alpha against 68.59 (paper), +5.2 %.
+
+![cht_cavity_Ra1e5_3.0mm_1_geometry](img/cht_cavity_Ra1e5_3.0mm_1_geometry.jpg)  
+`cht_cavity_Ra1e5_3.0mm_1_geometry.jpg`: heated cavity Ra 1e5, 3.0 mm cells (L = 78 mm, depth 20 mm). Geometry step: the three touching bodies (plate, air, plate) after choosing 'A body in the STEP is the air' and the air body; the Air label in the outline.
+
+![cht_cavity_Ra1e5_3.0mm_2_setup](img/cht_cavity_Ra1e5_3.0mm_2_setup.jpg)  
+`cht_cavity_Ra1e5_3.0mm_2_setup.jpg`: heated cavity Ra 1e5, 3.0 mm cells (L = 78 mm, depth 20 mm). Setup step: copper plates, air flow natural, the two 'Wall at fixed temperature' conditions (21.0418 and 18.9582 C, dT = 2.0836 K for Ra = 1e5) and the slip walls front and back; look at the three conditions in the outline.
+
+![cht_cavity_Ra1e5_3.0mm_3_mesh](img/cht_cavity_Ra1e5_3.0mm_3_mesh.jpg)  
+`cht_cavity_Ra1e5_3.0mm_3_mesh.jpg`: heated cavity Ra 1e5, 3.0 mm cells (L = 78 mm, depth 20 mm). Mesh step after Generate mesh: 72,579 cells (min 0.31, mean 0.81, 0 poor cells).
+
+![cht_cavity_Ra1e5_3.0mm_4_solve](img/cht_cavity_Ra1e5_3.0mm_4_solve.jpg)  
+`cht_cavity_Ra1e5_3.0mm_4_solve.jpg`: heated cavity Ra 1e5, 3.0 mm cells (L = 78 mm, depth 20 mm). Solve step after the run (Done. The results are ready.): the run stops by itself when the results settle.
+
+![cht_cavity_Ra1e5_3.0mm_5_results](img/cht_cavity_Ra1e5_3.0mm_5_results.jpg)  
+`cht_cavity_Ra1e5_3.0mm_5_results.jpg`: heated cavity Ra 1e5, 3.0 mm cells (L = 78 mm, depth 20 mm). Results, Summary with the velocity plane: the convergence line (Converged after 855 iterations), the heat of each plate under Parts (Body 1 0.00525565 W into the air, Body 3 0.00527924 W taken from the air) and the Max air speed tile. Values read: Nu = 4.8979 (hot plate), 4.9199 (cold plate), reference 4.519.
+
+![cht_cavity_Ra1e5_3.0mm_6_horizontal_midline](img/cht_cavity_Ra1e5_3.0mm_6_horizontal_midline.jpg)  
+`cht_cavity_Ra1e5_3.0mm_6_horizontal_midline.jpg`: heated cavity Ra 1e5, 3.0 mm cells (L = 78 mm, depth 20 mm). Results, Probe tab, line plot of the Velocity along the horizontal mid line (ends typed: z = L/2): the plot and the line summary. Value read: Velocity: min 9.22483e-05, max 0.019425, mean 0.00646086 m/s over 78 mm; largest speed 70.33 in u L/alpha against 68.59 (paper), +2.5 %.
+
+<!-- images:end -->

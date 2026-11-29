@@ -93,7 +93,7 @@
     "2. click home.new.heat_conduction",
     "3. type Straight fin, adiabatic tip into newstudy.name",
     "4. click newstudy.create",
-    "5. (the file dialog opens) type the path C:\\Github\\MechanicalSimulationWorkbench-bench-thermal\\benchmarks\\ui\\cad\\fin_5x5x50.step into the 'File name' box and press Open",
+    "5. (the file dialog opens) type the path benchmarks\\ui\\cad\\fin_5x5x50.step into the 'File name' box and press Open",
     "6. click the menu 'File'",
     "7. click the menu item 'Import 3D model'",
     "8. (picture of the window saved: heat_fin_adiabatic_medium_1_geometry.jpg)",

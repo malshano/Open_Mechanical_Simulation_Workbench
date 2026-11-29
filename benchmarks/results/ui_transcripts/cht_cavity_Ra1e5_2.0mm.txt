@@ -2,7 +2,7 @@
 2. click 'New study… (home.new.cht_enclosure)'
 3. type Heated cavity Ra 100000 into 'Name (newstudy.name)'
 4. click 'Create study (newstudy.create)'
-5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-thermal\benchmarks\ui\cad\cavity_L78.step into the 'File name' box and press Open
+5. (the file dialog opens) type the path benchmarks\ui\cad\cavity_L78.step into the 'File name' box and press Open
 6. click the menu 'File'
 7. click the menu item 'Import 3D model'
 8. choose 'A body in the STEP is the air (duct / enclosure interior)' in the box 'Mode (geometry.air.mode)'
@@ -40,16 +40,19 @@
 40. (picture of the window saved: cht_cavity_Ra1e5_2.0mm_3_mesh.jpg)
 41. click the step tab 'Solve'
 42. click 'Run the simulation (solve.run)'
-43. (picture of the window saved: cht_debug_solve.jpg)
-44. (picture of the window saved: cht_cavity_Ra1e5_2.0mm_4_solve.jpg)
-45. click 'View results → (solve.results)'
-46. (picture of the window saved: cht_cavity_Ra1e5_2.0mm_5_results.jpg)
-47. click 'Air box (view.air_box)'
-48. click 'Hide air (viewbar.section.hide_air)'
-49. click 'Probe (results.tab.probe)'
-50. click '⌖ Probe (viewbar.probe)'
-51. click 'Y (viewbar.y)'
-52. click 'Y (viewbar.y)'
-53. click the 3D view at screen (352, 94)
-54. click the 3D view at screen (245, 183)
-55. (picture of the window saved: cht_cavity_Ra1e5_2.0mm_6_probe.jpg)
+43. (picture of the window saved: cht_cavity_Ra1e5_2.0mm_4_solve.jpg)
+44. click 'View results → (solve.results)'
+45. (picture of the window saved: cht_cavity_Ra1e5_2.0mm_5_results.jpg)
+46. click 'Probe (results.tab.probe)'
+47. click 'Min → max (results.line.minmax)'
+48. click 'Display (results.tab.display)'
+49. choose 'Velocity' in the box 'Field (results.field)'
+50. click 'Hide air (viewbar.section.hide_air)'
+51. click 'Probe (results.tab.probe)'
+52. type 0 into 'X (results.line.a.x)'
+53. type 10 into 'Y (results.line.a.y)'
+54. type 39 into 'Z (results.line.a.z)'
+55. type 78 into 'X (results.line.b.x)'
+56. type 10 into 'Y (results.line.b.y)'
+57. type 39 into 'Z (results.line.b.z)'
+58. (picture of the window saved: cht_cavity_Ra1e5_2.0mm_6_horizontal_midline.jpg)

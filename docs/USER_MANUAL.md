@@ -1256,6 +1256,8 @@ with "eigen-solution is inaccurate" on fine meshes (issue #66); give one conditi
 The literature benchmarks of these two studies (`docs/benchmarks/heat_conduction.md`, `docs/benchmarks/topology_optimization.md`) were run only with the mouse and the keyboard in this window; the numbered record of every
 run is in `docs/benchmarks/transcripts/`. The steps below work for any part. Steps 1 to 3 are as in the structural section above.
 
+**Where the models come from.** The STEP files of the benchmarks (boxes for the heat conduction cases, the whole MBB beam with its load and roller patches, the heated cavities) are written by `benchmarks/ui/cad_make.py` (Gmsh's OpenCASCADE kernel), once, as stand-ins for the CAD files a person brings from a CAD program; the benchmark then imports them through File > Import 3D model like any file. For your own part use your own CAD file.
+
 **Heat conduction**
 
 1. **New study** on the **Heat transfer in solids** card, **Import 3D model**, then the **Setup** step: choose the material (or **+ Add a material...** and type its conductivity, density and specific heat).
@@ -1280,11 +1282,13 @@ Know before you start: a mesh that gives fewer than about 4.5 element sizes per 
 
 The benchmark of the Electronics cooling study (`docs/benchmarks/cht_enclosure.md`) was run with the mouse and the keyboard only; the numbered record is `docs/benchmarks/transcripts/cht_cavity_*.txt`. Steps for a closed cavity whose walls are held at two temperatures (no part generates heat):
 
-1. **New study** on the **Electronics cooling** card, **Import 3D model**: one STEP file with the air layer and the two wall plates as three touching bodies.
+1. **New study** on the **Electronics cooling** card, **Import 3D model**: one STEP file with the air layer and the two wall plates as three touching bodies. (The three cavity files come from `benchmarks/ui/cad_make.py`, as for the other benchmarks; any CAD program can make the same three boxes.)
 2. **Geometry step, Air volume:** choose **A body in the STEP is the air**, then the body that is the air layer in **Which body is the air?**.
 3. **Setup:** material of the plates; **Air flow = natural**, the **Room temperature**, **Flow model** (laminar for Ra below about 1e8), the **Initial temperature**, and **Max iterations** large (the run stops by itself when the results settle: 8000 for fine meshes).
 4. **Walls:** click the outer face of a plate (the view buttons X, Y, Z turn the model), **Add boundary condition > Wall at fixed temperature**, type the temperature; the other plate the same. For a flat (two dimensional) flow click the front face of the air, Ctrl-click the back face and add **Open side / symmetry (slip, adiabatic)**.
 5. **Mesh:** **Advanced sizes**, the largest cell, **Generate mesh**; **Solve:** **Run the simulation**. Wait for "Converged"; if the Summary says "Not converged after N iterations", press **Continue** in the Solve step.
 6. **Results, Summary:** under **Parts** the heat each plate gives to the air ("W into the air") or takes from it; the **Max air speed** tile. Nusselt number = Q / (k dT depth) for a wall of height L and depth `depth` (Q L / (k A dT)).
+
+**Choosing the temperature difference for a target Rayleigh number.** Ra = g beta dT L^3 / (nu alpha), so dT = Ra nu alpha / (g beta L^3). Use the air the solver uses (the library air at 1e5 Pa and the mean temperature T in kelvin): density rho = p M / (R T) = 1.188 kg/m3 at 20 C, nu = mu / rho with mu = 1.825e-5 Pa s, alpha = nu / Pr with Pr = 0.713, beta = 1 / T, g = 9.81. For L = 36 mm and Ra = 1e4 this gives dT = 2.119 K (walls at 21.06 and 18.94 C); `benchmarks/ui/run_cht_enclosure.py` has the function `delta_T_for(Ra, L_mm)`. The window itself does not report a Rayleigh number for a closed cavity.
 
 Know before you start: the heat flows of the two plates should agree (they differ by 0.1 to 1 % in the benchmark runs: that is the energy balance); a coarse mesh gives a good-looking but unsettled result if the run is stopped early, so look at the iteration count and the two heat flows; the Probe could not be used on the velocity in this study.

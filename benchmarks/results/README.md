@@ -65,3 +65,18 @@ One JSON line per case (see benchmarks/mesh_benchmark.py). Read them with `pytho
   Note on the monitor version: the 18 rows of flat_plate_stopping_rule_2026-11-27.jsonl were made by the stop rule before the
   friction-force check was added (total force and moment only); the rows of the second file used the rule with the friction-force
   check. On this plate the stops are unchanged (501-512 before, 501-511 after), as the friction force is steady by iteration 300.
+
+## Literature benchmarks run through the window (issue #64)
+
+Written by the scripts in `benchmarks/ui/` (real mouse and keyboard events on the native window; see `docs/benchmarks/*.md` for the setup steps, tables, images and limits). One json per run; the numbered
+actions of every run are in `ui_transcripts/` (identical copies in `docs/benchmarks/transcripts/`); paths in them are written relative to the repository or as `<temp>\name`.
+
+| files | script | what |
+|---|---|---|
+| `heat_<case>_<mesh>.json`, summary `heat_conduction.json` (`summarise_heat.py`) | `run_heat_conduction.py <case> <mesh>` | heat conduction against closed-form solutions (Incropera) |
+| `topopt_mbb_<mesh>_r<radius>[_cell<mm>].json`, `shapes/*.stl` | `run_topology_optimization.py <mesh> <radius_mm> [--cell=<mm>]` | half MBB beam against Andreassen et al. 2011 |
+| `topopt_reference_patch.json` | `ref_topopt_patch.py` | the repo's port of the 88-line code with the point load replaced by a patch load (isolates the loading effect) |
+| `cht_cavity_Ra<Ra>_<cell>mm[_L<L>d<depth>].json`, summary `cht_enclosure.json` (`summarise_cht.py`) | `run_cht_enclosure.py <Ra> <cell_mm> [--L= --depth=]` | differentially heated cavity against de Vahl Davis 1983 |
+| `ui_static_structural.json`, `ui_vibration_modal.json` | `run_static_structural.py`, `run_vibration_modal.py` | structural and modal benchmarks (branch `feature/ui-benchmarks-struct`) |
+
+`version.git` in each json is the commit the run was made with; some runs of one benchmark were made at slightly earlier commits of the same beta.
