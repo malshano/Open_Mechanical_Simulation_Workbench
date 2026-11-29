@@ -2,7 +2,7 @@
 optimization in MATLAB using 88 lines of code", Struct Multidisc Optim 43 (2011) 1-16, run only through the window (real mouse and keyboard events, see
 benchmarks/ui/driver.py).
 
-    python benchmarks/ui/run_topology_optimization.py <mesh> <radius_mm>
+    python benchmarks/ui/run_topology_optimization.py <mesh> <radius_mm> [max_iterations] [--cell=<mm>]
 
 mesh: '60x20' | '150x50' | '300x100' (cells along the half beam and in its height; one cell is 1 mm, the STEP file is made by benchmarks/ui/cad_make.py).
 radius_mm: the 'Smallest feature size' typed in Setup, the filter radius in mm = cells (the paper uses 0.03 x nx cells for the Heaviside filter, 0.04 x nx for the sensitivity
@@ -41,12 +41,12 @@ PUBLISHED = {"60x20": {"density": 233.71, "sensitivity": 216.81, "heaviside": 18
              "300x100": {"density": 238.31, "sensitivity": 222.29, "heaviside": 193.24}}
 
 
-def run(mesh, radius, max_iter=None, out_dir=None):
+def run(mesh, radius, max_iter=None, out_dir=None, cell=1.0):
     nx, nz = (int(v) for v in mesh.split("x"))
     work = Path(tempfile.mkdtemp(prefix=f"bench_mbb_{mesh}_"))
-    tag = f"topopt_mbb_{mesh}_r{radius}".replace(".", "p")
+    tag = f"topopt_mbb_{mesh}_r{radius}".replace(".", "p") + ("" if float(cell) == 1.0 else f"_cell{cell}".replace(".", "p"))
     ui = UI(work / "ws", work / "shots", transcript_title=tag)
-    result = {"case": "mbb", "mesh": mesh, "radius_mm": float(radius), "version": H.code_version(), "ok": False}
+    result = {"case": "mbb", "mesh": mesh, "radius_mm": float(radius), "cell_mm": float(cell), "version": H.code_version(), "ok": False}
     try:
         ui.start()
         H.new_study(ui, "topology_optimization", f"Half MBB beam {mesh}")
@@ -101,7 +101,7 @@ def run(mesh, radius, max_iter=None, out_dir=None):
         ui.click("viewbar.iso")
         ui.shot(f"{tag}_2_setup", folder=IMG)
         # mesh: cells of 1 mm everywhere (largest and smallest cell both 1 mm)
-        result["mesh_stats"] = H.mesh_and_wait(ui, None, 1.0, 1.0)
+        result["mesh_stats"] = H.mesh_and_wait(ui, None, float(cell), float(cell))
         ui.shot(f"{tag}_3_mesh", folder=IMG)
         ui.click_step("Solve")
         result["preflight"] = " ".join(H.labels(ui, "elements") + H.labels(ui, "Ready"))[:400]
@@ -153,6 +153,7 @@ def wait_for_run(ui):
 
 def read_results(ui, nx, nz, tag):
     out = {}
+    print("reading the results", flush=True)
     ui.click("results.tab.summary")
     ui.wait_ms(800)
     out["headline"] = " ".join(H.labels(ui, "A stiff shape"))[:300]
@@ -173,8 +174,9 @@ def read_results(ui, nx, nz, tag):
     out["threshold_value"] = ui.text_of("results.topopt.threshold.value")
     ui.shot(f"{tag}_6_shape", folder=IMG)
     # the shape as an STL file: the Save as STL button opens the system's save dialog, answered like the import dialog
+    print("saving the STL", flush=True)
     stl = Path(tempfile.mkdtemp(prefix="bench_stl_")) / f"{tag}.stl"
-    H.click_and_save_as(ui, "results.topopt.stl", stl)
+    H.click_and_save_as(ui, "results.topopt.stl", stl, timeout=600.0)
     ui.wait_ms(1500)
     out["stl_status"] = ui.win.statusBar().currentMessage()
     out["stl_bytes"] = stl.stat().st_size if stl.exists() else None
@@ -185,6 +187,7 @@ def read_results(ui, nx, nz, tag):
         keep.mkdir(parents=True, exist_ok=True)
         shutil.copy(stl, keep / stl.name)
     # the check with the quadratic elements of the Static structural study
+    print("the check", flush=True)
     ui.click("results.topopt.check")
     ui.wait_ms(1500)
     ui.wait_idle(600)
@@ -197,7 +200,8 @@ def read_results(ui, nx, nz, tag):
 
 if __name__ == "__main__":
     a = [x for x in sys.argv[1:] if not x.startswith("--")]
+    cell = next((x.split("=")[1] for x in sys.argv[1:] if x.startswith("--cell=")), "1.0")
     if len(a) < 2:
         print(__doc__)
         sys.exit(2)
-    run(a[0], a[1], int(a[2]) if len(a) > 2 else None)
+    run(a[0], a[1], int(a[2]) if len(a) > 2 else None, cell=float(cell))

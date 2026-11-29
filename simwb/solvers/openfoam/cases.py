@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ... import materials
+from ... import materials, studies
 from ...studies import AXES
 from .foamio import header, polymesh_quality, read_polymesh, sanitize, tet_mesh_to_polymesh, write_polymesh
 
@@ -1389,10 +1389,7 @@ heatSource
     }}
 }}
 """)
-    wall_T = {float(b["params"].get("T", 25.0)) for b in project.get("bcs", []) if b.get("type") == "wall_fixed_temperature" and b.get("faces")}
-    if natural:
-        wall_T.add(float(s.get("T_room", 25.0)))
-    if sum(heat_info.values()) <= 0 and len(wall_T) < 2:           # (walls held at different temperatures are a heat source too: a heated cavity)
+    if not studies.cht_has_heat_source(sum(heat_info.values()), project.get("bcs", []), s):           # (walls held at different temperatures are a heat source too: a heated cavity)
         raise ValueError("No solid generates heat - set 'Heat generated' on at least one body (e.g. the chip), or hold a wall at a temperature that differs from the room's.")
 
     # ---- boundary conditions (fields in 0.orig/<region>)

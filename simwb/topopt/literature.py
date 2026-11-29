@@ -41,9 +41,12 @@ PUBLISHED_CANTILEVER = {"N": 3993.7, "D": 4074.3}
 
 
 # ---------------------------------------------------------------------------------------------------------------- 2D reference (88-line code)
-def top88(nelx, nely, volfrac=0.5, penal=3.0, rmin=1.5, ft=1, maxit=3000, log=None):
+def top88(nelx, nely, volfrac=0.5, penal=3.0, rmin=1.5, ft=1, maxit=3000, log=None, load_cells=0, support_cells=0):
     """The 88-line code with its three filters (1 sensitivity, 2 density, 3 Heaviside with beta continuation 1 .. 512), the filter built without Python loops.
-    Returns {c, iterations, history [(iteration, c, change, beta)], xPhys (nely x nelx), seconds}. benchmarks.top88_reference is the slower line-by-line version."""
+    Returns {c, iterations, history [(iteration, c, change, beta)], xPhys (nely x nelx), seconds}. benchmarks.top88_reference is the slower line-by-line version.
+    load_cells / support_cells = 0 is the paper's problem (the load on one node, the roller under one node). With k > 0 the load is spread evenly over the k cells next to the
+    symmetry plane (a pressure on a patch, the way a face of a CAD model carries it) and the roller holds the k cells at the far end: used to separate the effect of the
+    loading from the effect of the mesh in the benchmark of the window (benchmarks/ui/run_topology_optimization.py)."""
     E0, Emin, nu = 1.0, 1e-9, 0.3
     A11 = np.array([[12, 3, -6, -3], [3, 12, 3, 0], [-6, 3, 12, -3], [-3, 0, -3, 12]], float)
     A12 = np.array([[-6, -3, 0, 3], [-3, -6, -3, -6], [0, -3, -6, 3], [3, -6, 3, -6]], float)
@@ -59,8 +62,15 @@ def top88(nelx, nely, volfrac=0.5, penal=3.0, rmin=1.5, ft=1, maxit=3000, log=No
     ndof = 2 * (nelx + 1) * (nely + 1)
     iK, jK = np.repeat(edof, 8, axis=1).ravel(), np.tile(edof, (1, 8)).ravel()
     F = np.zeros(ndof)
-    F[1] = -1.0
-    fixed = np.union1d(np.arange(0, 2 * (nely + 1), 2), [ndof - 1])
+    if load_cells:
+        w = np.full(load_cells + 1, 1.0 / load_cells)
+        w[0] = w[-1] = 0.5 / load_cells
+        for c_, w_ in enumerate(w):
+            F[2 * c_ * (nely + 1) + 1] = -w_
+    else:
+        F[1] = -1.0
+    support = [ndof - 1] if not support_cells else [2 * (nely + c_ * (nely + 1)) + 1 for c_ in range(nelx - support_cells, nelx + 1)]
+    fixed = np.union1d(np.arange(0, 2 * (nely + 1), 2), support)
     free = np.setdiff1d(np.arange(ndof), fixed)
     nel = nelx * nely
     r = int(np.ceil(rmin)) - 1

@@ -6,6 +6,7 @@ rebuilt without a body number, the builder found that no body encloses the other
 import pytest
 
 
+
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
     monkeypatch.setenv("SIMWB_HOME", str(tmp_path / "ws"))
@@ -114,3 +115,46 @@ def test_a_cooling_run_is_not_stopped_while_the_air_speed_is_still_changing():
     assert not monitor_outputs(log(lambda it: 0.012 * (1 - 0.5 ** (it / 700))), meta)["stable"]       # still growing at iteration 1500 (time constant 700)
     assert monitor_outputs(log(lambda it: 0.012 * (1 - 0.5 ** (it / 100))), meta)["stable"]            # settled
     assert monitor_outputs(log(lambda it: 0.012).replace("fieldMinMax air_U", "fieldMinMax other"), meta)["stable"] is True   # (a log without the record: as before)
+
+
+def test_a_heated_cavity_case_is_written(workspace, tmp_path):
+    """write_cht used to raise "No solid generates heat" for a cavity whose only heat source is two walls at 21 and 19 C. The case is written, its controlDict passes the
+    case-file check, and it records the largest air speed (used by the stop rule)."""
+    import json
+
+    from simwb.solvers.openfoam import advanced
+
+    step = tmp_path / "cavity.step"
+    _cavity(step)
+    pr = workspace.create_project("Cavity", "cht_enclosure")
+    _wait(pr.import_step(step))
+    _wait(pr.set_domain(enclosure_mode="body"))
+    pr.data["settings"].update(air_flow="natural", T_room=20.0, turbulence="laminar")
+    solids = [b for b in pr.bodies() if b["role"] == "solid"]
+    outer = sorted((f for f in pr.faces() if f.get("kind") == "solid_outer"), key=lambda f: f["centroid"][0])
+    left = [f["id"] for f in outer if f["centroid"][0] < -0.002 and abs(f["centroid"][2] - 0.018) < 0.0095]
+    right = [f["id"] for f in outer if f["centroid"][0] > 0.038 and abs(f["centroid"][2] - 0.018) < 0.0095]
+    assert len(solids) == 2 and left and right
+    _bc(pr, left, "wall_fixed_temperature", T=21.0)
+    _bc(pr, right, "wall_fixed_temperature", T=19.0)
+    pr.set_mesh(preset="coarse")
+    _wait(pr.generate_mesh())
+    _wait(pr.solve(export_only=True))
+    case = pr.case_dir
+    meta = json.loads((case / "simwb_case.json").read_text())
+    assert sum(meta["heat_W"].values()) == 0 and meta["natural"]
+    control = (case / "system" / "controlDict").read_text()
+    advanced.check_safe("system/controlDict", control)
+    assert "air_U" in control and '"air_to_.*"' in control
+
+
+def test_the_heat_a_part_gives_to_the_air_is_the_integral_of_the_wall_heat_flux():
+    import numpy as np
+
+    from simwb.solvers.openfoam.results_loader import heat_to_air
+
+    pm = {"patches": [{"name": "air_to_body_1", "start": 0, "nFaces": 2}], "points": np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], float),
+          "faces": np.array([[0, 1, 2], [0, 2, 3]])}                                                            # (two triangles of area 0.5)
+    assert heat_to_air(pm, {"wallHeatFlux": {"air_to_body_1": np.array([2.0, 4.0])}}, "air", "body_1") == pytest.approx(3.0)
+    assert heat_to_air(pm, {"wallHeatFlux": {"air_to_body_1": np.array([-1.0, -1.0])}}, "air", "body_1") == pytest.approx(-1.0)     # (a part that takes heat from the air)
+    assert heat_to_air(pm, {}, "air", "body_1") is None                                                             # (field not written)

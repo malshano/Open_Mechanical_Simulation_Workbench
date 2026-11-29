@@ -1,7 +1,7 @@
 """Literature benchmark of the electronics-cooling (conjugate heat transfer) study: the differentially heated square cavity of de Vahl Davis, run only through the window
 (real mouse and keyboard events, see benchmarks/ui/driver.py).
 
-    python benchmarks/ui/run_cht_enclosure.py <Ra> <cell_mm> [--stop-after-setup]
+    python benchmarks/ui/run_cht_enclosure.py <Ra> <cell_mm> [--stop-after-setup] [--L=<mm> --depth=<mm>]
 
 Ra: 1e3 | 1e4 | 1e5 (the cavity of the STEP file `cavity_L<L>.step`, made by cad_make.py, and the temperature difference typed in Setup give that Rayleigh number).
 cell_mm: the largest cell typed into 'Advanced sizes' of the Mesh step.
@@ -15,7 +15,7 @@ the air volume, the OUTER faces of the plates are given a fixed temperature (T_m
 adiabatic)', which makes the flow two dimensional; the top and bottom are the default adiabatic wall.  The air is a perfect gas of the library (Pr 0.713): its density and
 the buoyancy follow from the temperature, so the match with the Boussinesq reference is not exact (see docs/benchmarks/cht_enclosure.md).
 
-A slow manual script (many minutes a run).  It writes the pictures (docs/benchmarks/img), the transcript and benchmarks/results/cht_cavity_Ra<Ra>_<cell>mm.json.
+A slow manual script (many minutes a run).  It writes the pictures (docs/benchmarks/img), the transcript and benchmarks/results/cht_cavity_Ra<Ra>_<cell>mm[_L<L>d<depth>].json.
 """
 from __future__ import annotations
 
@@ -69,13 +69,14 @@ def delta_T_for(Ra, L_mm):
     return Ra * a["nu"] * a["alpha"] / (G * a["beta"] * (L_mm * 1e-3) ** 3)
 
 
-def run(Ra, cell_mm, stop_after_setup=False, out_dir=None):
+def run(Ra, cell_mm, stop_after_setup=False, out_dir=None, L=None, depth=None):
     Ra = float(Ra)
     case = CASES[Ra]
-    L, depth = case["L"], case["depth"]
+    default = L is None and depth is None
+    L, depth = int(L or case["L"]), int(depth or case["depth"])
     dT = round(delta_T_for(Ra, L), 4)
     Th, Tc = T_MEAN + dT / 2, T_MEAN - dT / 2
-    tag = f"cht_cavity_Ra{Ra:.0e}_{cell_mm}mm".replace("+0", "").replace("+", "")
+    tag = f"cht_cavity_Ra{Ra:.0e}_{cell_mm}mm".replace("+0", "").replace("+", "") + ("" if default else f"_L{L}d{depth}")
     work = Path(tempfile.mkdtemp(prefix=f"bench_{tag}_"))
     ui = UI(work / "ws", work / "shots", transcript_title=tag)
     result = {"case": "cavity", "Ra": Ra, "L_mm": L, "depth_mm": depth, "dT_K": dT, "T_hot_C": Th, "T_cold_C": Tc, "cell_mm": float(cell_mm), "version": H.code_version(), "ok": False,
@@ -83,7 +84,7 @@ def run(Ra, cell_mm, stop_after_setup=False, out_dir=None):
     try:
         ui.start()
         H.new_study(ui, "cht_enclosure", f"Heated cavity Ra {int(Ra)}")
-        H.import_step(ui, CAD / f"cavity_L{L}.step")
+        H.import_step(ui, CAD / (f"cavity_L{L}.step" if (L, depth) == (case["L"], case["depth"]) else f"cavity_L{L}_d{depth}.step"))
         ui.wait_ms(1500)
         # the middle body is the air: the Geometry step's 'Air volume' says it is one of the bodies of the file
         ui.choose("geometry.air.mode", "A body in the STEP is the air (duct / enclosure interior)")
@@ -243,8 +244,8 @@ def read_results(ui, result, tag):
     H.look_from(ui, "y", "-")
     pa = (result["L_mm"] / 2, depth * 500, ref["y_Umax"] * result["L_mm"])
     pb = (ref["x_Vmax"] * result["L_mm"], depth * 500, result["L_mm"] / 2)
-    ui.click_3d(mm(pa[0], 0.0, pa[2]))
-    ui.click_3d(mm(pb[0], 0.0, pb[2]))
+    ui.click_surface_near(mm(pa[0], 0.0, pa[2]))           # (the pixel of the projected point may miss the drawn surface by a hair: the nearest hit is clicked)
+    ui.click_surface_near(mm(pb[0], 0.0, pb[2]))
     ui.wait_ms(800)
     try:
         H.move_pin(ui, 0, *pa)
@@ -267,4 +268,5 @@ if __name__ == "__main__":
     if len(a) != 2 or float(a[0]) not in CASES:
         print(__doc__)
         sys.exit(2)
-    run(a[0], a[1], stop_after_setup="--stop-after-setup" in sys.argv)
+    opt = {x.split("=")[0]: x.split("=")[1] for x in sys.argv[1:] if x.startswith("--") and "=" in x}
+    run(a[0], a[1], stop_after_setup="--stop-after-setup" in sys.argv, L=opt.get("--L"), depth=opt.get("--depth"))

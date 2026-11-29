@@ -31,7 +31,7 @@ def mbb(nx, nz, t=2.0, patch=1.0):
     gmsh.model.occ.synchronize()
 
 
-CAVITIES = ((17, 4), (36, 9), (78, 20))     # (side L, depth) in mm: Rayleigh numbers about 1e3, 1e4, 1e5 for a temperature difference of about 2 K in air
+CAVITIES = ((17, 4), (36, 9), (78, 20), (78, 10), (98, 25))     # (side L, depth) in mm: the first three give Rayleigh numbers about 1e3, 1e4, 1e5 for a temperature difference of about 2 K in air; (78, 10) is the thinner and (98, 25) the larger cavity of the Ra 1e5 checks
 
 
 def cavity(L=50.0, depth=10.0, plate=3.0):
@@ -53,9 +53,10 @@ def main():
         gmsh.write(str(OUT / f"mbb_{nx}x{nz}.step"))
         print("wrote", OUT / f"mbb_{nx}x{nz}.step")
     for L, depth in CAVITIES:
+        name = f"cavity_L{L}.step" if (L, depth) in CAVITIES[:3] else f"cavity_L{L}_d{depth}.step"
         cavity(float(L), float(depth))
-        gmsh.write(str(OUT / f"cavity_L{L}.step"))
-        print("wrote", OUT / f"cavity_L{L}.step")
+        gmsh.write(str(OUT / name))
+        print("wrote", OUT / name)
     for name, (x, y, z) in BOXES.items():
         gmsh.clear()
         gmsh.model.occ.addBox(0, 0, 0, x, y, z)

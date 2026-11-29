@@ -853,3 +853,14 @@ for _s in STUDIES.values():
     for _p in _s["settings"]:
         if _p["key"] in EXPERT_SETTINGS:
             _p["adv"] = True
+
+
+def cht_has_heat_source(heat_W: float, bcs: list, settings: dict) -> bool:
+    """Does a cooling study have anything that drives a heat flow? A part that generates heat, or walls held at different temperatures (a heated cavity: two walls, or one wall
+    whose temperature differs from the room's when there is no fan). Used by the Setup check and by the case writer, so that neither refuses a cavity."""
+    if heat_W and heat_W > 0:
+        return True
+    walls = {float(b["params"].get("T", 25.0)) for b in bcs if b.get("type") == "wall_fixed_temperature" and b.get("faces")}
+    if settings.get("air_flow") == "natural":
+        walls.add(float(settings.get("T_room", 25.0)))
+    return len(walls) >= 2

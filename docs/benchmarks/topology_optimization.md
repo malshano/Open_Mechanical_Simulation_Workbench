@@ -35,35 +35,48 @@ Differences from the paper that cannot be removed in the window: the load and th
 
 ## Results
 
-Dimensionless compliance = 2 x (compliance of the window in J). Check lines are read from the window, not computed.
+Dimensionless compliance = 2 x (compliance of the window in J). Three references are compared, because the window cannot reproduce the paper's problem exactly:
 
-| model | cells (tets) | radius typed | radius used | optimiser compliance | published (same radius) | error | published at the paper's radius | error |
-|---|---|---|---|---|---|---|---|---|
-| 150 x 50 | 56,435 | 4.5 mm | 4.5 mm (4.2 element sizes) | 191.25 | Heaviside r = 4.5: 191.49 | **-0.13 %** | the same | -0.13 % |
-| 60 x 20 | 9,967 | 3.0 mm | 3.2 mm (3.0 element sizes) | 184.76 | reference code, Heaviside r = 3.2: 215.04 | -14.1 % | Heaviside r = 1.8: 189.14 | -2.3 % |
-| 300 x 100 | 216,905 | 9.0 mm | refused | - | Heaviside r = 9: 193.24 | not run | | |
+* **published**: the number printed in the paper (point load, one-node roller). Not available at the radius the window had to use at 60 x 20 / 1 mm.
+* **port, point load**: `simwb.topopt.literature.top88`, the repo's own port of the paper's appendix code. It reproduces all nine printed compliances of Fig. 3 and Fig. 8 to two decimals (`python -m simwb.topopt.literature --full`, `tests/test_topopt_literature.py`), so it stands in for the paper wherever the paper prints no number. It is the repo's code, not the authors', so this is a check of the port against the paper and of the window against the port, not an independent second implementation.
+* **port, patch load**: the same port with the load spread over the one cell next to the symmetry plane and the roller over the one cell at the far end, which is what the window's model has (`benchmarks/ui/ref_topopt_patch.py`, `benchmarks/results/topopt_reference_patch.json`). This isolates the effect of the loading from the effect of the tetrahedral mesh, the projection and the radius.
 
-Window readings of the runs (mass kept 50 % in all):
+**Loading effect alone (solid beam, no optimisation).** Window solid compliance against the port:
 
-| model | iterations | stiffness kept (optimiser) | stiffness kept with the quadratic elements (Check) | solid-part compliance (dimensionless) | max stress (quadratic check) |
-|---|---|---|---|---|---|
-| 150 x 50 | 58, "settled" | 63 % | 67 % | 121.32 | 1405 MPa (E = 2 GPa, a unit-like material: only the ratios mean something) |
-| 60 x 20 | 53, "settled" | 62 % | 65 % | 114.06 | 2736 MPa |
+| model | window (tets) | port, point load | port, patch load | window vs patch |
+|---|---|---|---|---|
+| 60 x 20 (1 mm) | 114.06 | 125.88 | 114.73 | -0.6 % |
+| 60 x 20 (0.5 mm) | 115.22 | 125.88 | 114.73 | +0.4 % |
+| 150 x 50 | 121.32 | 129.13 | 121.57 | -0.2 % |
+
+So the whole 6 to 9 % difference of the solid beam from the paper is the loading (a patch instead of a node), and the window's tetrahedra reproduce the patch-loaded reference to 0.6 %.
+
+**Optimised beam, Heaviside filter, 50 % mass** (window / references):
+
+| model | cells (tets) | filter radius (cells = mm) | window | published | port, point | port, patch | window vs published | vs port, point | vs port, patch |
+|---|---|---|---|---|---|---|---|---|---|
+| 150 x 50, 1 mm | 56,435 | 4.5 (4.2 element sizes) | 191.25 | 191.49 | 191.49 | 182.89 | -0.13 % | -0.13 % | **+4.6 %** |
+| 60 x 20, 1 mm | 9,967 | 3.2 (the typed 3.0 raised to 3 element sizes) | 184.76 | - | 215.04 | 194.67 | - | -14.1 % | **-5.1 %** |
+| 60 x 20, 0.5 mm | 51,685 | 1.8 (3.3 element sizes) | 180.61 | 189.14 | 189.14 | 173.49 | **-4.5 %** | -4.5 % | **+4.1 %** |
+| 300 x 100 | 216,905 | 9 | refused by the window (369 million filter links) | 193.24 | - | - | not run | | |
+
+The 60 x 20 beam at the paper's own radius 1.8 is possible in the window with a finer mesh (0.5 mm cells: the radius is 3.3 element sizes, above the floor of 3). Its transcript is `transcripts/topopt_mbb_60x20_r1p8_cell0p5.txt`.
 
 ![150x50 geometry](img/topopt_mbb_150x50_r4p5_1_geometry.jpg) ![setup](img/topopt_mbb_150x50_r4p5_2_setup.jpg) ![mesh](img/topopt_mbb_150x50_r4p5_3_mesh.jpg)
 ![results](img/topopt_mbb_150x50_r4p5_5_results.jpg) ![shape](img/topopt_mbb_150x50_r4p5_6_shape.jpg) ![check](img/topopt_mbb_150x50_r4p5_7_check.jpg)
-![60x20 shape](img/topopt_mbb_60x20_r3_6_shape.jpg) ![60x20 results](img/topopt_mbb_60x20_r3_5_results.jpg)
+![60x20 1 mm shape](img/topopt_mbb_60x20_r3_6_shape.jpg) ![60x20 0.5 mm shape](img/topopt_mbb_60x20_r1p8_cell0p5_6_shape.jpg)
 
-The 150 x 50 shape is the well-known MBB truss of several members and holes (Fig. 8 of the paper); the 60 x 20 one has the radius floor's coarser members (two triangular cells). The STL of the 150 x 50 shape has 20,336 triangles (the 60 x 20 one 3,746).
+Other window readings (mass kept 50 % in all): 150 x 50: 58 iterations, stiffness kept 63 % (quadratic check 67 %); 60 x 20 at 1 mm: 53 iterations, 62 % (65 %); 60 x 20 at 0.5 mm: 64 % (66 %). Maximum stress values (1,400 to 3,400 MPa) are of a unit-like material (E = 2 GPa) and mean nothing but the ratios.
 
-## Reading the numbers (what is and is not shown)
+## What this shows and what it does not
 
-* **150 x 50 agrees with the paper to 0.13 %**, but this is partly luck and should not be read as an accuracy of 0.1 %. Two things the window changes against the paper are each worth several per cent: (a) the loading. The same solid beam, loaded at one node as in the paper, has the compliance 129.13 with the paper's quadrilaterals (the reference port, one iteration, volume fraction 1) and 121.32 in the window, which loads a 1 mm patch: 6 % lower. At 60 x 20 the difference is 125.88 against 114.06 (9 % lower). (b) The projection. Earlier engine-level tests (`docs/TOPOLOGY_OPTIMISATION.md`, "Literature benchmark") found the module's result within -0.15 % to -2.2 % of the reference at the same radius with a density filter, and -2.8 % to +3.3 % with its projection depending on the sharpness. The ratio compliance / solid compliance, which removes the loading difference, is 1.577 in the window against 1.483 for the paper at 150 x 50 (+6.3 %) and 1.620 against 1.708 at 60 x 20 with the reference code at r = 3.2 (-5.2 %): the window's shape is stiffer than the paper's at the coarse mesh and softer at the fine one, and the near-zero error at 150 x 50 is the two effects cancelling.
-* **60 x 20 does not reproduce the paper.** The window's 184.76 is 2.3 % below the published 189.14, but that is a different radius (1.8 cells in the paper, 3.2 here because the window raises a smaller feature to 3 element sizes), so it is not a like-for-like error. The like-for-like comparison (the reference code at r = 3.2 with the Heaviside filter, 215.04; with the density filter, 256.50) is -14.1 % (-28 % against the density filter). The module's result is better than ("stiffer than") the reference on this coarse mesh. The cause was **not found**: candidates are the loading, the coarse tetrahedral mesh (3 element sizes per radius, below the 4.5 the window recommends for a mesh-independent figure: its own note says so), and the projection. The window states the mesh sensitivity ("3.0 mesh cells wide: a finer mesh is more exact"); this run is a warning that at this radius the absolute compliance is not trustworthy to better than about 15 %.
-* **Stiffness kept** (a ratio inside the same model) is what the window advertises, and it is consistent between the optimiser (62 / 63 %) and the quadratic check (65 / 67 %).
-* **300 x 100 was not run.** The window refuses it before the run: "The smallest feature size (9 mm) is large for a mesh with 216,905 elements (369 million filter links). Reduce the feature size or use a coarser mesh." That is the filter-link cap documented in `docs/TOPOLOGY_OPTIMISATION.md` (the same cap stops the 300 x 100 slab at 182,000 unknowns without `pypardiso`). The record of the attempt (the refusal, with the Solve button disabled) is `benchmarks/results/topopt_mbb_300x100_r9.json` and `transcripts/topopt_mbb_300x100_r9.txt`. Two meshes (60 x 20, 150 x 50) are therefore the evidence.
-* Smallest feature, mesh dependence and the single load case are as the window states them in the summary (one load case only).
-* Not covered: other published problems (the 3D cantilever of Ferrari and Sigmund is covered at engine level only), the sensitivity filter, several load cases.
+* **The window agrees with the paper-code to about 5 %, not better.** Against the like-for-like patch-load port the three optimised results are +4.6 %, -5.1 % and +4.1 % (signs differ, so it is not one systematic offset). The -0.13 % at 150 x 50 against the printed value is **not** a pass on its own: it is a point-load number compared with a patch-loaded model, and the loading alone moves the solid beam by 6 %; the agreement is two effects of about 5 % cancelling.
+* **The loading effect is isolated and fully explains the solid beam** (table above). It does not explain the optimised compliance: with the loading matched, the window is still 4 to 5 % away, in both directions. Candidates not separated: the projection (the window's own formula with beta up to 8 against the paper's Heaviside up to 512; the engine-level tests in `docs/TOPOLOGY_OPTIMISATION.md` found -2.8 % to +3.3 % depending on the sharpness), the grey material left, linear tetrahedra with about 3 elements per radius (the window itself warns that the figure still changes by several per cent below 4 elements), and the optimiser's stopping.
+* **Mesh dependence of the window**: 60 x 20 at the same physical radius 1.8 mm on the 1 mm mesh was impossible (raised to 3.2); at 3.2 mm the 1 mm mesh gives 184.76 against 194.67 of the port with the same loading, and the 0.5 mm mesh at 1.8 mm gives 180.61 against 173.49: the sign of the difference changes with the mesh. Two or three meshes are not a convergence study.
+* **Stiffness kept** (a ratio inside the same model) is consistent between the optimiser (62 to 64 %) and the quadratic check (65 to 67 %).
+* **300 x 100 was not run.** The window refuses it before the run ("The smallest feature size (9 mm) is large for a mesh with 216,905 elements (369 million filter links)"), the filter-link cap of `docs/TOPOLOGY_OPTIMISATION.md`. The attempt is recorded (`topopt_mbb_300x100_r9.json`, `transcripts/topopt_mbb_300x100_r9.txt`).
+* Not covered: other published problems (the 3D cantilever is covered at engine level only), the sensitivity filter, several load cases.
+* A driver detail: the Save-as-STL dialog of the 0.5 mm run opened later than the driver's first 40 s wait, so the answer to the dialog timed out and the run hung; the wait is now 600 s (`click_and_save_as(..., timeout=600.0)`). Not a product defect.
 
 Setup steps of a run (150 x 50; 80 actions, `transcripts/topopt_mbb_150x50_r4p5.txt`):
 

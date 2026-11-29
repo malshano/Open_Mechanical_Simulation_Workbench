@@ -591,7 +591,7 @@ def _load_cht(case, project, meta):
         summary["solids"][r]["interfaces"] = pT
     pm, tt, cf, pv = raw["air"]
     for r, sol in summary["solids"].items():               # heat each part gives to the air through its surface (W; negative: it takes heat from the air)
-        sol["heat_to_air_W"] = _patch_integral(pm, pv, "wallHeatFlux", [f"{meta.get('fluid_region', 'air')}_to_{r}"])
+        sol["heat_to_air_W"] = heat_to_air(pm, pv, meta.get("fluid_region", "air"), r)
 
     def patch_avg(field, names):
         tot = a_tot = 0.0
@@ -841,6 +841,12 @@ def _natural_summary(rs, summary, raw, meta, project, case, phi, pm, cf, pv, fl,
         summary["thermal_resistance_K_per_W"] = (hottest[1]["T_max"] - Tr) / Q if Q else None
     summary["default_hidden_regions"] = ["air"]
     return rs, summary
+
+
+def heat_to_air(pm, pv, fluid, reg):
+    """Heat a part gives to the air through its surface (W; negative: it takes heat from the air), the integral of the solver's wallHeatFlux over the patch
+    '<fluid>_to_<part>' (wallHeatFlux: + = from the wall into the air). None when the field was not written."""
+    return _patch_integral(pm, pv, "wallHeatFlux", [f"{fluid}_to_{reg}"])
 
 
 def _surface_heat(air, fluid, reg):

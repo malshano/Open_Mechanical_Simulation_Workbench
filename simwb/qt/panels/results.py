@@ -1564,7 +1564,7 @@ class ResultsPanel(_Panel):
                      ("Thermal resistance", f"{s['thermal_resistance_K_per_W']:.2f}" if s.get("thermal_resistance_K_per_W") is not None else "-", "K/W", "",
                       "hottest part above the inlet air, per watt", None)]
             if s.get("natural"):
-                tiles += [("Max air speed", _f(s.get("velocity_max"), 2), "m/s", "", "", "Velocity"), ("Room", _f(s.get("room_T")), "°C", "", "", None)]
+                tiles += [("Max air speed", _f(s.get("velocity_max"), 3), "m/s", "", "", "Velocity"), ("Room", _f(s.get("room_T")), "°C", "", "", None)]
             else:
                 imb = abs(s.get("energy_imbalance_percent") or 0)
                 tiles += [("Air leaves at", _f(round(s.get("outlet_T_mixed", s.get("outlet_T_area_avg")) or 0, 1)), "°C", "", f"it came in at {s.get('inlet_T', 0):g} °C", None),
@@ -1621,7 +1621,7 @@ class ResultsPanel(_Panel):
             for k, b in s["solids"].items():                      # (what each part gives to the air, or takes from it: the only heat flow of a cavity with walls at two temperatures)
                 q = b.get("heat_to_air_W")
                 if q is not None and abs(q) > 0:
-                    lay.addWidget(wid(_muted(f"{b.get('label') or k}: {abs(q):.4g} W {'into the air' if q > 0 else 'taken from the air'}"), f"results.part_heat.{k}"))
+                    lay.addWidget(wid(_muted(f"{b.get('label') or k}: {abs(q):.6g} W {'into the air' if q > 0 else 'taken from the air'}"), f"results.part_heat.{k}"))
             lay.addWidget(_h("Where the heat goes" + (" (no fan)" if s.get("natural") else "")))
             if s.get("natural"):
                 parts = [{"label": "Warm air rising out of the openings", "v": s.get("heat_carried_by_air_W") or 0}]
