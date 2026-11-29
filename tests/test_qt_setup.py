@@ -103,6 +103,19 @@ def test_a_faces_cannot_belong_to_two_conditions(bracket):
     assert c.holes[0] not in b["Bolts"]["faces"] and b["Pull"]["faces"] == [c.holes[0]]
 
 
+def test_a_condition_added_after_done_picking_does_not_take_the_faces_of_the_last_one(bracket):
+    """Found by the UI benchmark run: add a condition, click its face, press 'Done picking', add a second condition: the second one took the stale
+    selection of the first, which then lost its face."""
+    c = bracket
+    c.widget_do("setup.bc.add", "set", "Fixed support")                  # (nothing selected: it starts picking faces for itself)
+    c.do("view.pick_face", {"id": c.holes[0], "add": False})
+    assert bcs(c)[0]["faces"] == [c.holes[0]]
+    c.widget_do("setup.bc.0.faces", "click")                             # Done picking
+    c.widget_do("setup.bc.add", "set", "Force")
+    b = bcs(c)
+    assert b[0]["faces"] == [c.holes[0]] and b[1]["faces"] == []
+
+
 # ------------------------------------------------------------------------------------------------------------ settings, parts
 def test_settings_are_set_through_the_form(bracket):
     bracket.widget_do("setup.setting.gravity", "set", "-z")

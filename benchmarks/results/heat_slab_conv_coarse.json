@@ -1,0 +1,164 @@
+{
+  "case": "slab_conv",
+  "mesh": "coarse",
+  "version": {
+    "simwb": "0.4.0b5",
+    "git": "90e7d27"
+  },
+  "ok": true,
+  "conditions_read_back": [
+    [
+      "Fixed temperature",
+      [
+        [
+          0.0,
+          10.0,
+          10.0
+        ]
+      ]
+    ],
+    [
+      "Convection to air",
+      [
+        [
+          100.0,
+          10.0,
+          10.0
+        ]
+      ]
+    ]
+  ],
+  "mesh_stats": " 2,188  cells · 634 nodes · near-wall 5 mm, bulk 10 mm quality: min 0.40, mean 0.76, 0 poor cells",
+  "solver_state": "Done. The results are ready.",
+  "solve_log_tail": "",
+  "boundaries": {
+    "Convection to air": {
+      "W": 7.2,
+      "T_avg": 60.0
+    },
+    "Fixed temperature": {
+      "W": -7.2,
+      "T_avg": 100.0
+    }
+  },
+  "summary_labels": [
+    "100 °C",
+    "60 °C",
+    "0 W",
+    "0 W",
+    "°C",
+    "Bars run from 60 to 100 °C. Type an allowed temperature to see the margin of every part.",
+    "Convection to air: 7.2 W out · 60 °C avg",
+    "Fixed temperature: -7.2 W out · 100 °C avg",
+    "Heat in 0 W = out 2.478e-13 W"
+  ],
+  "pins": [
+    {
+      "name": "A",
+      "quantity": "Temperature",
+      "value": 90.0,
+      "unit": "°C",
+      "x": 25.0,
+      "y": 0.0,
+      "z": 10.0
+    },
+    {
+      "name": "B",
+      "quantity": "Temperature",
+      "value": 70.0,
+      "unit": "°C",
+      "x": 75.0,
+      "y": 0.0,
+      "z": 10.0
+    },
+    {
+      "name": "C",
+      "quantity": "Temperature",
+      "value": 60.0,
+      "unit": "°C",
+      "x": 100.0,
+      "y": 10.0,
+      "z": 10.0
+    }
+  ],
+  "reference": {
+    "q_W": 7.2,
+    "T_surface": 59.99999999999999
+  },
+  "error": {
+    "q_percent": 0.0,
+    "T_surface_K": 7.105427357601002e-15
+  },
+  "measured_q_W": 7.2,
+  "measured_T_surface": 60.0,
+  "profile": [
+    {
+      "x_mm": 25.0,
+      "T": 90.0,
+      "T_ref": 90.0,
+      "error_K": 0.0
+    },
+    {
+      "x_mm": 75.0,
+      "T": 70.0,
+      "T_ref": 70.0,
+      "error_K": 0.0
+    },
+    {
+      "x_mm": 100.0,
+      "T": 60.0,
+      "T_ref": 60.00000000000001,
+      "error_K": -7.105427357601002e-15
+    }
+  ],
+  "transcript": [
+    "1. Start the Simulation Workbench window",
+    "2. click home.new.heat_conduction",
+    "3. type Wall, convection on one end into newstudy.name",
+    "4. click newstudy.create",
+    "5. (the file dialog opens) type the path C:\\Github\\MechanicalSimulationWorkbench-bench-thermal\\benchmarks\\ui\\cad\\slab_100x20x20.step into the 'File name' box and press Open",
+    "6. click the menu 'File'",
+    "7. click the menu item 'Import 3D model'",
+    "8. (picture of the window saved: heat_slab_conv_coarse_1_geometry.jpg)",
+    "9. click the step tab 'Setup'",
+    "10. choose 'Steel (carbon)' in setup.material.1",
+    "11. click viewbar.x",
+    "12. click viewbar.x",
+    "13. click the 3D view at screen (352, 238)",
+    "14. choose 'Fixed temperature' in setup.bc.add",
+    "15. type 100 into setup.bc.0.param.T",
+    "16. click viewbar.x",
+    "17. click the 3D view at screen (352, 238)",
+    "18. choose 'Convection to air' in setup.bc.add",
+    "19. type 450.0 into setup.bc.1.param.h",
+    "20. type 20 into setup.bc.1.param.T_inf",
+    "21. click viewbar.iso",
+    "22. (picture of the window saved: heat_slab_conv_coarse_2_setup.jpg)",
+    "23. click the step tab 'Mesh'",
+    "24. click mesh.preset.coarse",
+    "25. click mesh.generate",
+    "26. (picture of the window saved: heat_slab_conv_coarse_3_mesh.jpg)",
+    "27. click the step tab 'Solve'",
+    "28. click solve.run",
+    "29. click solve.results",
+    "30. (picture of the window saved: heat_slab_conv_coarse_4_results.jpg)",
+    "31. click the step tab 'Results'",
+    "32. click results.tab.probe",
+    "33. click viewbar.probe",
+    "34. click viewbar.y",
+    "35. click viewbar.y",
+    "36. click the 3D view at screen (263, 182)",
+    "37. click the 3D view at screen (442, 182)",
+    "38. click the 3D view at screen (523, 182)",
+    "39. type 25 into results.pin.0.x",
+    "40. type 0 into results.pin.0.y",
+    "41. type 10 into results.pin.0.z",
+    "42. type 75 into results.pin.1.x",
+    "43. type 0 into results.pin.1.y",
+    "44. type 10 into results.pin.1.z",
+    "45. type 100 into results.pin.2.x",
+    "46. type 10 into results.pin.2.y",
+    "47. type 10 into results.pin.2.z",
+    "48. (picture of the window saved: heat_slab_conv_coarse_5_probe.jpg)"
+  ]
+}
