@@ -106,15 +106,32 @@ def mesh_options(ui, preset=None, smart=None, layers=None, edge=None):
         ui.type_into("mesh.layers.n", layers[0])
         ui.type_into("mesh.layers.growth", layers[1])
     if edge:
-        open_section(ui, "mesh.edges.toggle", "mesh.edges.on")
-        ui.wait_until(lambda: "Looking for" not in ui.text_of("mesh.edges.estimate") and "Open this group" not in ui.text_of("mesh.edges.estimate"), 90, "the edge search")
-        for _ in range(3):
-            ui.toggle("mesh.edges.on", True)
-            ui.wait_ms(800)
-            if ui.find("mesh.edges.on").isChecked():
-                break
-        ui.wait_until(lambda: ui.find("mesh.edges.factor").isEnabled(), 30, "the edge factor box to be enabled")
-        ui.type_into("mesh.edges.factor", edge)
+        def edge_block():
+            open_section(ui, "mesh.edges.toggle", "mesh.edges.on")
+            ui.wait_until(lambda: "Looking for" not in ui.text_of("mesh.edges.estimate") and "Open this group" not in ui.text_of("mesh.edges.estimate"), 90, "the edge search")
+            for _ in range(3):
+                if ui.find("mesh.edges.on").isChecked():
+                    break
+                ui.toggle("mesh.edges.on", True)
+                ui.wait_ms(800)
+            ui.wait_until(lambda: ui.find("mesh.edges.factor").isEnabled(), 30, "the edge factor box to be enabled")
+            ui.type_into("mesh.edges.factor", edge)
+        retry(edge_block)
+
+
+def retry(fn, tries=6):
+    """A panel that draws itself again deletes the control a step was about to use: look it up again and redo the step."""
+    for i in range(tries):
+        try:
+            return fn()
+        except RuntimeError as e:
+            if "already deleted" not in str(e) or i == tries - 1:
+                raise
+            ui_wait(0.8)
+
+
+def ui_wait(sec):
+    time.sleep(sec)
 
 
 def plain(ui, target):

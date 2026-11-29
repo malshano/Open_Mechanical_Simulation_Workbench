@@ -42,14 +42,41 @@
 42. click 'Quality (mesh.color.quality)'
 43. (picture of the window saved: aero_plate_coarse_4c_layers.jpg)
 44. click 'Show the layers in the 3D view (mesh.layers.show)' to turn it off
-45. (the save dialog opens) type the path C:\Users\malsh\AppData\Local\Temp\aero_plate_coarse_mesh_report.html into the 'File name' box and press Save
-46. click 'Mesh report (HTML) (mesh.export.html)'
-47. click 'Off (mesh.cut.off)'
-48. click the step tab 'Solve'
-49. click 'Run the simulation (solve.run)'
-50. click the step tab 'Results'
-51. click 'Summary (results.tab.summary)'
-52. click 'Fit (viewbar.fit)'
-53. (picture of the window saved: aero_plate_5_results_coarse.jpg)
-54. click 'Show y+ on the walls (results.walls.show)'
-55. (picture of the window saved: aero_plate_6_yplus_coarse.jpg)
+45. click 'Off (mesh.cut.off)'
+46. click the step tab 'Solve'
+47. click 'Run the simulation (solve.run)'
+48. click the step tab 'Results'
+49. click 'Summary (results.tab.summary)'
+50. click 'Fit (viewbar.fit)'
+51. (picture of the window saved: aero_plate_5_results_coarse.jpg)
+52. click 'Show y+ on the walls (results.walls.show)'
+53. (picture of the window saved: aero_plate_6_yplus_coarse.jpg)
+54. click the step tab 'Mesh'
+55. click 'Medium (mesh.preset.medium)'
+56. type 12 into 'number of layers (mesh.layers.n)'
+57. type 1.2 into 'growth ratio (mesh.layers.growth)'
+58. type 6 into 'edge cell size = wall cell size ÷ (mesh.edges.factor)'
+59. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it on
+60. click 'Fit (viewbar.fit)'
+61. (picture of the window saved: aero_plate_medium_3a_size_preview.jpg)
+62. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it off
+63. click 'Regenerate mesh (mesh.generate)'
+64. click 'Fit (viewbar.fit)'
+65. click 'Y (mesh.cut.y)'
+66. click 'Cell size (mesh.color.size)'
+67. (picture of the window saved: aero_plate_medium_4_mesh_cut_size.jpg)
+68. click 'Quality (mesh.color.quality)'
+69. click 'Show the layers in the 3D view (mesh.layers.show)' to turn it on
+70. (picture of the window saved: aero_plate_medium_4c_layers.jpg)
+71. click 'Show the layers in the 3D view (mesh.layers.show)' to turn it off
+72. (the save dialog opens) type the path C:\Users\malsh\AppData\Local\Temp\aero_plate_medium_mesh_report.html into the 'File name' box and press Save
+73. click 'Mesh report (HTML) (mesh.export.html)'
+74. click 'Off (mesh.cut.off)'
+75. click the step tab 'Solve'
+76. click 'Run the simulation (solve.run)'
+77. click the step tab 'Results'
+78. click 'Summary (results.tab.summary)'
+79. click 'Fit (viewbar.fit)'
+80. (picture of the window saved: aero_plate_5_results_medium.jpg)
+81. click 'Show y+ on the walls (results.walls.show)'
+82. (picture of the window saved: aero_plate_6_yplus_medium.jpg)
