@@ -972,3 +972,43 @@ a part-depth away); the probe point's Z box does not match the clicked z; the Vi
 
 **Pitfall found while building the driver.** Waiting with `QTest.qWait` spins the event loop and, in Python, starves the solver / mesher threads of the interpreter lock: a solve of one second ran for minutes.
 `UI.wait_ms` therefore processes events in short slices with real `time.sleep` between them. Anything that drives the real window from a script in the same process has to do the same.
+
+## Literature benchmarks: heat conduction and topology optimisation
+
+Two more modules of issue #64, run through the window only with the same driver (`benchmarks/ui/driver.py`, `helpers.py`; see the structural section above for how the driver works). The full write-ups are
+`docs/benchmarks/heat_conduction.md` and `docs/benchmarks/topology_optimization.md`; the numbers are `benchmarks/results/heat_*.json` (summary `heat_conduction.json`, made by `summarise_heat.py`) and
+`topopt_mbb_*.json`; the numbered action lists of every run are in `docs/benchmarks/transcripts/`. The scripts are `benchmarks/ui/run_heat_conduction.py <case> <mesh>` and `run_topology_optimization.py <mesh> <radius_mm>`,
+the STEP models come from `cad_make.py`, the closed-form references are `refs_thermal.py`.
+
+**What the scripts add to the driver.** `helpers.py` holds the person's recipes (pick a face by looking at it along its axis and clicking its middle, add a condition from the list, type its numbers, move a probe by typing its
+position, zoom to a small face with Shift-drag and the wheel, answer the save dialog) and makes `click`, `choose`, `find` and `type_into` try again for a few seconds when the Setup panel is being rebuilt after the previous edit
+(every edit rebuilds the panel; a control found a moment before can be gone). The scripts read the window (labels, fields, the held faces through the engine's state: reading only) and never set anything through the engine.
+The transcripts were checked: they contain only starts, clicks, typing, choices, drags, wheel turns and the two file dialogs.
+
+**Heat conduction** (version 0.4.0b5, built-in FEM, linear tetrahedra), reference Incropera, *Fundamentals of Heat and Mass Transfer*, 7th ed.:
+
+| benchmark | reference | meshes | worst error |
+|---|---|---|---|
+| wall, both ends at a fixed temperature, q and T(x) | 53.44 W, linear | 2,217 and 23,605 cells | 0.000 % |
+| wall, fixed temperature and convection (Bi = 1), q and surface T | 7.200 W, 60.00 C | 2,188 and 23,546 | 0.000 %, 0.0000 K |
+| straight fin 5 x 5 x 50 mm, adiabatic tip, q | 5.5514 W (Table 3.4 B) | 789, 2,789, 7,799 | -0.025 % (display rounding) |
+| same, convective tip, q | 5.6213 W (Table 3.4 A) | 718, 2,835, 7,723 | -0.024 % |
+| fin tip temperature | 71.29 C and 70.34 C | same | +0.03 K |
+| plane wall cooling, Bi = 1, Fo 0.2 to 1.0, centre and face T (transient) | Heisler series, 60 terms | 16,521 and 60,431 | 0.075 K = 0.04 % of the initial difference |
+
+The two walls have exactly linear solutions, so they test the wiring of the conditions and the reported heat flows, not the discretisation. The window prints heat flows to 3 or 4 digits (differences below 0.01 % cannot be read).
+Behaviour found while running: a condition added after "Done picking" took the faces of the previous condition (fixed: `SetupPanel.pick_faces(None)` forgets the selection; `tests/test_qt_setup.py`); the Results summary shows "Heat in 0 W" for a
+study with fixed temperatures only; the probes are cleared when the time slider moves (a transient result needs them placed again at each time); the "Max"/"Min" labels take the click meant for a probe (details in `benchmarks/results/ui_findings_heat.md`).
+
+**Topology optimisation** (half MBB beam of Andreassen et al., Struct Multidisc Optim 43 (2011), Heaviside filter; `PUBLISHED_MBB` in `simwb/topopt/literature.py`). The whole beam is a STEP file (1 mm cells, 2 mm thick); two symmetry planes of the window
+(across x at the middle, across y half way through the thickness) leave the paper's half beam, half thickness; the material is E = 2 GPa so that 1000 N on the half model makes the window's compliance half of the paper's dimensionless one. The load and the roller act on 1 mm patches, not on nodes.
+
+| model | tets | radius used | window (dimensionless) | published | error |
+|---|---|---|---|---|---|
+| 150 x 50 | 56,435 | 4.5 mm (4.2 element sizes) | 191.25 | 191.49 (r = 4.5) | -0.13 % |
+| 60 x 20 | 9,967 | 3.2 mm (raised from 3.0 by the 3-element-size floor) | 184.76 | 189.14 (r = 1.8) / 215.04 (reference code at r = 3.2) | -2.3 % / -14.1 % |
+| 300 x 100 | 216,905 | 9 mm | refused by the window: 369 million filter links | 193.24 | not run |
+
+This is **not** proof of 0.1 % accuracy: the solid beam's compliance in the window is 6 % (150 x 50) and 9 % (60 x 20) below the paper's point-loaded one because the load is a patch, and the compliance ratio to the solid part differs from the paper's by +6.3 % and -5.2 %,
+so the 150 x 50 agreement is two effects cancelling. At 60 x 20 the window's optimiser result is 14 % stiffer than the reference code at the same radius; the cause was not found (loading, the coarse tetrahedral mesh at 3 element sizes per radius, the projection
+formula differ). The stiffness kept (a ratio inside the model: 62 to 63 % by the optimiser, 65 to 67 % by the quadratic check) is consistent.

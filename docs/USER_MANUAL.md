@@ -1250,3 +1250,28 @@ steps a person takes; the complete, numbered record of the real run is in `docs/
 
 Know before you start: a clamped end has a stress singularity (the maximum stress rises with refinement there), so compare with a formula at points one part-depth away from a clamp or a load; a free-free modal solve stops
 with "eigen-solution is inaccurate" on fine meshes (issue #66); give one condition per support face when you use CalculiX (issue #68).
+
+## Reproducing a benchmark through the interface: heat conduction and topology optimisation
+
+The literature benchmarks of these two studies (`docs/benchmarks/heat_conduction.md`, `docs/benchmarks/topology_optimization.md`) were run only with the mouse and the keyboard in this window; the numbered record of every
+run is in `docs/benchmarks/transcripts/`. The steps below work for any part. Steps 1 to 3 are as in the structural section above.
+
+**Heat conduction**
+
+1. **New study** on the **Heat transfer in solids** card, **Import 3D model**, then the **Setup** step: choose the material (or **+ Add a material...** and type its conductivity, density and specific heat).
+2. **Conditions.** Look at the face with the view buttons (**X**, **Y**, **Z**; press again for the other side), click it (Ctrl-click to add faces: the four sides of a fin), choose **Fixed temperature** or **Convection to air** in **Add boundary condition**, and type T, or h and the air temperature. A face with no condition is adiabatic. Choose the condition **after** clicking the face.
+3. **Transient:** in the settings choose **transient** and type **End time**, **Initial temperature** and **Saved time points**.
+4. **Mesh** (a preset or a typed cell size), **Generate mesh**; **Solve**, **Run the simulation**.
+5. **Results.** The **Summary** lists the heat through every condition ("Convection to air: 7.2 W out", with the average temperature of the face). The **Probe** tab: press **Probe**, click the model, then **type the position** of the point into its three boxes to read the value at an exact place. For a transient result, the time slider is on the **Display** tab; the probes are cleared when it moves, so place them again at each time.
+6. **Compare** with a closed-form solution (a wall: `q = k A dT / L`; a fin: Incropera Table 3.4; a cooling wall: the Heisler series). Heat flows show 3 to 4 digits.
+
+**Topology optimisation (a published beam)**
+
+1. **New study** on the **Topology optimisation** card, import the STEP model of the whole beam, **Setup**, add a material (**+ Add a material...**: E and nu; with a unit-like material the compliance is a dimensionless number).
+2. **Symmetry:** press **YZ plane, across x**, type the position (the middle of the beam) and press the plane's set button; the same with **XZ plane, across y** for the mid-thickness. The window keeps one side of each plane (check which: flip if needed).
+3. **Loads:** a small face needs a close view: use the view buttons, then Shift-drag to move the view and the mouse wheel to zoom, click the face, choose **Force** and type its component, or **Frictionless support / pin** for a roller.
+4. Type **Mass to keep** (50 %) and **Smallest feature size** (the filter radius, at least 3 element sizes: the window raises a smaller value and says so). Mesh: **Advanced sizes and defeaturing**, largest and smallest cell, **Generate mesh**.
+5. **Solve** (**Find the shape**); watch the iterations. **Results:** mass and stiffness kept, the **Show material denser than** slider, **Save as STL** (the system's save window: type a path), **Check stress and stiffness** (the quadratic elements of the Static structural study).
+6. The compliance is in the summary text ("Compliance ... J for this shape, ... J for the solid part"). It is for the model that is kept (half the beam, half the thickness here): multiply by the factor of the symmetry before comparing with a paper.
+
+Know before you start: a mesh that gives fewer than about 4.5 element sizes per radius makes the stiffness figure mesh-dependent (the window says so); a very large radius on a fine mesh is refused ("filter links"), so a published 300 x 100 case does not run; a point load of a paper is a small face here, which changes the compliance by several per cent.
