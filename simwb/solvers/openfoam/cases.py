@@ -539,7 +539,7 @@ def write_external_aero(case: Path, project: dict, mesh: dict, faces: list, info
         return "\n".join(out) + extra
 
     U = _vec(Uinf)
-    hover = V < 1.0
+    hover = V < 1.0 and bool(rotors)     # (a body without rotors in a slow stream still needs its free stream: low Reynolds number, small bodies, slow liquids)
     if hover:
         # near hover the freestream pair is ill-posed for entrainment: open boundary at ambient total pressure
         far_U = "        type pressureInletOutletVelocity;\n        value uniform (0 0 0);\n"
