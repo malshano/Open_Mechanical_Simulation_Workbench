@@ -1,0 +1,100 @@
+{
+  "module": "external_aero",
+  "version": "0.4.0b5",
+  "date": "2026-11-29",
+  "cases": {
+    "plate": {
+      "reference": {
+        "Re_L": 197889.18205804747,
+        "Cf_Blasius": 0.00298529358913547,
+        "q_Pa": 5.418,
+        "wetted_area_m2": 1.0,
+        "viscous_force_Blasius_N": 0.016174320665935975
+      },
+      "runs": [
+        {
+          "preset": "coarse",
+          "before": {
+            "size_preview_text": "",
+            "estimate_text": "",
+            "estimate_detail": "",
+            "budget_mb": 6000,
+            "budget_state": "",
+            "budget_changes": null
+          },
+          "cells": 101450,
+          "nodes": 19995,
+          "mesh_text": "101,450 cells \u00b7 19,995 nodes \u00b7 near-wall 25 mm, bulk 100 mm quality: min 0.10, mean 0.81, 0 poor cells",
+          "after": {
+            "verdict": "",
+            "layers_summary": "",
+            "mesh_report": "C:\\Users\\malsh\\AppData\\Local\\Temp\\aero_plate_coarse_mesh_report.html",
+            "mesh_report_kb": 286
+          },
+          "solve_seconds": 72.2,
+          "drag_N_card": 0.0164,
+          "cda_card_text": "DRAG AREA CDA 30.2 cm\u00b2 Cd 1.512, on the projected frontal area",
+          "Cd_card": 1.512,
+          "lift_N_card": -0.00132,
+          "force_bars": [
+            "",
+            "",
+            ""
+          ],
+          "walls_verdict": "",
+          "walls_0_text": "",
+          "convergence": "\u2713 Converged after 509 iterations. Key outputs stable: total force changed by 0.0000 N, moment by 0.00000 N\u00b7m and friction force by 0.00000 N (limit 0.00016 N) between the last two 100-iteration windows; both below the tolerance (0.2 % of the total load).",
+          "summary": {
+            "drag_N": 0.016381823,
+            "pressure_force_N": [
+              -0.00073297632,
+              -2.029413e-06,
+              -0.0013145884
+            ],
+            "viscous_force_N": [
+              -0.015648847,
+              -3.3090853e-07,
+              -1.4515301e-06
+            ],
+            "aero_force_N": [
+              -0.016381823,
+              -2.3603215e-06,
+              -0.00131604
+            ],
+            "Cd_ref_projected_area": 1.5117961424880029,
+            "ref_area_m2": 0.002,
+            "yPlus": {
+              "mean": 4.115786538561445,
+              "max": 20.473119
+            },
+            "speed_m_s": 3.0,
+            "coefficients": {
+              "CD": 1.5117961424880029,
+              "CL": -0.12145071982281286,
+              "CS": 0.00021782221299372463,
+              "A_ref_m2": 0.002,
+              "L_ref_m": 1.0000002000000001,
+              "lift_N": -0.00131604,
+              "side_force_N": 2.3603215e-06,
+              "A_ref_source": "projected frontal area",
+              "Cm": 0.04580642494724214,
+              "Cl": 0.00040747023965766855,
+              "Cn": -0.00021423805239048475
+            },
+            "convergence": {
+              "converged": true,
+              "iterations": 509,
+              "residuals_converged": false,
+              "outputs_stable": true
+            }
+          },
+          "Cf_total_drag": 0.003026947212993725,
+          "Cf_total_drag_exact": 0.0030235922849760058,
+          "Cf_viscous": 0.0028883069398301956,
+          "Cf_viscous_error_pct": -3.2488144435188135,
+          "Cf_total_drag_error_pct": 1.2829122060194735
+        }
+      ]
+    }
+  }
+}

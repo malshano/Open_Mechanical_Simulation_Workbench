@@ -1,0 +1,55 @@
+1. Start the Simulation Workbench window
+2. click 'New study… (home.new.external_aero)'
+3. type Flat plate into 'Name (newstudy.name)'
+4. click 'Create study (newstudy.create)'
+5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-aero\benchmarks\ui\cad\flat_plate_1000x500.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. click '✦ Claude (chrome.claude)'
+9. click the menu 'View'
+10. press Escape
+11. click 'Iso (viewbar.iso)'
+12. (picture of the window saved: aero_plate_1_geometry.jpg)
+13. click 'Air box (view.air_box)' to turn it on
+14. click 'Show all (geometry.air.showall)'
+15. (picture of the window saved: aero_plate_1b_air_volume.jpg)
+16. click 'Air box (view.air_box)' to turn it off
+17. click the step tab 'Setup'
+18. choose 'laminar' in the box 'Flow model (setup.setting.turbulence)'
+19. type 3.0 into 'Flow speed [m/s] (setup.setting.speed)'
+20. type 1500 into 'Max iterations (setup.setting.iterations)'
+21. click 'Iso (viewbar.iso)'
+22. (picture of the window saved: aero_plate_2_setup.jpg)
+23. click the step tab 'Mesh'
+24. click 'Coarse (mesh.preset.coarse)'
+25. type 12 into 'number of layers (mesh.layers.n)'
+26. type 1.2 into 'growth ratio (mesh.layers.growth)'
+27. click 'Edge refinement (mesh.edges.toggle)'
+28. click 'Refine sharp edges (mesh.edges.on)' to turn it on
+29. type 6 into 'edge cell size = wall cell size ÷ (mesh.edges.factor)'
+30. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it on
+31. click 'Fit (viewbar.fit)'
+32. (picture of the window saved: aero_plate_coarse_3a_size_preview.jpg)
+33. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it off
+34. click 'MB (mesh.budget.mb)'
+35. type 6000 into 'Value (mesh.budget.value)'
+36. (picture of the window saved: aero_plate_coarse_3b_budget.jpg)
+37. click 'Generate mesh (mesh.generate)'
+38. click 'Fit (viewbar.fit)'
+39. click 'Y (mesh.cut.y)'
+40. click 'Cell size (mesh.color.size)'
+41. (picture of the window saved: aero_plate_coarse_4_mesh_cut_size.jpg)
+42. click 'Quality (mesh.color.quality)'
+43. (picture of the window saved: aero_plate_coarse_4c_layers.jpg)
+44. click 'Show the layers in the 3D view (mesh.layers.show)' to turn it off
+45. (the save dialog opens) type the path C:\Users\malsh\AppData\Local\Temp\aero_plate_coarse_mesh_report.html into the 'File name' box and press Save
+46. click 'Mesh report (HTML) (mesh.export.html)'
+47. click 'Off (mesh.cut.off)'
+48. click the step tab 'Solve'
+49. click 'Run the simulation (solve.run)'
+50. click the step tab 'Results'
+51. click 'Summary (results.tab.summary)'
+52. click 'Fit (viewbar.fit)'
+53. (picture of the window saved: aero_plate_5_results_coarse.jpg)
+54. click 'Show y+ on the walls (results.walls.show)'
+55. (picture of the window saved: aero_plate_6_yplus_coarse.jpg)
