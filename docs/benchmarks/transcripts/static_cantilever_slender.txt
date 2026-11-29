@@ -1,0 +1,144 @@
+1. Start the Simulation Workbench window
+2. click 'New study… (home.new.static_structural)'
+3. type Cantilever slender into 'Name (newstudy.name)'
+4. click 'Create study (newstudy.create)'
+5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-struct\benchmarks\ui\cad\cantilever_slender.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. click '✦ Claude (chrome.claude)'
+9. click the menu 'View'
+10. press Escape
+11. click 'Iso (viewbar.iso)'
+12. (picture of the window saved: static_cantilever_slender_1_geometry.jpg)
+13. click the step tab 'Setup'
+14. choose '＋ Add a material…' in the box '1 (setup.material.1)'
+15. type Structural steel 210 GPa into 'Name (materials.dialog.name)'
+16. type 7850.0 into 'Density [kg/m³] (materials.dialog.rho)'
+17. type 490.0 into 'Specific heat [J/(kg·K)] (materials.dialog.cp)'
+18. type 45.0 into 'Thermal conductivity [W/(m·K)] (materials.dialog.k)'
+19. type 210.0 into 'Young's modulus [GPa] (materials.dialog.E)'
+20. type 0.3 into 'Poisson's ratio [-] (materials.dialog.nu)'
+21. type 250.0 into 'Yield strength (optional) [MPa] (materials.dialog.Sy)'
+22. click 'Add the material (materials.dialog.ok)'
+23. click the view button 'Iso' to turn the model
+24. click the view button 'X' to turn the model
+25. click the view button 'X' to turn the model
+26. click the root face (x = 0) in the 3D view
+27. choose 'Fixed support' in the box 'Add (setup.bc.add)'
+28. click the view button 'Iso' to turn the model
+29. click the tip face in the 3D view
+30. choose 'Force' in the box 'Add (setup.bc.add)'
+31. type -100.0 into 'Force z [N] (setup.bc.1.param.fz_N)'
+32. click 'Iso (viewbar.iso)'
+33. (picture of the window saved: static_cantilever_slender_2_setup.jpg)
+34. click the step tab 'Mesh'
+35. click 'Advanced sizes and defeaturing (mesh.sizes.toggle)'
+36. type 5.0 into 'Size max (mesh.size_max)'
+37. click 'Generate mesh (mesh.generate)'
+38. click the step tab 'Solve'
+39. click 'Run the simulation (solve.run)'
+40. click the step tab 'Results'
+41. click 'Summary (results.tab.summary)'
+42. click 'Display (results.tab.display)'
+43. click 'Show the deformation (results.deform)' to turn it off
+44. click 'Label the highest and lowest values (results.minmax)' to turn it off
+45. click 'Probe (results.tab.probe)'
+46. click '⌖ Probe: off. Click to start probing (results.probe)'
+47. click 'Z (viewbar.z)'
+48. click the result in the 3D view at screen (374, 183)
+49. click 'Probe (results.tab.probe)'
+50. click the cross of an old probe point to remove it
+51. click 'Z (viewbar.z)'
+52. click the result in the 3D view at screen (626, 183)
+53. click 'Probe (results.tab.probe)'
+54. click the cross of an old probe point to remove it
+55. click 'Z (viewbar.z)'
+56. click the result in the 3D view at screen (536, 183)
+57. click 'Probe (results.tab.probe)'
+58. click the cross of an old probe point to remove it
+59. click 'Z (viewbar.z)'
+60. click the result in the 3D view at screen (453, 183)
+61. click the step tab 'Mesh'
+62. type 3.5 into 'Size max (mesh.size_max)'
+63. click 'Regenerate mesh (mesh.generate)'
+64. click the step tab 'Solve'
+65. click 'Run the simulation (solve.run)'
+66. click the step tab 'Results'
+67. click 'Summary (results.tab.summary)'
+68. click 'Display (results.tab.display)'
+69. click 'Show the deformation (results.deform)' to turn it off
+70. click 'Probe (results.tab.probe)'
+71. click the cross of an old probe point to remove it
+72. click '⌖ Probe: off. Click to start probing (results.probe)'
+73. click 'Z (viewbar.z)'
+74. click the result in the 3D view at screen (374, 182)
+75. click 'Probe (results.tab.probe)'
+76. click the cross of an old probe point to remove it
+77. click 'Z (viewbar.z)'
+78. click the result in the 3D view at screen (626, 182)
+79. click 'Probe (results.tab.probe)'
+80. click the cross of an old probe point to remove it
+81. click 'Z (viewbar.z)'
+82. click the result in the 3D view at screen (536, 182)
+83. click 'Probe (results.tab.probe)'
+84. click the cross of an old probe point to remove it
+85. click 'Z (viewbar.z)'
+86. click the result in the 3D view at screen (453, 182)
+87. click the step tab 'Mesh'
+88. type 2.5 into 'Size max (mesh.size_max)'
+89. click 'Regenerate mesh (mesh.generate)'
+90. click the step tab 'Solve'
+91. click 'Run the simulation (solve.run)'
+92. click the step tab 'Results'
+93. click 'Summary (results.tab.summary)'
+94. click 'Display (results.tab.display)'
+95. click 'Show the deformation (results.deform)' to turn it off
+96. click 'Probe (results.tab.probe)'
+97. click the cross of an old probe point to remove it
+98. click '⌖ Probe: off. Click to start probing (results.probe)'
+99. click 'Z (viewbar.z)'
+100. click the result in the 3D view at screen (374, 182)
+101. click 'Probe (results.tab.probe)'
+102. click the cross of an old probe point to remove it
+103. click 'Z (viewbar.z)'
+104. click the result in the 3D view at screen (626, 182)
+105. click 'Probe (results.tab.probe)'
+106. click the cross of an old probe point to remove it
+107. click 'Z (viewbar.z)'
+108. click the result in the 3D view at screen (536, 182)
+109. click 'Probe (results.tab.probe)'
+110. click the cross of an old probe point to remove it
+111. click 'Z (viewbar.z)'
+112. click the result in the 3D view at screen (453, 182)
+113. click the step tab 'Mesh'
+114. type 2.1 into 'Size max (mesh.size_max)'
+115. click 'Regenerate mesh (mesh.generate)'
+116. click 'Y (mesh.cut.y)'
+117. (picture of the window saved: static_cantilever_slender_3_mesh.jpg)
+118. click 'Off (mesh.cut.off)'
+119. click the step tab 'Solve'
+120. click 'Run the simulation (solve.run)'
+121. click the step tab 'Results'
+122. click 'Summary (results.tab.summary)'
+123. click 'Iso (viewbar.iso)'
+124. (picture of the window saved: static_cantilever_slender_4_results_2.1mm.jpg)
+125. click 'Display (results.tab.display)'
+126. click 'Show the deformation (results.deform)' to turn it off
+127. click 'Probe (results.tab.probe)'
+128. click the cross of an old probe point to remove it
+129. click '⌖ Probe: off. Click to start probing (results.probe)'
+130. click 'Z (viewbar.z)'
+131. click the result in the 3D view at screen (374, 182)
+132. click 'Probe (results.tab.probe)'
+133. click the cross of an old probe point to remove it
+134. click 'Z (viewbar.z)'
+135. click the result in the 3D view at screen (626, 182)
+136. click 'Probe (results.tab.probe)'
+137. click the cross of an old probe point to remove it
+138. click 'Z (viewbar.z)'
+139. click the result in the 3D view at screen (536, 182)
+140. (picture of the window saved: static_cantilever_slender_5_probe_2.1mm.jpg)
+141. click 'Probe (results.tab.probe)'
+142. click the cross of an old probe point to remove it
+143. click 'Z (viewbar.z)'
+144. click the result in the 3D view at screen (453, 182)

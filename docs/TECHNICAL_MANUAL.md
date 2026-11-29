@@ -936,3 +936,39 @@ dropping it (the default). Fixed on the way: the delete button of a moving zone 
 (`action()` now includes `[data-mzone]` in the card selector). Tests: `test_cylinder_axis_centre_radius_from_a_tilted_face_and_from_an_arc`,
 `test_the_circular_edge_nearest_to_the_click_is_used`, `test_axis_info_on_the_real_bracket_holes`,
 `test_a_tipped_zone_is_dropped_or_snapped_and_a_pick_puts_it_on_the_round_feature`.
+
+
+## Literature benchmarks: static structural and vibration (modal)
+
+Issue #64 asks for a published benchmark per module, run only through the window. These two modules are done; the full write-ups (formulas and sources, the steps, mesh convergence tables, pictures,
+error discussion) are `docs/benchmarks/static_structural.md` and `docs/benchmarks/vibration_modal.md`, generated from the recorded numbers by `benchmarks/ui/make_report.py`.
+
+**How the runs are driven.** `benchmarks/ui/driver.py` starts the real `MainWindow` on the native platform with an OpenGL surface (not offscreen) and acts like a person: it finds a widget by its
+text or its `wid` id (reading only), moves to its middle and sends `QTest` mouse press / release to the widget that is really under the pointer (a covered widget is an error), types with key clicks
+(select all, characters, Enter), opens a combo box and clicks the item, clicks faces in the 3D view at the projected screen position of a point (`Viewport.world_to_screen`, checked with `pick_ray`
+so that the pixel does hit the face; the model is turned with the view buttons, the mouse wheel and mouse drags when a face is hidden), drags in the view, waits by polling what the window shows, and keeps a numbered text transcript.
+It never calls `Control.do` / `widget_do` or an engine function. The one thing Qt cannot send events to is the native Windows file dialog: `import_cad` clicks File > Import 3D model and a helper thread
+puts the path into the dialog's own file-name box and presses its Open button with Win32 messages. `benchmarks/ui/flows.py` holds the person's steps shared by the scripts; `run_static_structural.py` and
+`run_vibration_modal.py` are the manual (slow) scripts that write `benchmarks/results/ui_*.json`, the pictures (`docs/benchmarks/img/`) and the transcripts (`docs/benchmarks/transcripts/`);
+`make_geometry.py` writes the STEP models with Gmsh. `tests/test_benchmark_records.py` checks the committed record against the documented tolerances.
+
+**Headline results** (version 0.4.0b5, built-in FEM, E = 210 GPa, nu = 0.3):
+
+| benchmark | reference | measured (finest mesh) | error |
+|---|---|---|---|
+| cantilever L/h = 20, tip deflection | 1.5268 mm (Timoshenko) | 1.5226 mm | -0.27 % |
+| cantilever L/h = 20, bending stress at 4 stations | 6P(L-x)/(bh^2) | within 1.1 % | |
+| cantilever L/h = 6, tip deflection | 0.12610 mm (Timoshenko) | 0.1257 mm | -0.32 % (Euler-Bernoulli alone: +1.84 %) |
+| plate with a hole, d/w = 0.2, t = 2 mm | Kt = 2.506 (Peterson) | 2.556 | +1.98 % |
+| same, t = 1 mm | Kt = 2.506 | 2.532 | +1.02 % |
+| clamped bar, first 3 bending/torsion-free modes | Euler-Bernoulli | | within 0.15 % |
+| clamped bar, 10 modes | beam, axial and torsion formulas | | within 2.9 % (higher bending modes lower than beam theory: shear, rotary inertia) |
+| free-free bar, 10 modes | Blevins free-free | | within 7.2 % (meshes above about 8,000 cells are refused, #66) |
+
+**What the benchmarks found in the code** (all filed on the public repository): #65 a frictionless support on several faces that meet at an edge held the edge nodes along one averaged normal, so a quarter plate's stress
+concentration was 15 to 21 % high (fixed in `static_fem.py` with `tests/test_frictionless_faces.py`); #66 the free-free modal solve fails above about 8,000 cells; #67 faces cannot be picked for part sizing once a mesh
+is shown; #68 CalculiX refuses a frictionless support with faces of different axis normals. Also seen, not filed: the maximum stress at a clamped face keeps rising with refinement (a real singularity: compare at points
+a part-depth away); the probe point's Z box does not match the clicked z; the View menu entries for the assistant and output panels are greyed while those panels are shown.
+
+**Pitfall found while building the driver.** Waiting with `QTest.qWait` spins the event loop and, in Python, starves the solver / mesher threads of the interpreter lock: a solve of one second ran for minutes.
+`UI.wait_ms` therefore processes events in short slices with real `time.sleep` between them. Anything that drives the real window from a script in the same process has to do the same.
