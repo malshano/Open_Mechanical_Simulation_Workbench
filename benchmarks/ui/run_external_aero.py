@@ -126,10 +126,10 @@ def retry(fn, tries=6):
     for i in range(tries):
         try:
             return fn()
-        except RuntimeError as e:
-            if "already deleted" not in str(e) or i == tries - 1:
+        except (RuntimeError, UIError) as e:
+            if i == tries - 1 or not ("already deleted" in str(e) or "nothing is under" in str(e) or "covered" in str(e)):
                 raise
-            ui_wait(0.8)
+            ui_wait(1.5)
 
 
 def ui_wait(sec):
@@ -148,13 +148,13 @@ def plain(ui, target):
 def mesh_tour_before(ui, key, shots_to, budget_mb=None):
     """The mesh features that need no mesh: the planned cell sizes drawn in the 3D view (size preview), the estimate of the cells and the memory, the memory budget."""
     out = {}
-    open_section(ui, "mesh.sizes.toggle", "mesh.sizes.show")
-    ui.toggle("mesh.sizes.show", True)
+    retry(lambda: open_section(ui, "mesh.sizes.toggle", "mesh.sizes.show"))
+    retry(lambda: ui.toggle("mesh.sizes.show", True))
     ui.wait_ms(2500)
     out["size_preview_text"] = plain(ui, "mesh.sizes.text")
     ui.click("viewbar.fit")
     ui.shot(f"aero_{key}_3a_size_preview", folder=shots_to)
-    ui.toggle("mesh.sizes.show", False)
+    retry(lambda: ui.toggle("mesh.sizes.show", False))
     out["estimate_text"] = plain(ui, "mesh.estimate")
     out["estimate_detail"] = plain(ui, "mesh.estimate.detail")
     if budget_mb:
@@ -171,12 +171,12 @@ def mesh_tour_before(ui, key, shots_to, budget_mb=None):
 def mesh_tour_after(ui, key, shots_to, report_dir=None, cut="y"):
     """After the mesh: the cut through it coloured by cell size and by quality, the histogram of a quality measure, the wall layers, the mesh report."""
     out = {}
-    ui.click("viewbar.fit")
-    ui.click(f"mesh.cut.{cut}")
-    ui.click("mesh.color.size")
+    retry(lambda: ui.click("viewbar.fit"))
+    retry(lambda: ui.click(f"mesh.cut.{cut}"))
+    retry(lambda: ui.click("mesh.color.size"))
     ui.wait_ms(600)
     ui.shot(f"aero_{key}_4_mesh_cut_size", folder=shots_to)
-    ui.click("mesh.color.quality")
+    retry(lambda: ui.click("mesh.color.quality"))
     ui.wait_ms(600)
     if ui.exists("mesh.hist", patience=1.0):
         ui.find("mesh.hist")
@@ -186,17 +186,17 @@ def mesh_tour_after(ui, key, shots_to, report_dir=None, cut="y"):
     if ui.exists("mesh.layers.summary", patience=0.5):
         out["layers_summary"] = plain(ui, "mesh.layers.summary")
     if ui.exists("mesh.layers.show", patience=0.5) and ui.find("mesh.layers.show").isEnabled():
-        ui.toggle("mesh.layers.show", True)
+        retry(lambda: ui.toggle("mesh.layers.show", True))
         ui.wait_ms(1200)
         ui.shot(f"aero_{key}_4c_layers", folder=shots_to)
-        ui.toggle("mesh.layers.show", False)
+        retry(lambda: ui.toggle("mesh.layers.show", False))
     if report_dir and ui.exists("mesh.export.html", patience=0.5):
         from benchmarks.ui.helpers import click_and_save_as
         path = Path(report_dir) / f"aero_{key}_mesh_report.html"
         click_and_save_as(ui, "mesh.export.html", path)
         out["mesh_report"] = str(path) if path.exists() else None
         out["mesh_report_kb"] = round(path.stat().st_size / 1024) if path.exists() else None
-    ui.click("mesh.cut.off")
+    retry(lambda: ui.click("mesh.cut.off"))
     return out
 
 
@@ -273,12 +273,12 @@ def run_plate(ui, presets):
         last = i == len(presets) - 1
         mesh_options(ui, preset=preset, smart=False, layers=(12, 1.2), edge=6)
         r = {"preset": preset}
-        r["before"] = mesh_tour_before(ui, f"plate_{preset}", IMG if (i == 0) else TMP, budget_mb=6000 if i == 0 else None)
+        r["before"] = mesh_tour_before(ui, f"plate_{preset}", IMG, budget_mb=6000 if i == 0 else None)
         st = flows.generate_mesh(ui, timeout=3600)
         r.update(cells=st["cells"], nodes=st["nodes"], mesh_text=st["text"])
-        r["after"] = mesh_tour_after(ui, f"plate_{preset}", IMG if (i == 0 or last) else TMP, report_dir=TMP if last else None)
+        r["after"] = mesh_tour_after(ui, f"plate_{preset}", IMG, report_dir=TMP if last else None)
         r["solve_seconds"] = run_solve_locked(ui)
-        r.update(read_aero(ui, "plate", IMG if last else TMP, preset, wall_view=True))
+        r.update(read_aero(ui, "plate", IMG, preset, wall_view=True))
         s = r["summary"]
         visc = abs(s["viscous_force_N"][0])
         r["Cf_total_drag"] = r["drag_N_card"] / (q * wet)                    # (from the number on the card, 3 digits)
@@ -316,10 +316,10 @@ def run_cylinder(ui, res, presets):
                 set_settings(ui, turbulence="laminar", speed=round(U, 6), iterations=1500, turbulence_intensity=0.1, n_procs=int(os.environ.get('AERO_BENCH_PROCS', '0')))
                 slip_walls(ui, key)
                 started = True
-            mode = os.environ.get('AERO_BENCH_PLAIN', '')     # '' smart + layers, '1' neither, '2' smart without layers
+            mode = os.environ.get('AERO_BENCH_PLAIN', '2')     # '' smart + layers (crashes the solver here, see the doc), '1' neither, '2' smart without layers
             mesh_options(ui, preset=preset, smart=mode != '1', layers=None if mode else (10, 1.2))
             r = {"preset": preset, "U_m_s": U}
-            r["before"] = mesh_tour_before(ui, f"{key}_{preset}", IMG if i == 0 else TMP, budget_mb=4000 if i == 0 else None)
+            r["before"] = mesh_tour_before(ui, f"{key}_{preset}", IMG if i == 0 else TMP, budget_mb=5000)
             st = flows.generate_mesh(ui, timeout=3600)
             r.update(cells=st["cells"], nodes=st["nodes"], mesh_text=st["text"])
             r["after"] = mesh_tour_after(ui, f"{key}_{preset}", IMG if last else TMP, report_dir=TMP if last else None)
