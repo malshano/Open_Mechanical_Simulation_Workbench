@@ -1182,6 +1182,21 @@ def _wetted_areas(faces: list, fluid_ids) -> dict:
     return out
 
 
+def wall_heat_flux_function(cooled: list) -> str:
+    """The wallHeatFlux function object of the air region: the interfaces to the solids and the walls held at a temperature or cooled by convection. The quoted pattern
+    comes last in the list: the case-file check (advanced.check_safe) allows a quoted string to be followed by one plain word at most, so with two or more cooled walls
+    '("air_to_.*" wallA wallB)' was refused and the run never started."""
+    return f"""    wallHeatFlux
+    {{
+        type            wallHeatFlux;
+        libs            (fieldFunctionObjects);
+        region          air;
+        patches         ({''.join(c + ' ' for c in cooled)}"air_to_.*");
+        writeControl    writeTime;
+        log             true;
+    }}"""
+
+
 def write_cht(case: Path, project: dict, mesh: dict, faces: list, info: dict, bodies: list) -> dict:
     s = project["settings"]
     fl = materials.get_fluid(s.get("fluid", "air"))
@@ -1374,8 +1389,11 @@ heatSource
     }}
 }}
 """)
-    if sum(heat_info.values()) <= 0:
-        raise ValueError("No solid generates heat - set 'Heat generated' on at least one body (e.g. the chip).")
+    wall_T = {float(b["params"].get("T", 25.0)) for b in project.get("bcs", []) if b.get("type") == "wall_fixed_temperature" and b.get("faces")}
+    if natural:
+        wall_T.add(float(s.get("T_room", 25.0)))
+    if sum(heat_info.values()) <= 0 and len(wall_T) < 2:           # (walls held at different temperatures are a heat source too: a heated cavity)
+        raise ValueError("No solid generates heat - set 'Heat generated' on at least one body (e.g. the chip), or hold a wall at a temperature that differs from the room's.")
 
     # ---- boundary conditions (fields in 0.orig/<region>)
     def inlet_turb(bc):
@@ -1745,15 +1763,7 @@ snGradSchemes { default corrected; }
         log             true;
     }}""")
     cooled = [p["name"] for p in patches if p["bc"]["type"] in ("wall_fixed_temperature", "wall_convection")]
-    funcs.append(f"""    wallHeatFlux
-    {{
-        type            wallHeatFlux;
-        libs            (fieldFunctionObjects);
-        region          air;
-        patches         ("air_to_.*"{''.join(' ' + c for c in cooled)});""" + """
-        writeControl    writeTime;
-        log             true;
-    }""")
+    funcs.append(wall_heat_flux_function(cooled))
     n_procs = int(s.get("n_procs", 1))
     it = int(s.get("iterations", 2000))
     app = "chtMultiRegionFoam" if tr else "chtMultiRegionSimpleFoam"

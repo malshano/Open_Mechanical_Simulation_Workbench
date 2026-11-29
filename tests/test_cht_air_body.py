@@ -85,3 +85,12 @@ def test_a_cavity_with_two_walls_at_different_temperatures_needs_no_heat_source(
     _bc(pr, [cold], "wall_fixed_temperature", T=19.0)
     assert not any("Set the heat generated" in m for m in messages())
     assert any("walls held at different temperatures" in c["message"] for c in pr.check())
+
+
+def test_the_wall_heat_flux_function_passes_the_case_file_check_with_several_cooled_walls():
+    """A cooling case with two or more walls at a temperature or losing heat was refused before the run ("something other than a dictionary or a plain value
+    after the quoted key "air_to_.*""): the quoted pattern was followed by two plain names."""
+    from simwb.solvers.openfoam import advanced, cases
+
+    for walls in ([], ["wall_a"], ["wall_a", "wall_b"], ["wall_a", "wall_b", "wall_c"]):
+        advanced.check_safe("system/controlDict", "functions\n{\n" + cases.wall_heat_flux_function(walls) + "\n}\n")
