@@ -1275,3 +1275,16 @@ run is in `docs/benchmarks/transcripts/`. The steps below work for any part. Ste
 6. The compliance is in the summary text ("Compliance ... J for this shape, ... J for the solid part"). It is for the model that is kept (half the beam, half the thickness here): multiply by the factor of the symmetry before comparing with a paper.
 
 Know before you start: a mesh that gives fewer than about 4.5 element sizes per radius makes the stiffness figure mesh-dependent (the window says so); a very large radius on a fine mesh is refused ("filter links"), so a published 300 x 100 case does not run; a point load of a paper is a small face here, which changes the compliance by several per cent.
+
+## Reproducing a benchmark through the interface: electronics cooling (a heated cavity)
+
+The benchmark of the Electronics cooling study (`docs/benchmarks/cht_enclosure.md`) was run with the mouse and the keyboard only; the numbered record is `docs/benchmarks/transcripts/cht_cavity_*.txt`. Steps for a closed cavity whose walls are held at two temperatures (no part generates heat):
+
+1. **New study** on the **Electronics cooling** card, **Import 3D model**: one STEP file with the air layer and the two wall plates as three touching bodies.
+2. **Geometry step, Air volume:** choose **A body in the STEP is the air**, then the body that is the air layer in **Which body is the air?**.
+3. **Setup:** material of the plates; **Air flow = natural**, the **Room temperature**, **Flow model** (laminar for Ra below about 1e8), the **Initial temperature**, and **Max iterations** large (the run stops by itself when the results settle: 8000 for fine meshes).
+4. **Walls:** click the outer face of a plate (the view buttons X, Y, Z turn the model), **Add boundary condition > Wall at fixed temperature**, type the temperature; the other plate the same. For a flat (two dimensional) flow click the front face of the air, Ctrl-click the back face and add **Open side / symmetry (slip, adiabatic)**.
+5. **Mesh:** **Advanced sizes**, the largest cell, **Generate mesh**; **Solve:** **Run the simulation**. Wait for "Converged"; if the Summary says "Not converged after N iterations", press **Continue** in the Solve step.
+6. **Results, Summary:** under **Parts** the heat each plate gives to the air ("W into the air") or takes from it; the **Max air speed** tile. Nusselt number = Q / (k dT depth) for a wall of height L and depth `depth` (Q L / (k A dT)).
+
+Know before you start: the heat flows of the two plates should agree (they differ by 0.1 to 1 % in the benchmark runs: that is the energy balance); a coarse mesh gives a good-looking but unsettled result if the run is stopped early, so look at the iteration count and the two heat flows; the Probe could not be used on the velocity in this study.

@@ -1,0 +1,131 @@
+{
+  "benchmark": "cht_enclosure",
+  "runs": [
+    {
+      "Ra": 1000.0,
+      "L_mm": 17,
+      "dT_K": 2.0126,
+      "cell_mm": 1.7,
+      "cells": 9468,
+      "Q_hot_W": 0.000235,
+      "Q_cold_W": 0.0002348,
+      "Nu": 1.1336502364145344,
+      "Nu_ref": 1.118,
+      "Nu_error_percent": 1.3998422553250747,
+      "Nu_cold": 1.1326854277026923,
+      "max_speed_dimensionless": 3.3932709902085496,
+      "Vmax_ref": 3.697,
+      "max_air_speed_m_s": 0.0043,
+      "converged": "✓  Converged after 1,206 iterations. Key outputs stable: hottest part changed by 0.000 K over the last 300 iterations (a",
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "b119a4f"
+      }
+    },
+    {
+      "Ra": 1000.0,
+      "L_mm": 17,
+      "dT_K": 2.0126,
+      "cell_mm": 1.2,
+      "cells": 22013,
+      "Q_hot_W": 0.000234,
+      "Q_cold_W": 0.0002341,
+      "Nu": 1.1288261928553236,
+      "Nu_ref": 1.118,
+      "Nu_error_percent": 0.9683535648768774,
+      "Nu_cold": 1.1293085972112449,
+      "max_speed_dimensionless": 3.3143577113664904,
+      "Vmax_ref": 3.697,
+      "max_air_speed_m_s": 0.0042,
+      "converged": "✓  Converged after 1,772 iterations. Key outputs stable: hottest part changed by 0.000 K over the last 300 iterations (a",
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "b119a4f"
+      }
+    },
+    {
+      "Ra": 10000.0,
+      "L_mm": 36,
+      "dT_K": 2.1193,
+      "cell_mm": 1.5,
+      "cells": 67384,
+      "Q_hot_W": 0.001103,
+      "Q_cold_W": 0.001097,
+      "Nu": 2.2457905250048373,
+      "Nu_ref": 2.243,
+      "Nu_error_percent": 0.1244103880890527,
+      "Nu_cold": 2.233574076092753,
+      "max_speed_dimensionless": 18.38215201262087,
+      "Vmax_ref": 19.617,
+      "max_air_speed_m_s": 0.011,
+      "converged": "✓  Converged after 1,708 iterations. Key outputs stable: hottest part changed by 0.000 K over the last 300 iterations (a",
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "b119a4f"
+      }
+    },
+    {
+      "Ra": 10000.0,
+      "L_mm": 36,
+      "dT_K": 2.1193,
+      "cell_mm": 1.0,
+      "cells": 193792,
+      "Q_hot_W": 0.001067,
+      "Q_cold_W": 0.001057,
+      "Nu": 2.1724918315323314,
+      "Nu_ref": 2.243,
+      "Nu_error_percent": -3.1434760796998886,
+      "Nu_cold": 2.152131083345524,
+      "max_speed_dimensionless": 18.38215201262087,
+      "Vmax_ref": 19.617,
+      "max_air_speed_m_s": 0.011,
+      "converged": "✓  Converged after 3,031 iterations. Key outputs stable: hottest part changed by 0.000 K over the last 300 iterations (a",
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "b119a4f"
+      }
+    },
+    {
+      "Ra": 100000.0,
+      "L_mm": 78,
+      "dT_K": 2.0836,
+      "cell_mm": 3.0,
+      "cells": 72699,
+      "Q_hot_W": 0.005232,
+      "Q_cold_W": 0.005245,
+      "Nu": 4.875869475133828,
+      "Nu_ref": 4.519,
+      "Nu_error_percent": 7.8970895139152,
+      "Nu_cold": 4.887984594242532,
+      "max_speed_dimensionless": 72.41453823153677,
+      "Vmax_ref": 68.59,
+      "max_air_speed_m_s": 0.02,
+      "converged": "✓  Converged after 887 iterations. Key outputs stable: hottest part changed by 0.000 K over the last 300 iterations (abo",
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "b119a4f"
+      }
+    },
+    {
+      "Ra": 100000.0,
+      "L_mm": 78,
+      "dT_K": 2.0836,
+      "cell_mm": 2.0,
+      "cells": 214077,
+      "Q_hot_W": 0.005251,
+      "Q_cold_W": 0.005252,
+      "Nu": 4.8935761876773185,
+      "Nu_ref": 4.519,
+      "Nu_error_percent": 8.288917629504722,
+      "Nu_cold": 4.89450811991645,
+      "max_speed_dimensionless": 72.41453823153677,
+      "Vmax_ref": 68.59,
+      "max_air_speed_m_s": 0.02,
+      "converged": "✓  Converged after 1,614 iterations. Key outputs stable: hottest part changed by 0.000 K over the last 300 iterations (a",
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "b119a4f"
+      }
+    }
+  ]
+}

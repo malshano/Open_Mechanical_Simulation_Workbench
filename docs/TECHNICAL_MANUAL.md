@@ -1012,3 +1012,25 @@ study with fixed temperatures only; the probes are cleared when the time slider 
 This is **not** proof of 0.1 % accuracy: the solid beam's compliance in the window is 6 % (150 x 50) and 9 % (60 x 20) below the paper's point-loaded one because the load is a patch, and the compliance ratio to the solid part differs from the paper's by +6.3 % and -5.2 %,
 so the 150 x 50 agreement is two effects cancelling. At 60 x 20 the window's optimiser result is 14 % stiffer than the reference code at the same radius; the cause was not found (loading, the coarse tetrahedral mesh at 3 element sizes per radius, the projection
 formula differ). The stiffness kept (a ratio inside the model: 62 to 63 % by the optimiser, 65 to 67 % by the quadratic check) is consistent.
+
+## Literature benchmark: electronics cooling (conjugate heat transfer), the differentially heated cavity
+
+The Electronics cooling module of issue #64. Full write-up: `docs/benchmarks/cht_enclosure.md`; script `benchmarks/ui/run_cht_enclosure.py <Ra> <cell_mm>`; summary `benchmarks/results/cht_enclosure.json`
+(`summarise_cht.py`); transcripts `docs/benchmarks/transcripts/cht_cavity_*.txt`. Run through the window only; OpenFOAM `chtMultiRegionSimpleFoam` (laminar, steady, perfect gas with buoyancy, no radiation).
+
+**Benchmark.** G. de Vahl Davis, Int J Numer Methods Fluids 3 (1983) 249-264: the square cavity with a hot and a cold wall, Pr = 0.71 (Nu = 1.118, 2.243, 4.519 at Ra = 1e3, 1e4, 1e5). In the window the cavity is the air layer between two copper plates (one STEP file), the plates'
+outer faces carry "Wall at fixed temperature" (T_mean +- dT/2, dT typed so that Ra = g beta dT L^3/(nu alpha) with the solver's own air), the front and back faces of the air "Open side / symmetry (slip, adiabatic)", air flow natural, laminar. Nu = Q/(k dT depth) from the heat each plate gives
+to the air (a new line of the Results summary).
+
+| Ra | meshes (cells) | Nu measured | Nu reference | error |
+|---|---|---|---|---|
+| 1e3 | 9,468 and 22,013 | 1.134 and 1.129 | 1.118 | +1.4 % and +1.0 % |
+| 1e4 | 67,384 and 193,792 | 2.246 and 2.172 | 2.243 | +0.1 % and -3.1 % |
+| 1e5 | 72,699 and 214,077 | 4.876 and 4.894 | 4.519 | +7.9 % and +8.3 % |
+
+The Nusselt number is within 1 % at Ra = 1e3, 0.1 to 3 % at 1e4 (the finer mesh is not closer) and **8 % high at 1e5 on both meshes**; the cause was not found. The largest air speed (the Summary tile, two significant digits) is 6 to 10 % off the paper's maxima. The Probe could not
+be used to read the velocity at the paper's points (the clicks found no surface to probe in this study's Results); this was not resolved.
+
+**Defects found and fixed** (`tests/test_cht_air_body.py`): choosing "a body is the air" went back to the air box when no body encloses the others (`Project.set_domain`); a study with no heat-generating part was refused by the Setup check and by `write_cht` even with walls at two
+temperatures; every case with two or more cooled walls was refused by the case-file check because of the order of `("air_to_.*" wallA wallB)` in the `wallHeatFlux` entry; and the steady stop test (hottest part's temperature only) ended the run at iteration 600 with the flow still developing
+(Nusselt number 36 % low) when walls are held at a temperature: the largest air speed (a `fieldMinMax air_U` record) has to settle as well (`runner._speed_stable`). Not changed: the run's convergence line still says "hottest part changed by 0.000 K".

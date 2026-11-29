@@ -1,0 +1,186 @@
+{
+  "case": "cavity",
+  "Ra": 10000.0,
+  "L_mm": 36,
+  "depth_mm": 9,
+  "dT_K": 2.1193,
+  "T_hot_C": 21.05965,
+  "T_cold_C": 18.94035,
+  "cell_mm": 1.5,
+  "version": {
+    "simwb": "0.4.0b5",
+    "git": "b119a4f"
+  },
+  "ok": true,
+  "air": {
+    "rho": 1.188158847345584,
+    "nu": 1.535989909158322e-05,
+    "alpha": 2.154263547206623e-05,
+    "k": 0.025749649368863956,
+    "beta": 0.003411222923418046
+  },
+  "bodies": [
+    "Body 1 (0.972 cm³)",
+    "Body 2 (11.664 cm³)",
+    "Body 3 (0.972 cm³)"
+  ],
+  "conditions_read_back": [
+    [
+      "Wall at fixed temperature",
+      [
+        [
+          -3.0,
+          4.5,
+          18.0
+        ]
+      ]
+    ],
+    [
+      "Wall at fixed temperature 2",
+      [
+        [
+          39.0,
+          4.5,
+          18.0
+        ]
+      ]
+    ],
+    [
+      "Open side / symmetry (slip, adiabatic)",
+      [
+        [
+          18.0,
+          0.0,
+          18.0
+        ],
+        [
+          18.0,
+          9.0,
+          18.0
+        ]
+      ]
+    ]
+  ],
+  "setup_checks": [
+    "Heat generated [W]",
+    "Heat generated [W]",
+    "No radiation: heat leaves only with the air (fine with a fan and at moderate temperatures).",
+    "Heated cavity Ra 10000  ·  Electronics cooling  ·  Mesh: none  ·  Solution: none"
+  ],
+  "mesh_stats": " 67,384  cells · 14,474 nodes · near-wall 0.75 mm, bulk 1.5 mm quality: min 0.28, mean 0.81, 0 poor cells",
+  "solver_state": "Done. The results are ready.",
+  "summary_labels": [
+    "Section",
+    "✓  Converged after 1,708 iterations. Key outputs stable: hottest part changed by 0.000 K over the last 300 iterations (about 0.000 K still to come).",
+    "Solver residuals against the iteration (logarithmic): they fall as the solution settles. The run also counts as converged when the key results stop changing.",
+    "Quick-look mesh: indicative only. Run the mesh-sensitivity check (Checks tab).",
+    "HOTTEST PART (BODY 1)",
+    "21.1 °C",
+    "show on model →",
+    "THERMAL RESISTANCE",
+    "- K/W",
+    "hottest part above the inlet air, per watt",
+    "MAX AIR SPEED",
+    "0.011 m/s",
+    "show on model →",
+    "ROOM",
+    "20 °C",
+    "SOLUTION",
+    "Converged",
+    "1,708 iterations; the forces and temperatures stopped changing",
+    "PARTS",
+    "Allowed temperature",
+    "°C",
+    "Bars run from 18.94 to 21.06 °C. Type an allowed temperature to see the margin of every part.",
+    "Body 1: 0.001103 W into the air",
+    "Body 3: 0.001097 W taken from the air",
+    "WHERE THE HEAT GOES (NO FAN)",
+    "No fan: Rayleigh number ~1.4e+05 (parts 36 mm tall, ~30 K warmer than the room) -> laminar natural convection.",
+    "EXPORT",
+    "Using ANTHROPIC_API_KEY",
+    "Heated cavity Ra 10000  ·  Electronics cooling  ·  Mesh: 67,384 cells  ·  Solution: done",
+    "Saved 19:43:45"
+  ],
+  "part_heat": [
+    {
+      "part": "Body 1",
+      "W": 0.001103
+    },
+    {
+      "part": "Body 3",
+      "W": -0.001097
+    }
+  ],
+  "max_air_speed_m_s": 0.011,
+  "reference": {
+    "Nu": 2.243,
+    "Umax": 16.178,
+    "y_Umax": 0.823,
+    "Vmax": 19.617,
+    "x_Vmax": 0.119
+  },
+  "Q_hot_W": 0.001103,
+  "Q_cold_W": 0.001097,
+  "Nu": 2.2457905250048373,
+  "Nu_cold": 2.233574076092753,
+  "Nu_error_percent": 0.1244103880890527,
+  "max_speed_dimensionless": 18.38215201262087,
+  "probe_error": "no visible control 'results.pin.0.x' is on the screen",
+  "pins": [],
+  "transcript": [
+    "1. Start the Simulation Workbench window",
+    "2. click 'New study… (home.new.cht_enclosure)'",
+    "3. type Heated cavity Ra 10000 into 'Name (newstudy.name)'",
+    "4. click 'Create study (newstudy.create)'",
+    "5. (the file dialog opens) type the path C:\\Github\\MechanicalSimulationWorkbench-bench-thermal\\benchmarks\\ui\\cad\\cavity_L36.step into the 'File name' box and press Open",
+    "6. click the menu 'File'",
+    "7. click the menu item 'Import 3D model'",
+    "8. choose 'A body in the STEP is the air (duct / enclosure interior)' in the box 'Mode (geometry.air.mode)'",
+    "9. choose 'Body 2 (11.664 cm³)' in the box 'Body (geometry.air.body)'",
+    "10. (picture of the window saved: cht_cavity_Ra1e4_1.5mm_1_geometry.jpg)",
+    "11. click the step tab 'Setup'",
+    "12. choose 'Copper' in the box '1 (setup.material.1)'",
+    "13. choose 'Copper' in the box '3 (setup.material.3)'",
+    "14. choose 'natural' in the box 'Air flow (setup.setting.air_flow)'",
+    "15. type 20.0 into 'Room temperature [°C] (setup.setting.T_room)'",
+    "16. choose 'laminar' in the box 'Flow model (setup.setting.turbulence)'",
+    "17. type 20.0 into 'Initial temperature [°C] (setup.setting.T_initial)'",
+    "18. click 'X (viewbar.x)'",
+    "19. click 'X (viewbar.x)'",
+    "20. click the 3D view at screen (352, 238)",
+    "21. choose 'Wall at fixed temperature' in the box 'Add (setup.bc.add)'",
+    "22. type 21.05965 into 'Temperature [°C] (setup.bc.0.param.T)'",
+    "23. click 'X (viewbar.x)'",
+    "24. click the 3D view at screen (352, 238)",
+    "25. choose 'Wall at fixed temperature' in the box 'Add (setup.bc.add)'",
+    "26. type 18.94035 into 'Temperature [°C] (setup.bc.1.param.T)'",
+    "27. click 'Y (viewbar.y)'",
+    "28. click 'Y (viewbar.y)'",
+    "29. click the 3D view at screen (352, 238)",
+    "30. click 'Y (viewbar.y)'",
+    "31. click the 3D view at screen (352, 238) with Ctrl",
+    "32. choose 'Open side / symmetry (slip, adiabatic)' in the box 'Add (setup.bc.add)'",
+    "33. click 'Iso (viewbar.iso)'",
+    "34. (picture of the window saved: cht_cavity_Ra1e4_1.5mm_2_setup.jpg)",
+    "35. click the step tab 'Mesh'",
+    "36. click 'Advanced sizes and defeaturing (mesh.sizes.toggle)'",
+    "37. type 1.5 into 'Size max (mesh.size_max)'",
+    "38. click 'Generate mesh (mesh.generate)'",
+    "39. (picture of the window saved: cht_cavity_Ra1e4_1.5mm_3_mesh.jpg)",
+    "40. click the step tab 'Solve'",
+    "41. click 'Run the simulation (solve.run)'",
+    "42. (picture of the window saved: cht_debug_solve.jpg)",
+    "43. (picture of the window saved: cht_cavity_Ra1e4_1.5mm_4_solve.jpg)",
+    "44. click 'View results → (solve.results)'",
+    "45. (picture of the window saved: cht_cavity_Ra1e4_1.5mm_5_results.jpg)",
+    "46. click 'Air box (view.air_box)'",
+    "47. click 'Hide air (viewbar.section.hide_air)'",
+    "48. click 'Probe (results.tab.probe)'",
+    "49. click '⌖ Probe (viewbar.probe)'",
+    "50. click 'Y (viewbar.y)'",
+    "51. click 'Y (viewbar.y)'",
+    "52. click the 3D view at screen (352, 106)",
+    "53. click the 3D view at screen (262, 182)",
+    "54. (picture of the window saved: cht_cavity_Ra1e4_1.5mm_6_probe.jpg)"
+  ]
+}
