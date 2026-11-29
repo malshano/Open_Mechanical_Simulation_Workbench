@@ -86,6 +86,7 @@ def read_results(ui, key, stations, z_top_m, shots=False, tag=""):
     ui.click("results.tab.display")
     if ui.find("results.deform").isChecked():
         ui.toggle("results.deform", False)
+    ui.toggle("results.minmax", False)                         # (the Max / Min labels sit over the root and would take the click)
     out["probes_MPa"] = {}
     for x in stations:
         v, pos = flows.probe_at(ui, (x / 1000.0, 0.005, z_top_m))
@@ -148,7 +149,8 @@ def run_plate(ui, meshes, variant="plate_hole"):
     ui.click_step("Setup")
     flows.add_material(ui, 1, **MATERIAL)
     fx0, fy0, fz0 = flows.face_where(ui, 0, 0.0), flows.face_where(ui, 1, 0.0), flows.face_where(ui, 2, 0.0)
-    flows.add_condition(ui, [fx0, fy0, fz0], "Frictionless support", face_names=["symmetry face x = 0", "symmetry face y = 0", "mid-plane face z = 0"])
+    for fid, nm in ((fx0, "symmetry face x = 0"), (fy0, "symmetry face y = 0"), (fz0, "mid-plane face z = 0")):
+        flows.add_condition(ui, [fid], "Frictionless support", face_names=[nm])          # (one condition per face: the CalculiX deck needs one normal per condition)
     fend = flows.face_where(ui, 0, quarter_len / 1000.0)
     flows.add_condition(ui, [fend], "Force", {"fx_N": force_quarter, "fz_N": 0}, face_names=[f"loaded end face x = {quarter_len:g}"])
     ui.click("viewbar.iso")
@@ -182,7 +184,26 @@ def run_plate(ui, meshes, variant="plate_hole"):
         ui.shot(f"static_{key}_4_results_{size}mm_hole{hole or 0}", folder=IMG if last else Path(os.environ.get("TEMP", ".")))
         runs.append(r)
         print("plate", size, hole, {k: v for k, v in r.items() if k != "details"}, flush=True)
-    return {"reference": refs, "inputs": {"w_mm": w, "d_mm": d, "t_mm": 2 * t_half, "sigma_net_MPa": sig_net, "force_on_quarter_N": force_quarter}, "runs": runs}
+    # the same mesh and loads solved by the other solver (CalculiX), chosen in Setup > Advanced settings: an independent check of the stress recovery
+    cc = None
+    if os.environ.get("SIMWB_CALCULIX_DIR") or (ROOT.parent / "MechanicalSimulationWorkbench" / "calculix" / "env").exists():
+        try:
+            ui.click_step("Setup")
+            ui.choose("setup.setting.structural_solver", "calculix")
+            ui.click_step("Solve")
+            flows.run_solve(ui, timeout=900)
+            ui.click_step("Results")
+            ui.wait_ms(800)
+            ui.click("results.tab.summary")
+            cc = {"max_von_mises_MPa": flows.kpi(ui, "max_von_mises_stress")[0], "mesh_cells": runs[-1]["cells"]}
+            cc["Kt"] = cc["max_von_mises_MPa"] / sig_net
+            cc["Kt_error_pct"] = pct(cc["Kt"], kt)
+            ui.shot(f"static_{key}_6_calculix_check", folder=IMG)
+            print("calculix", cc, flush=True)
+        except Exception as e:  # noqa: BLE001
+            cc = {"failed": str(e)[:600]}
+            print("calculix check failed:", e, flush=True)
+    return {"calculix_check": cc, "reference": refs, "inputs": {"w_mm": w, "d_mm": d, "t_mm": 2 * t_half, "sigma_net_MPa": sig_net, "force_on_quarter_N": force_quarter}, "runs": runs}
 
 
 def size_hole(ui, size_mm):
@@ -200,6 +221,8 @@ def size_hole(ui, size_mm):
 
 
 def main(argv):
+    if "SIMWB_CALCULIX_DIR" not in os.environ and (ROOT.parent / "MechanicalSimulationWorkbench" / "calculix" / "env").exists():
+        os.environ["SIMWB_CALCULIX_DIR"] = str(ROOT.parent / "MechanicalSimulationWorkbench" / "calculix")     # (the CalculiX copy of the main folder, only read)
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("case", nargs="?", default="all")
@@ -229,7 +252,7 @@ def main(argv):
                 meshes = [float(x) for x in a.meshes.split(",")] if a.meshes else [5.0, 3.5, 2.5, 2.1]
                 results[case] = run_beam(ui, case, meshes)
             else:
-                meshes = [(float(p.split(":")[0]), float(p.split(":")[1]) if ":" in p and float(p.split(":")[1]) > 0 else None) for p in a.meshes.split(",")]                     if a.meshes else [(3.0, None), (3.0, 0.6), (3.0, 0.3), (3.0, 0.15)]
+                meshes = [(float(p.split(":")[0]), float(p.split(":")[1]) if ":" in p and float(p.split(":")[1]) > 0 else None) for p in a.meshes.split(",")]                     if a.meshes else [(3.0, 3.0), (3.0, 0.6), (3.0, 0.3), (3.0, 0.15)]
                 results[case] = run_plate(ui, meshes, case)
             ui.save_transcript(TRANS / f"static_{case}.txt")
         except Exception:  # noqa: BLE001

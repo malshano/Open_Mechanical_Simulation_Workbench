@@ -25,12 +25,13 @@ def face_of_type(ui: UI, surface_type: str):
 
 
 def hide_side_panels(ui: UI):
-    """View menu: hide the assistant and the output panel so the 3D view is as large as it can be (for the pictures)."""
-    for name in ("Claude assistant", "Output"):
-        try:
-            ui.menu("View", name)
-        except UIError:
-            pass
+    """Hide the assistant (the '✦ Claude' button at the top right) and the output panel (View menu) so the 3D view is as large as it can be (for the pictures)."""
+    if ui.win.dock_chat.isVisible():
+        ui.click("chrome.claude")
+    try:
+        ui.menu("View", "Output")
+    except UIError:
+        ui.key("Escape")
 
 
 def new_study(ui: UI, kind: str, name: str):
@@ -174,7 +175,11 @@ def probe_at(ui: UI, point_m, view="viewbar.z", exact_x_mm=None):
     if exact_x_mm is not None:                             # (the point's X typed into its box: it moves to exactly that station)
         ui.type_into("results.pin.0.x", exact_x_mm)
         ui.wait_ms(500)
-    pos = [float(ui.text_of(f"results.pin.0.{a}")) for a in "xyz"]
+    ids = sorted(int(str(w.property("wid")).split(".")[2]) for w in ui.all_widgets()
+                 if w.isVisible() and re.fullmatch(r"results\.pin\.\d+\.x", str(w.property("wid") or "")))
+    if not ids:
+        raise UIError("the probe point's position boxes are not on the screen")
+    pos = [float(ui.text_of(f"results.pin.{ids[-1]}.{a}")) for a in "xyz"]
     return probe_value(ui), pos
 
 

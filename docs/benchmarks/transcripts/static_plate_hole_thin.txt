@@ -1,0 +1,122 @@
+1. Start the Simulation Workbench window
+2. click 'New study… (home.new.static_structural)'
+3. type Plate with a hole thin into 'Name (newstudy.name)'
+4. click 'Create study (newstudy.create)'
+5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-struct\benchmarks\ui\cad\plate_hole_thin.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. click '✦ Claude (chrome.claude)'
+9. click the menu 'View'
+10. press Escape
+11. click 'Iso (viewbar.iso)'
+12. (picture of the window saved: static_plate_with_a_hole_thin_1_geometry.jpg)
+13. click the step tab 'Setup'
+14. choose '＋ Add a material…' in the box '1 (setup.material.1)'
+15. type Structural steel 210 GPa into 'Name (materials.dialog.name)'
+16. type 7850.0 into 'Density [kg/m³] (materials.dialog.rho)'
+17. type 490.0 into 'Specific heat [J/(kg·K)] (materials.dialog.cp)'
+18. type 45.0 into 'Thermal conductivity [W/(m·K)] (materials.dialog.k)'
+19. type 210.0 into 'Young's modulus [GPa] (materials.dialog.E)'
+20. type 0.3 into 'Poisson's ratio [-] (materials.dialog.nu)'
+21. type 250.0 into 'Yield strength (optional) [MPa] (materials.dialog.Sy)'
+22. click 'Add the material (materials.dialog.ok)'
+23. click the view button 'Iso' to turn the model
+24. click the view button 'X' to turn the model
+25. click the view button 'X' to turn the model
+26. click the symmetry face x = 0 in the 3D view
+27. choose 'Frictionless support / pin' in the box 'Add (setup.bc.add)'
+28. click the view button 'Iso' to turn the model
+29. click the view button 'X' to turn the model
+30. click the view button 'X' to turn the model
+31. click the view button 'Y' to turn the model
+32. click the view button 'Y' to turn the model
+33. click the view button 'Z' to turn the model
+34. click the view button 'Z' to turn the model
+35. turn the mouse wheel +2 over the 3D view
+36. turn the mouse wheel +2 over the 3D view
+37. turn the mouse wheel +2 over the 3D view
+38. turn the mouse wheel +2 over the 3D view
+39. click the view button 'Iso'
+40. turn the model: drag the mouse in the 3D view by (-160, 0) pixels
+41. click the view button 'Iso'
+42. turn the model: drag the mouse in the 3D view by (-320, 0) pixels
+43. click the view button 'Iso'
+44. turn the model: drag the mouse in the 3D view by (160, 0) pixels
+45. click the symmetry face y = 0 in the 3D view
+46. choose 'Frictionless support / pin' in the box 'Add (setup.bc.add)'
+47. click the view button 'Iso' to turn the model
+48. click the view button 'X' to turn the model
+49. click the view button 'X' to turn the model
+50. click the view button 'Y' to turn the model
+51. click the view button 'Y' to turn the model
+52. click the view button 'Z' to turn the model
+53. click the view button 'Z' to turn the model
+54. click the mid-plane face z = 0 in the 3D view
+55. choose 'Frictionless support / pin' in the box 'Add (setup.bc.add)'
+56. click the view button 'Iso' to turn the model
+57. click the view button 'X' to turn the model
+58. click the loaded end face x = 50 in the 3D view
+59. choose 'Force' in the box 'Add (setup.bc.add)'
+60. type 500.0 into 'Force x [N] (setup.bc.3.param.fx_N)'
+61. type 0 into 'Force z [N] (setup.bc.3.param.fz_N)'
+62. click 'Iso (viewbar.iso)'
+63. (picture of the window saved: static_plate_with_a_hole_thin_2_setup.jpg)
+64. click the step tab 'Mesh'
+65. click 'Advanced sizes and defeaturing (mesh.sizes.toggle)'
+66. type 3.0 into 'Size max (mesh.size_max)'
+67. click 'Part sizing (0) (mesh.parts.toggle)'
+68. click 'Pick faces in the 3D view (mesh.part.pick_faces)'
+69. click the view button 'Iso' to turn the model
+70. click the view button 'X' to turn the model
+71. click the view button 'X' to turn the model
+72. click the the hole's face in the 3D view
+73. click '＋ Size the 1 selected face(s) (mesh.part.add_selected)'
+74. click 'Done' under the 3D view to stop picking faces
+75. type 3.0 into 'Size (mesh.part.0.size)'
+76. click 'Generate mesh (mesh.generate)'
+77. click the step tab 'Solve'
+78. click 'Run the simulation (solve.run)'
+79. click the step tab 'Results'
+80. click 'Summary (results.tab.summary)'
+81. click 'Z (viewbar.z)'
+82. (picture of the window saved: static_plate_with_a_hole_thin_4_results_3.0mm_hole3.0.jpg)
+83. click the step tab 'Mesh'
+84. type 3.0 into 'Size max (mesh.size_max)'
+85. type 0.6 into 'Size (mesh.part.0.size)'
+86. click 'Regenerate mesh (mesh.generate)'
+87. click the step tab 'Solve'
+88. click 'Run the simulation (solve.run)'
+89. click the step tab 'Results'
+90. click 'Summary (results.tab.summary)'
+91. click 'Z (viewbar.z)'
+92. (picture of the window saved: static_plate_with_a_hole_thin_4_results_3.0mm_hole0.6.jpg)
+93. click the step tab 'Mesh'
+94. type 3.0 into 'Size max (mesh.size_max)'
+95. type 0.3 into 'Size (mesh.part.0.size)'
+96. click 'Regenerate mesh (mesh.generate)'
+97. click the step tab 'Solve'
+98. click 'Run the simulation (solve.run)'
+99. click the step tab 'Results'
+100. click 'Summary (results.tab.summary)'
+101. click 'Z (viewbar.z)'
+102. (picture of the window saved: static_plate_with_a_hole_thin_4_results_3.0mm_hole0.3.jpg)
+103. click the step tab 'Mesh'
+104. type 3.0 into 'Size max (mesh.size_max)'
+105. type 0.15 into 'Size (mesh.part.0.size)'
+106. click 'Regenerate mesh (mesh.generate)'
+107. click 'Z (viewbar.z)'
+108. (picture of the window saved: static_plate_with_a_hole_thin_3_mesh.jpg)
+109. click 'Iso (viewbar.iso)'
+110. click the step tab 'Solve'
+111. click 'Run the simulation (solve.run)'
+112. click the step tab 'Results'
+113. click 'Summary (results.tab.summary)'
+114. click 'Z (viewbar.z)'
+115. (picture of the window saved: static_plate_with_a_hole_thin_4_results_3.0mm_hole0.15.jpg)
+116. click the step tab 'Setup'
+117. choose 'calculix' in the box 'Solver (setup.setting.structural_solver)'
+118. click the step tab 'Solve'
+119. click 'Run the simulation (solve.run)'
+120. click the step tab 'Results'
+121. click 'Summary (results.tab.summary)'
+122. (picture of the window saved: static_plate_with_a_hole_thin_6_calculix_check.jpg)
