@@ -1,0 +1,57 @@
+1. Start the Simulation Workbench window
+2. click home.new.heat_conduction
+3. type Straight fin, adiabatic tip into newstudy.name
+4. click newstudy.create
+5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-thermal\benchmarks\ui\cad\fin_5x5x50.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. (picture of the window saved: heat_fin_adiabatic_coarse_1_geometry.jpg)
+9. click the step tab 'Setup'
+10. click setup.materials.open
+11. click materials.library.add
+12. type Aluminium 2024-T6 (Incropera A.1) into materials.dialog.name
+13. type 2770.0 into materials.dialog.rho
+14. type 875.0 into materials.dialog.cp
+15. type 177.0 into materials.dialog.k
+16. type 73.1 into materials.dialog.E
+17. type 0.33 into materials.dialog.nu
+18. click materials.dialog.ok
+19. click materials.library.close
+20. choose 'Aluminium 2024-T6 (Incropera A.1)' in setup.material.1
+21. click viewbar.x
+22. click viewbar.x
+23. click the 3D view at screen (352, 238)
+24. choose 'Fixed temperature' in setup.bc.add
+25. type 100.0 into setup.bc.0.param.T
+26. click viewbar.y
+27. click viewbar.y
+28. click the 3D view at screen (352, 238)
+29. click viewbar.y
+30. click the 3D view at screen (352, 238) with Ctrl
+31. click viewbar.z
+32. click viewbar.z
+33. click the 3D view at screen (352, 238) with Ctrl
+34. click viewbar.z
+35. click the 3D view at screen (352, 238) with Ctrl
+36. choose 'Convection to air' in setup.bc.add
+37. type 100.0 into setup.bc.1.param.h
+38. type 25.0 into setup.bc.1.param.T_inf
+39. click viewbar.iso
+40. (picture of the window saved: heat_fin_adiabatic_coarse_2_setup.jpg)
+41. click the step tab 'Mesh'
+42. click mesh.preset.coarse
+43. click mesh.generate
+44. (picture of the window saved: heat_fin_adiabatic_coarse_3_mesh.jpg)
+45. click the step tab 'Solve'
+46. click solve.run
+47. click solve.results
+48. (picture of the window saved: heat_fin_adiabatic_coarse_4_results.jpg)
+49. click the step tab 'Results'
+50. click results.tab.probe
+51. click viewbar.probe
+52. click viewbar.x
+53. click the 3D view at screen (353, 222)
+54. type 50 into results.pin.0.x
+55. type 2.5 into results.pin.0.y
+56. type 2.5 into results.pin.0.z
+57. (picture of the window saved: heat_fin_adiabatic_coarse_5_probe.jpg)

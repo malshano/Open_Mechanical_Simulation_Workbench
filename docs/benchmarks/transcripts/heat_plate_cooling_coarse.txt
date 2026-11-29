@@ -1,0 +1,74 @@
+1. Start the Simulation Workbench window
+2. click home.new.heat_conduction
+3. type Plane wall cooling into newstudy.name
+4. click newstudy.create
+5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-thermal\benchmarks\ui\cad\plate_10x20x20.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. (picture of the window saved: heat_plate_cooling_coarse_1_geometry.jpg)
+9. click the step tab 'Setup'
+10. choose 'Stainless steel 304' in setup.material.1
+11. click viewbar.x
+12. click the 3D view at screen (352, 238)
+13. choose 'Convection to air' in setup.bc.add
+14. type 1620.0 into setup.bc.0.param.h
+15. type 20.0 into setup.bc.0.param.T_inf
+16. choose 'transient' in setup.setting.analysis
+17. type 25.0 into setup.setting.end_time
+18. type 200.0 into setup.setting.T_initial
+19. type 21 into setup.setting.n_frames
+20. click viewbar.iso
+21. (picture of the window saved: heat_plate_cooling_coarse_2_setup.jpg)
+22. click the step tab 'Mesh'
+23. click mesh.preset.coarse
+24. click mesh.generate
+25. (picture of the window saved: heat_plate_cooling_coarse_3_mesh.jpg)
+26. click the step tab 'Solve'
+27. click solve.run
+28. click solve.results
+29. (picture of the window saved: heat_plate_cooling_coarse_4_results.jpg)
+30. click the step tab 'Results'
+31. click results.tab.display
+32. drag the slider results.time.slider to 20 %
+33. click results.tab.probe
+34. click viewbar.probe
+35. click viewbar.x
+36. click viewbar.x
+37. click the 3D view at screen (352, 182)
+38. click viewbar.x
+39. click the 3D view at screen (288, 260)
+40. type 0 into results.pin.0.x
+41. type 10 into results.pin.0.y
+42. type 10 into results.pin.0.z
+43. type 10 into results.pin.1.x
+44. type 10 into results.pin.1.y
+45. type 10 into results.pin.1.z
+46. (picture of the window saved: heat_plate_cooling_coarse_5_probe_020.jpg)
+47. click results.tab.display
+48. drag the slider results.time.slider to 50 %
+49. click results.tab.probe
+50. click viewbar.x
+51. click the 3D view at screen (352, 182)
+52. click viewbar.x
+53. click the 3D view at screen (288, 260)
+54. type 0 into results.pin.0.x
+55. type 10 into results.pin.0.y
+56. type 10 into results.pin.0.z
+57. type 10 into results.pin.1.x
+58. type 10 into results.pin.1.y
+59. type 10 into results.pin.1.z
+60. (picture of the window saved: heat_plate_cooling_coarse_5_probe_050.jpg)
+61. click results.tab.display
+62. drag the slider results.time.slider to 100 %
+63. click results.tab.probe
+64. click viewbar.x
+65. click the 3D view at screen (352, 182)
+66. click viewbar.x
+67. click the 3D view at screen (288, 260)
+68. type 0 into results.pin.0.x
+69. type 10 into results.pin.0.y
+70. type 10 into results.pin.0.z
+71. type 10 into results.pin.1.x
+72. type 10 into results.pin.1.y
+73. type 10 into results.pin.1.z
+74. (picture of the window saved: heat_plate_cooling_coarse_5_probe_100.jpg)
