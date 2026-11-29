@@ -48,6 +48,7 @@ Dimensionless compliance = 2 x (compliance of the window in J). Three references
 | 60 x 20 (1 mm) | 114.06 | 125.88 | 114.73 | -0.6 % |
 | 60 x 20 (0.5 mm) | 115.22 | 125.88 | 114.73 | +0.4 % |
 | 150 x 50 | 121.32 | 129.13 | 121.57 | -0.2 % |
+| 150 x 50 (0.9 mm cells) | 121.59 | 129.13 | 121.57 | +0.0 % |
 
 So the whole 6 to 9 % difference of the solid beam from the paper is the loading (a patch instead of a node), and the window's tetrahedra reproduce the patch-loaded reference to 0.6 %.
 
@@ -56,6 +57,7 @@ So the whole 6 to 9 % difference of the solid beam from the paper is the loading
 | model | cells (tets) | filter radius (cells = mm) | window | published | port, point | port, patch | window vs published | vs port, point | vs port, patch |
 |---|---|---|---|---|---|---|---|---|---|
 | 150 x 50, 1 mm | 56,435 | 4.5 (4.2 element sizes) | 191.25 | 191.49 | 191.49 | 182.89 | -0.13 % | -0.13 % | **+4.6 %** |
+| 150 x 50, 0.9 mm | 69,775 | 4.5 (4.5 element sizes) | 191.57 | 191.49 | 191.49 | 182.89 | +0.04 % | +0.04 % | **+4.7 %** |
 | 60 x 20, 1 mm | 9,967 | 3.2 (the typed 3.0 raised to 3 element sizes) | 184.76 | - | 215.04 | 194.67 | - | -14.1 % | **-5.1 %** |
 | 60 x 20, 0.5 mm | 51,685 | 1.8 (3.3 element sizes) | 180.61 | 189.14 | 189.14 | 173.49 | **-4.5 %** | -4.5 % | **+4.1 %** |
 | 300 x 100 | 216,905 | 9 | refused by the window (369 million filter links) | 193.24 | - | - | not run | | |
@@ -72,6 +74,7 @@ Other window readings (mass kept 50 % in all): 150 x 50: 58 iterations, stiffnes
 
 * **The window agrees with the paper-code to about 5 %, not better.** Against the like-for-like patch-load port the three optimised results are +4.6 %, -5.1 % and +4.1 % (signs differ, so it is not one systematic offset). The -0.13 % at 150 x 50 against the printed value is **not** a pass on its own: it is a point-load number compared with a patch-loaded model, and the loading alone moves the solid beam by 6 %; the agreement is two effects of about 5 % cancelling.
 * **The loading effect is isolated and fully explains the solid beam** (table above). It does not explain the optimised compliance: with the loading matched, the window is still 4 to 5 % away, in both directions. Candidates not separated: the projection (the window's own formula with beta up to 8 against the paper's Heaviside up to 512; the engine-level tests in `docs/TOPOLOGY_OPTIMISATION.md` found -2.8 % to +3.3 % depending on the sharpness), the grey material left, linear tetrahedra with about 3 elements per radius (the window itself warns that the figure still changes by several per cent below 4 elements), and the optimiser's stopping.
+* **Is the 5 % residual the mesh or the setup? (150 x 50, one more point.)** The same beam and radius (4.5 mm) on a finer mesh, 0.9 mm cells (69,775 tetrahedra, 4.5 element sizes per radius, the window's own recommendation for a mesh-independent figure), gives 191.57 against 191.25 on the 1.0 mm mesh: the compliance moved by +0.17 % and the solid beam by 0.2 % while the cells became 10 % smaller. So at this radius the mesh does not explain the +4.6 / +4.7 % against the patch-loaded port: it is the setup, that is the optimiser itself (the window's projection formula with beta up to 8 against the paper's Heaviside filter up to 512, grey material left, the stopping rule). The same finer mesh with 0.8 mm cells was refused by the window (60 million filter links), and the quadratic check is not available at this size (the window refuses it: 416,466 unknowns, limit 400,000), so the stiffness-kept comparison is only from the optimiser. At 60 x 20 the radius is only 3 to 3.3 element sizes and the sign of the difference changes between the two meshes (-5.1 % at 1 mm, +4.1 % at 0.5 mm): there the mesh matters. Not tried: varying the projection beta (the window offers no such setting).
 * **Mesh dependence of the window**: 60 x 20 at the same physical radius 1.8 mm on the 1 mm mesh was impossible (raised to 3.2); at 3.2 mm the 1 mm mesh gives 184.76 against 194.67 of the port with the same loading, and the 0.5 mm mesh at 1.8 mm gives 180.61 against 173.49: the sign of the difference changes with the mesh. Two or three meshes are not a convergence study.
 * **Stiffness kept** (a ratio inside the same model) is consistent between the optimiser (62 to 64 %) and the quadratic check (65 to 67 %).
 * **300 x 100 was not run.** The window refuses it before the run ("The smallest feature size (9 mm) is large for a mesh with 216,905 elements (369 million filter links)"), the filter-link cap of `docs/TOPOLOGY_OPTIMISATION.md`. The attempt is recorded (`topopt_mbb_300x100_r9.json`, `transcripts/topopt_mbb_300x100_r9.txt`).
@@ -102,75 +105,93 @@ The driver (`benchmarks/ui/driver.py`, `helpers.py`) sends real mouse and key ev
 Every picture of this module, in the order of the steps of a run. The values in the captions are read from the run's json.
 
 ![topopt_mbb_150x50_r4p5_1_geometry](img/topopt_mbb_150x50_r4p5_1_geometry.jpg)  
-`topopt_mbb_150x50_r4p5_1_geometry.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Geometry step after importing the STEP file of the whole beam: the 8 faces, the load patch on the top and the roller patches under the ends.
+`topopt_mbb_150x50_r4p5_1_geometry.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Geometry step after importing the STEP file of the whole beam. In the picture: the beam in the 3D view and the geometry panel (faces and body).
 
 ![topopt_mbb_150x50_r4p5_2_setup](img/topopt_mbb_150x50_r4p5_2_setup.jpg)  
-`topopt_mbb_150x50_r4p5_2_setup.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Setup step: unit-stiffness material, the two symmetry planes (the window keeps one side of each, see the outline), the Force on the top patch, the Frictionless support under the end, Mass to keep 50 %, Smallest feature size 4.5 mm.
+`topopt_mbb_150x50_r4p5_2_setup.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Setup step. In the picture: the outline lists the material, the two symmetry planes, the Force and the Frictionless support, and the panel shows the settings. Typed values (from the transcript): Mass to keep 50 %, Smallest feature size 4.5 mm.
 
 ![topopt_mbb_150x50_r4p5_3_mesh](img/topopt_mbb_150x50_r4p5_3_mesh.jpg)  
-`topopt_mbb_150x50_r4p5_3_mesh.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Mesh step after Generate mesh: 56,435 cells; the smallest and largest cell are both typed as 1 mm.
+`topopt_mbb_150x50_r4p5_3_mesh.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Mesh step after Generate mesh. In the picture: the mesh on the beam and 'Mesh - 56,435 cells' in the outline; the typed largest and smallest cell are 1 mm.
 
 ![topopt_mbb_150x50_r4p5_4_solve](img/topopt_mbb_150x50_r4p5_4_solve.jpg)  
-`topopt_mbb_150x50_r4p5_4_solve.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Solve step at the end of the optimisation (Done. The results are ready.): the iteration progress of the run.
+`topopt_mbb_150x50_r4p5_4_solve.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Solve step at the end of the optimisation. In the picture: the solve panel (the run's progress); the state text read from the window was 'Done. The results are ready.'.
 
 ![topopt_mbb_150x50_r4p5_5_results](img/topopt_mbb_150x50_r4p5_5_results.jpg)  
-`topopt_mbb_150x50_r4p5_5_results.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Results, Summary: mass kept, stiffness kept and iterations tiles. Value read: compliance 95.624 J for the shape and 60.66 J for the solid part, i.e. 191.248 and 121.32 dimensionless (twice the window's number).
+`topopt_mbb_150x50_r4p5_5_results.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Results, Summary. In the picture: the tiles Mass kept, Stiffness kept, Smallest feature and Iterations. From the run's json (the compliance text is lower in the panel): compliance 95.624 J for the shape and 60.66 J for the solid part, i.e. 191.248 and 121.32 dimensionless (twice the window's number).
 
 ![topopt_mbb_150x50_r4p5_6_shape](img/topopt_mbb_150x50_r4p5_6_shape.jpg)  
-`topopt_mbb_150x50_r4p5_6_shape.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Results, the shape seen from the side with 'Show material denser than' at 50 %: look at the members and holes (the mirrored half is drawn in blue-outlined copy).
+`topopt_mbb_150x50_r4p5_6_shape.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Results, the shape seen from the side (Y view) with 'Show material denser than' at 50 %. In the picture: the members and holes of the optimised beam, the mirrored copy of the half beam, the slider and its explanation.
 
 ![topopt_mbb_150x50_r4p5_7_check](img/topopt_mbb_150x50_r4p5_7_check.jpg)  
-`topopt_mbb_150x50_r4p5_7_check.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Results, Check stress and stiffness (quadratic elements of the Static structural study). Value read: Max von Mises stress 1405.5 MPa; largest movement 91.6726 mm (the solid part: 1289.2 MPa, 61.3064 mm). Stiffness kept: 67 % with quadratic elements, 63 % as the optimiser
+`topopt_mbb_150x50_r4p5_7_check.jpg`: half MBB beam 150x50 cells, radius 4.5 mm. Results, after Check stress and stiffness (quadratic elements of the Static structural study). The result card is read from the window (it can lie below the visible part of the panel): Max von Mises stress 1405.5 MPa; largest movement 91.6726 mm (the solid part: 1289.2 MPa, 61.3064 mm). Stiffness kept: 67 % with quadratic elements, 63 % as the optimiser
+
+![topopt_mbb_150x50_r4p5_cell0p9_1_geometry](img/topopt_mbb_150x50_r4p5_cell0p9_1_geometry.jpg)  
+`topopt_mbb_150x50_r4p5_cell0p9_1_geometry.jpg`: half MBB beam 150x50 cells, radius 4.5 mm, 0.9 mm cells. Geometry step after importing the STEP file of the whole beam. In the picture: the beam in the 3D view and the geometry panel (faces and body).
+
+![topopt_mbb_150x50_r4p5_cell0p9_2_setup](img/topopt_mbb_150x50_r4p5_cell0p9_2_setup.jpg)  
+`topopt_mbb_150x50_r4p5_cell0p9_2_setup.jpg`: half MBB beam 150x50 cells, radius 4.5 mm, 0.9 mm cells. Setup step. In the picture: the outline lists the material, the two symmetry planes, the Force and the Frictionless support, and the panel shows the settings. Typed values (from the transcript): Mass to keep 50 %, Smallest feature size 4.5 mm.
+
+![topopt_mbb_150x50_r4p5_cell0p9_3_mesh](img/topopt_mbb_150x50_r4p5_cell0p9_3_mesh.jpg)  
+`topopt_mbb_150x50_r4p5_cell0p9_3_mesh.jpg`: half MBB beam 150x50 cells, radius 4.5 mm, 0.9 mm cells. Mesh step after Generate mesh. In the picture: the mesh on the beam and 'Mesh - 69,775 cells' in the outline; the typed largest and smallest cell are 0.9 mm.
+
+![topopt_mbb_150x50_r4p5_cell0p9_4_solve](img/topopt_mbb_150x50_r4p5_cell0p9_4_solve.jpg)  
+`topopt_mbb_150x50_r4p5_cell0p9_4_solve.jpg`: half MBB beam 150x50 cells, radius 4.5 mm, 0.9 mm cells. Solve step at the end of the optimisation. In the picture: the solve panel (the run's progress); the state text read from the window was 'Done. The results are ready.'.
+
+![topopt_mbb_150x50_r4p5_cell0p9_5_results](img/topopt_mbb_150x50_r4p5_cell0p9_5_results.jpg)  
+`topopt_mbb_150x50_r4p5_cell0p9_5_results.jpg`: half MBB beam 150x50 cells, radius 4.5 mm, 0.9 mm cells. Results, Summary. In the picture: the tiles Mass kept, Stiffness kept, Smallest feature and Iterations. From the run's json (the compliance text is lower in the panel): compliance 95.787 J for the shape and 60.795 J for the solid part, i.e. 191.574 and 121.59 dimensionless (twice the window's number).
+
+![topopt_mbb_150x50_r4p5_cell0p9_6_shape](img/topopt_mbb_150x50_r4p5_cell0p9_6_shape.jpg)  
+`topopt_mbb_150x50_r4p5_cell0p9_6_shape.jpg`: half MBB beam 150x50 cells, radius 4.5 mm, 0.9 mm cells. Results, the shape seen from the side (Y view) with 'Show material denser than' at 50 %. In the picture: the members and holes of the optimised beam, the mirrored copy of the half beam, the slider and its explanation.
 
 ![topopt_mbb_300x100_r9_1_geometry](img/topopt_mbb_300x100_r9_1_geometry.jpg)  
-`topopt_mbb_300x100_r9_1_geometry.jpg`: half MBB beam 300x100 cells, radius 9 mm. Geometry step after importing the STEP file of the whole beam: the 8 faces, the load patch on the top and the roller patches under the ends.
+`topopt_mbb_300x100_r9_1_geometry.jpg`: half MBB beam 300x100 cells, radius 9 mm. Geometry step after importing the STEP file of the whole beam. In the picture: the beam in the 3D view and the geometry panel (faces and body).
 
 ![topopt_mbb_300x100_r9_2_setup](img/topopt_mbb_300x100_r9_2_setup.jpg)  
-`topopt_mbb_300x100_r9_2_setup.jpg`: half MBB beam 300x100 cells, radius 9 mm. Setup step: unit-stiffness material, the two symmetry planes (the window keeps one side of each, see the outline), the Force on the top patch, the Frictionless support under the end, Mass to keep 50 %, Smallest feature size 9 mm.
+`topopt_mbb_300x100_r9_2_setup.jpg`: half MBB beam 300x100 cells, radius 9 mm. Setup step. In the picture: the outline lists the material, the two symmetry planes, the Force and the Frictionless support, and the panel shows the settings. Typed values (from the transcript): Mass to keep 50 %, Smallest feature size 9 mm.
 
 ![topopt_mbb_300x100_r9_3_mesh](img/topopt_mbb_300x100_r9_3_mesh.jpg)  
-`topopt_mbb_300x100_r9_3_mesh.jpg`: half MBB beam 300x100 cells, radius 9 mm. Mesh step after Generate mesh: 216,905 cells; the smallest and largest cell are both typed as 1 mm.
+`topopt_mbb_300x100_r9_3_mesh.jpg`: half MBB beam 300x100 cells, radius 9 mm. Mesh step after Generate mesh. In the picture: the mesh on the beam and 'Mesh - 216,905 cells' in the outline; the typed largest and smallest cell are 1 mm.
 
 ![topopt_mbb_60x20_r1p8_cell0p5_1_geometry](img/topopt_mbb_60x20_r1p8_cell0p5_1_geometry.jpg)  
-`topopt_mbb_60x20_r1p8_cell0p5_1_geometry.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Geometry step after importing the STEP file of the whole beam: the 8 faces, the load patch on the top and the roller patches under the ends.
+`topopt_mbb_60x20_r1p8_cell0p5_1_geometry.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Geometry step after importing the STEP file of the whole beam. In the picture: the beam in the 3D view and the geometry panel (faces and body).
 
 ![topopt_mbb_60x20_r1p8_cell0p5_2_setup](img/topopt_mbb_60x20_r1p8_cell0p5_2_setup.jpg)  
-`topopt_mbb_60x20_r1p8_cell0p5_2_setup.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Setup step: unit-stiffness material, the two symmetry planes (the window keeps one side of each, see the outline), the Force on the top patch, the Frictionless support under the end, Mass to keep 50 %, Smallest feature size 1.8 mm.
+`topopt_mbb_60x20_r1p8_cell0p5_2_setup.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Setup step. In the picture: the outline lists the material, the two symmetry planes, the Force and the Frictionless support, and the panel shows the settings. Typed values (from the transcript): Mass to keep 50 %, Smallest feature size 1.8 mm.
 
 ![topopt_mbb_60x20_r1p8_cell0p5_3_mesh](img/topopt_mbb_60x20_r1p8_cell0p5_3_mesh.jpg)  
-`topopt_mbb_60x20_r1p8_cell0p5_3_mesh.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Mesh step after Generate mesh: 51,685 cells; the smallest and largest cell are both typed as 0.5 mm.
+`topopt_mbb_60x20_r1p8_cell0p5_3_mesh.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Mesh step after Generate mesh. In the picture: the mesh on the beam and 'Mesh - 51,685 cells' in the outline; the typed largest and smallest cell are 0.5 mm.
 
 ![topopt_mbb_60x20_r1p8_cell0p5_4_solve](img/topopt_mbb_60x20_r1p8_cell0p5_4_solve.jpg)  
-`topopt_mbb_60x20_r1p8_cell0p5_4_solve.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Solve step at the end of the optimisation (Done. The results are ready.): the iteration progress of the run.
+`topopt_mbb_60x20_r1p8_cell0p5_4_solve.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Solve step at the end of the optimisation. In the picture: the solve panel (the run's progress); the state text read from the window was 'Done. The results are ready.'.
 
 ![topopt_mbb_60x20_r1p8_cell0p5_5_results](img/topopt_mbb_60x20_r1p8_cell0p5_5_results.jpg)  
-`topopt_mbb_60x20_r1p8_cell0p5_5_results.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Results, Summary: mass kept, stiffness kept and iterations tiles. Value read: compliance 90.305 J for the shape and 57.612 J for the solid part, i.e. 180.61 and 115.224 dimensionless (twice the window's number).
+`topopt_mbb_60x20_r1p8_cell0p5_5_results.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Results, Summary. In the picture: the tiles Mass kept, Stiffness kept, Smallest feature and Iterations. From the run's json (the compliance text is lower in the panel): compliance 90.305 J for the shape and 57.612 J for the solid part, i.e. 180.61 and 115.224 dimensionless (twice the window's number).
 
 ![topopt_mbb_60x20_r1p8_cell0p5_6_shape](img/topopt_mbb_60x20_r1p8_cell0p5_6_shape.jpg)  
-`topopt_mbb_60x20_r1p8_cell0p5_6_shape.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Results, the shape seen from the side with 'Show material denser than' at 50 %: look at the members and holes (the mirrored half is drawn in blue-outlined copy).
+`topopt_mbb_60x20_r1p8_cell0p5_6_shape.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Results, the shape seen from the side (Y view) with 'Show material denser than' at 50 %. In the picture: the members and holes of the optimised beam, the mirrored copy of the half beam, the slider and its explanation.
 
 ![topopt_mbb_60x20_r1p8_cell0p5_7_check](img/topopt_mbb_60x20_r1p8_cell0p5_7_check.jpg)  
-`topopt_mbb_60x20_r1p8_cell0p5_7_check.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Results, Check stress and stiffness (quadratic elements of the Static structural study). Value read: Max von Mises stress 3364.6 MPa; largest movement 87.7458 mm (the solid part: 2529.1 MPa, 58.3213 mm). Stiffness kept: 66 % with quadratic elements, 64 % as the optimiser
+`topopt_mbb_60x20_r1p8_cell0p5_7_check.jpg`: half MBB beam 60x20 cells, radius 1.8 mm, 0.5 mm cells. Results, after Check stress and stiffness (quadratic elements of the Static structural study). The result card is read from the window (it can lie below the visible part of the panel): Max von Mises stress 3364.6 MPa; largest movement 87.7458 mm (the solid part: 2529.1 MPa, 58.3213 mm). Stiffness kept: 66 % with quadratic elements, 64 % as the optimiser
 
 ![topopt_mbb_60x20_r3_1_geometry](img/topopt_mbb_60x20_r3_1_geometry.jpg)  
-`topopt_mbb_60x20_r3_1_geometry.jpg`: half MBB beam 60x20 cells, radius 3 mm. Geometry step after importing the STEP file of the whole beam: the 8 faces, the load patch on the top and the roller patches under the ends.
+`topopt_mbb_60x20_r3_1_geometry.jpg`: half MBB beam 60x20 cells, radius 3 mm. Geometry step after importing the STEP file of the whole beam. In the picture: the beam in the 3D view and the geometry panel (faces and body).
 
 ![topopt_mbb_60x20_r3_2_setup](img/topopt_mbb_60x20_r3_2_setup.jpg)  
-`topopt_mbb_60x20_r3_2_setup.jpg`: half MBB beam 60x20 cells, radius 3 mm. Setup step: unit-stiffness material, the two symmetry planes (the window keeps one side of each, see the outline), the Force on the top patch, the Frictionless support under the end, Mass to keep 50 %, Smallest feature size 3 mm.
+`topopt_mbb_60x20_r3_2_setup.jpg`: half MBB beam 60x20 cells, radius 3 mm. Setup step. In the picture: the outline lists the material, the two symmetry planes, the Force and the Frictionless support, and the panel shows the settings. Typed values (from the transcript): Mass to keep 50 %, Smallest feature size 3 mm.
 
 ![topopt_mbb_60x20_r3_3_mesh](img/topopt_mbb_60x20_r3_3_mesh.jpg)  
-`topopt_mbb_60x20_r3_3_mesh.jpg`: half MBB beam 60x20 cells, radius 3 mm. Mesh step after Generate mesh: 9,967 cells; the smallest and largest cell are both typed as 1 mm.
+`topopt_mbb_60x20_r3_3_mesh.jpg`: half MBB beam 60x20 cells, radius 3 mm. Mesh step after Generate mesh. In the picture: the mesh on the beam and 'Mesh - 9,967 cells' in the outline; the typed largest and smallest cell are 1 mm.
 
 ![topopt_mbb_60x20_r3_4_solve](img/topopt_mbb_60x20_r3_4_solve.jpg)  
-`topopt_mbb_60x20_r3_4_solve.jpg`: half MBB beam 60x20 cells, radius 3 mm. Solve step at the end of the optimisation (Done. The results are ready.): the iteration progress of the run.
+`topopt_mbb_60x20_r3_4_solve.jpg`: half MBB beam 60x20 cells, radius 3 mm. Solve step at the end of the optimisation. In the picture: the solve panel (the run's progress); the state text read from the window was 'Done. The results are ready.'.
 
 ![topopt_mbb_60x20_r3_5_results](img/topopt_mbb_60x20_r3_5_results.jpg)  
-`topopt_mbb_60x20_r3_5_results.jpg`: half MBB beam 60x20 cells, radius 3 mm. Results, Summary: mass kept, stiffness kept and iterations tiles. Value read: compliance 92.379 J for the shape and 57.028 J for the solid part, i.e. 184.758 and 114.056 dimensionless (twice the window's number).
+`topopt_mbb_60x20_r3_5_results.jpg`: half MBB beam 60x20 cells, radius 3 mm. Results, Summary. In the picture: the tiles Mass kept, Stiffness kept, Smallest feature and Iterations. From the run's json (the compliance text is lower in the panel): compliance 92.379 J for the shape and 57.028 J for the solid part, i.e. 184.758 and 114.056 dimensionless (twice the window's number).
 
 ![topopt_mbb_60x20_r3_6_shape](img/topopt_mbb_60x20_r3_6_shape.jpg)  
-`topopt_mbb_60x20_r3_6_shape.jpg`: half MBB beam 60x20 cells, radius 3 mm. Results, the shape seen from the side with 'Show material denser than' at 50 %: look at the members and holes (the mirrored half is drawn in blue-outlined copy).
+`topopt_mbb_60x20_r3_6_shape.jpg`: half MBB beam 60x20 cells, radius 3 mm. Results, the shape seen from the side (Y view) with 'Show material denser than' at 50 %. In the picture: the members and holes of the optimised beam, the mirrored copy of the half beam, the slider and its explanation.
 
 ![topopt_mbb_60x20_r3_7_check](img/topopt_mbb_60x20_r3_7_check.jpg)  
-`topopt_mbb_60x20_r3_7_check.jpg`: half MBB beam 60x20 cells, radius 3 mm. Results, Check stress and stiffness (quadratic elements of the Static structural study). Value read: Max von Mises stress 2735.5 MPa; largest movement 89.0902 mm (the solid part: 1715.6 MPa, 58.2115 mm). Stiffness kept: 65 % with quadratic elements, 62 % as the optimiser
+`topopt_mbb_60x20_r3_7_check.jpg`: half MBB beam 60x20 cells, radius 3 mm. Results, after Check stress and stiffness (quadratic elements of the Static structural study). The result card is read from the window (it can lie below the visible part of the panel): Max von Mises stress 2735.5 MPa; largest movement 89.0902 mm (the solid part: 1715.6 MPa, 58.2115 mm). Stiffness kept: 65 % with quadratic elements, 62 % as the optimiser
 
 <!-- images:end -->

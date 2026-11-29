@@ -76,7 +76,7 @@ actions of every run are in `ui_transcripts/` (identical copies in `docs/benchma
 | `heat_<case>_<mesh>.json`, summary `heat_conduction.json` (`summarise_heat.py`) | `run_heat_conduction.py <case> <mesh>` | heat conduction against closed-form solutions (Incropera) |
 | `topopt_mbb_<mesh>_r<radius>[_cell<mm>].json`, `shapes/*.stl` | `run_topology_optimization.py <mesh> <radius_mm> [--cell=<mm>]` | half MBB beam against Andreassen et al. 2011 |
 | `topopt_reference_patch.json` | `ref_topopt_patch.py` | the repo's port of the 88-line code with the point load replaced by a patch load (isolates the loading effect) |
-| `cht_cavity_Ra<Ra>_<cell>mm[_L<L>d<depth>].json`, summary `cht_enclosure.json` (`summarise_cht.py`) | `run_cht_enclosure.py <Ra> <cell_mm> [--L= --depth=]` | differentially heated cavity against de Vahl Davis 1983 |
+| `cht_cavity_Ra<Ra>_<cell>mm[_L<L>d<depth>].json`, summary `cht_enclosure.json` (`summarise_cht.py`) | `run_cht_enclosure.py <Ra> <cell_mm> [--L= --depth= --dT=]` | differentially heated cavity against de Vahl Davis 1983 |
 | `ui_static_structural.json`, `ui_vibration_modal.json` | `run_static_structural.py`, `run_vibration_modal.py` | structural and modal benchmarks (branch `feature/ui-benchmarks-struct`) |
 
 `version.git` in each json is the commit the run was made with; some runs of one benchmark were made at slightly earlier commits of the same beta.

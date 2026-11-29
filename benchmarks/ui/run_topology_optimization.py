@@ -174,11 +174,14 @@ def read_results(ui, nx, nz, tag):
     out["threshold_value"] = ui.text_of("results.topopt.threshold.value")
     ui.shot(f"{tag}_6_shape", folder=IMG)
     # the shape as an STL file: the Save as STL button opens the system's save dialog, answered like the import dialog
-    print("saving the STL", flush=True)
     stl = Path(tempfile.mkdtemp(prefix="bench_stl_")) / f"{tag}.stl"
-    H.click_and_save_as(ui, "results.topopt.stl", stl, timeout=600.0)
-    ui.wait_ms(1500)
-    out["stl_status"] = ui.win.statusBar().currentMessage()
+    if os.environ.get("BENCH_SKIP_STL"):               # (the save dialog did not open in two runs of the finer meshes: those runs skip this step, the json says so)
+        out["stl_status"] = "skipped (BENCH_SKIP_STL)"
+    else:
+        print("saving the STL", flush=True)
+        H.click_and_save_as(ui, "results.topopt.stl", stl, timeout=600.0)
+        ui.wait_ms(1500)
+        out["stl_status"] = ui.win.statusBar().currentMessage()
     out["stl_bytes"] = stl.stat().st_size if stl.exists() else None
     if stl.exists():
         out["stl_triangles"] = (stl.stat().st_size - 84) // 50
@@ -191,7 +194,11 @@ def read_results(ui, nx, nz, tag):
     ui.click("results.topopt.check")
     ui.wait_ms(1500)
     ui.wait_idle(600)
-    ui.wait_until(lambda: ui.exists("results.topopt.check.result"), 120, "the result of the check")
+    try:
+        ui.wait_until(lambda: ui.exists("results.topopt.check.result"), 600, "the result of the check")
+    except UIError as e:                                  # (the numbers read before are kept; the check of the finer meshes took longer than two minutes)
+        out["check_error"] = str(e)
+        return out
     out["check_text"] = " ".join(H.labels(ui, "stiff"))[:900]
     out["check_result"] = H.card_text(ui, "results.topopt.check.result") if ui.exists("results.topopt.check.result") else ""
     ui.shot(f"{tag}_7_check", folder=IMG)

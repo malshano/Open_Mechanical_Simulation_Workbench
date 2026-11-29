@@ -1,7 +1,7 @@
 """Literature benchmark of the electronics-cooling (conjugate heat transfer) study: the differentially heated square cavity of de Vahl Davis, run only through the window
 (real mouse and keyboard events, see benchmarks/ui/driver.py).
 
-    python benchmarks/ui/run_cht_enclosure.py <Ra> <cell_mm> [--stop-after-setup] [--L=<mm> --depth=<mm>]
+    python benchmarks/ui/run_cht_enclosure.py <Ra> <cell_mm> [--stop-after-setup] [--L=<mm> --depth=<mm> --dT=<K>]
 
 Ra: 1e3 | 1e4 | 1e5 (the cavity of the STEP file `cavity_L<L>.step`, made by cad_make.py, and the temperature difference typed in Setup give that Rayleigh number).
 cell_mm: the largest cell typed into 'Advanced sizes' of the Mesh step.
@@ -69,17 +69,34 @@ def delta_T_for(Ra, L_mm):
     return Ra * a["nu"] * a["alpha"] / (G * a["beta"] * (L_mm * 1e-3) ** 3)
 
 
-def run(Ra, cell_mm, stop_after_setup=False, out_dir=None, L=None, depth=None):
+def ref_for(Ra):
+    """The benchmark values at Ra: the table's own at 1e3, 1e4, 1e5; between them (a run with another temperature difference) log-log interpolation of Nu and Vmax over the table
+    including Ra = 1e6 (Nu 8.800, largest vertical speed 219.36). The interpolated values are marked."""
+    if Ra in REFERENCE:
+        return REFERENCE[Ra]
+    import numpy as np
+    pts = {**{k: (v["Nu"], v["Vmax"]) for k, v in REFERENCE.items()}, 1e6: (8.800, 219.36)}
+    xs = np.log10(sorted(pts))
+    nu = float(10 ** np.interp(np.log10(Ra), xs, [np.log10(pts[k][0]) for k in sorted(pts)]))
+    vm = float(10 ** np.interp(np.log10(Ra), xs, [np.log10(pts[k][1]) for k in sorted(pts)]))
+    return dict(Nu=nu, Vmax=vm, Umax=None, y_Umax=None, x_Vmax=None, interpolated=True)
+
+
+def run(Ra, cell_mm, stop_after_setup=False, out_dir=None, L=None, depth=None, dT_override=None):
     Ra = float(Ra)
     case = CASES[Ra]
-    default = L is None and depth is None
+    default = L is None and depth is None and dT_override is None
     L, depth = int(L or case["L"]), int(depth or case["depth"])
     dT = round(delta_T_for(Ra, L), 4)
+    Ra_nominal = Ra
+    if dT_override:                      # only the temperature difference changes: the Rayleigh number with it
+        Ra = Ra * float(dT_override) / dT
+        dT = float(dT_override)
     Th, Tc = T_MEAN + dT / 2, T_MEAN - dT / 2
-    tag = f"cht_cavity_Ra{Ra:.0e}_{cell_mm}mm".replace("+0", "").replace("+", "") + ("" if default else f"_L{L}d{depth}")
+    tag = f"cht_cavity_Ra{Ra:.0e}_{cell_mm}mm".replace("+0", "").replace("+", "") + ("" if default else f"_L{L}d{depth}" + (f"_dT{dT:g}" if dT_override else ""))
     work = Path(tempfile.mkdtemp(prefix=f"bench_{tag}_"))
     ui = UI(work / "ws", work / "shots", transcript_title=tag)
-    result = {"case": "cavity", "Ra": Ra, "L_mm": L, "depth_mm": depth, "dT_K": dT, "T_hot_C": Th, "T_cold_C": Tc, "cell_mm": float(cell_mm), "version": H.code_version(), "ok": False,
+    result = {"case": "cavity", "Ra": Ra, "Ra_nominal": Ra_nominal, "L_mm": L, "depth_mm": depth, "dT_K": dT, "T_hot_C": Th, "T_cold_C": Tc, "cell_mm": float(cell_mm), "version": H.code_version(), "ok": False,
               "air": air_props()}
     try:
         ui.start()
@@ -223,7 +240,7 @@ def read_results(ui, result, tag):
                  and re.search(r"([\d.]+)\s*m/s", labels[i + 1])), None)
     out["max_air_speed_m_s"] = vmax
     a, L, depth = air_props(), result["L_mm"] * 1e-3, result["depth_mm"] * 1e-3
-    ref = REFERENCE[result["Ra"]]
+    ref = ref_for(result["Ra"])
     out["reference"] = ref
     if heat:
         qh = max(h["W"] for h in heat)
@@ -274,4 +291,4 @@ if __name__ == "__main__":
         print(__doc__)
         sys.exit(2)
     opt = {x.split("=")[0]: x.split("=")[1] for x in sys.argv[1:] if x.startswith("--") and "=" in x}
-    run(a[0], a[1], stop_after_setup="--stop-after-setup" in sys.argv, L=opt.get("--L"), depth=opt.get("--depth"))
+    run(a[0], a[1], stop_after_setup="--stop-after-setup" in sys.argv, L=opt.get("--L"), depth=opt.get("--depth"), dT_override=opt.get("--dT"))

@@ -122,198 +122,198 @@ The driver (`benchmarks/ui/driver.py`, `helpers.py`) sends real mouse and key ev
 Every picture of this module, in the order of the steps of a run. The values in the captions are read from the run's json.
 
 ![heat_fin_adiabatic_coarse_1_geometry](img/heat_fin_adiabatic_coarse_1_geometry.jpg)  
-`heat_fin_adiabatic_coarse_1_geometry.jpg`: fin, adiabatic tip, coarse mesh. Geometry step right after File > Import 3D model: the imported block in the 3D view and its face count in the left panel; nothing is set yet.
+`heat_fin_adiabatic_coarse_1_geometry.jpg`: fin, adiabatic tip, coarse mesh. Geometry step right after File > Import 3D model. In the picture: the imported block in the 3D view and the 'Geometry (1 body)' line of the outline; nothing is set yet.
 
 ![heat_fin_adiabatic_coarse_2_setup](img/heat_fin_adiabatic_coarse_2_setup.jpg)  
-`heat_fin_adiabatic_coarse_2_setup.jpg`: fin, adiabatic tip, coarse mesh. Setup step: the material and the conditions (Fixed temperature on 1 face(s); Convection to air on 4 face(s)). Look at the faces coloured in the 3D view and at the outline list on the left: each condition shows its face count.
+`heat_fin_adiabatic_coarse_2_setup.jpg`: fin, adiabatic tip, coarse mesh. Setup step. In the picture: the material line and the conditions listed under 'Supports and loads' in the outline (Fixed temperature, 1 face(s); Convection to air, 4 face(s)); the condition cards with their typed numbers are in the panel.
 
 ![heat_fin_adiabatic_coarse_3_mesh](img/heat_fin_adiabatic_coarse_3_mesh.jpg)  
-`heat_fin_adiabatic_coarse_3_mesh.jpg`: fin, adiabatic tip, coarse mesh. Mesh step after Generate mesh: 789 cells (min 0.45, mean 0.77, 0 poor cells). Look at the cell size on the surface and at the quality line.
+`heat_fin_adiabatic_coarse_3_mesh.jpg`: fin, adiabatic tip, coarse mesh. Mesh step after Generate mesh. In the picture: the mesh drawn on the block, coloured by cell quality (legend 0 to 1), and 'Mesh - 789 cells' in the outline. From the run's json, not visible here: the size line and the quality summary (min 0.45, mean 0.77, 0 poor cells).
 
 ![heat_fin_adiabatic_coarse_4_results](img/heat_fin_adiabatic_coarse_4_results.jpg)  
-`heat_fin_adiabatic_coarse_4_results.jpg`: fin, adiabatic tip, coarse mesh. Results, Summary: the temperature field and the heat through each condition (Convection to air: 5.551 W out at 80.51 C average, Fixed temperature: 5.551 W in at 100 C average); these are the numbers compared with the closed form.
+`heat_fin_adiabatic_coarse_4_results.jpg`: fin, adiabatic tip, coarse mesh. Results, Summary. In the picture: the temperature field with the Max and Min labels and the tiles Max temperature, Min temperature and Heat in / Heat out (these two read 0 W for a study that has fixed temperatures only: a known quirk, see ui_findings_heat.md; the heat is listed per condition lower in the panel). From the run's json: the per-condition heat (Convection to air: 5.551 W out, Fixed temperature: 5.551 W in), the numbers compared with the closed form.
 
 ![heat_fin_adiabatic_coarse_5_probe](img/heat_fin_adiabatic_coarse_5_probe.jpg)  
-`heat_fin_adiabatic_coarse_5_probe.jpg`: fin, adiabatic tip, coarse mesh. Results, Probe tab: the probes with the positions typed into their boxes; values read: A = 71.3156 °C at x = 50 mm.
+`heat_fin_adiabatic_coarse_5_probe.jpg`: fin, adiabatic tip, coarse mesh. Results, Probe tab. In the picture: the probe labels on the model and the probe list with the positions typed into the boxes. Values read (probe list): A = 71.3156 °C at x = 50 mm.
 
 ![heat_fin_adiabatic_fine_1_geometry](img/heat_fin_adiabatic_fine_1_geometry.jpg)  
-`heat_fin_adiabatic_fine_1_geometry.jpg`: fin, adiabatic tip, fine mesh. Geometry step right after File > Import 3D model: the imported block in the 3D view and its face count in the left panel; nothing is set yet.
+`heat_fin_adiabatic_fine_1_geometry.jpg`: fin, adiabatic tip, fine mesh. Geometry step right after File > Import 3D model. In the picture: the imported block in the 3D view and the 'Geometry (1 body)' line of the outline; nothing is set yet.
 
 ![heat_fin_adiabatic_fine_2_setup](img/heat_fin_adiabatic_fine_2_setup.jpg)  
-`heat_fin_adiabatic_fine_2_setup.jpg`: fin, adiabatic tip, fine mesh. Setup step: the material and the conditions (Fixed temperature on 1 face(s); Convection to air on 4 face(s)). Look at the faces coloured in the 3D view and at the outline list on the left: each condition shows its face count.
+`heat_fin_adiabatic_fine_2_setup.jpg`: fin, adiabatic tip, fine mesh. Setup step. In the picture: the material line and the conditions listed under 'Supports and loads' in the outline (Fixed temperature, 1 face(s); Convection to air, 4 face(s)); the condition cards with their typed numbers are in the panel.
 
 ![heat_fin_adiabatic_fine_3_mesh](img/heat_fin_adiabatic_fine_3_mesh.jpg)  
-`heat_fin_adiabatic_fine_3_mesh.jpg`: fin, adiabatic tip, fine mesh. Mesh step after Generate mesh: 7,799 cells (min 0.39, mean 0.78, 0 poor cells). Look at the cell size on the surface and at the quality line.
+`heat_fin_adiabatic_fine_3_mesh.jpg`: fin, adiabatic tip, fine mesh. Mesh step after Generate mesh. In the picture: the mesh drawn on the block, coloured by cell quality (legend 0 to 1), and 'Mesh - 7,799 cells' in the outline. From the run's json, not visible here: the size line and the quality summary (min 0.39, mean 0.78, 0 poor cells).
 
 ![heat_fin_adiabatic_fine_4_results](img/heat_fin_adiabatic_fine_4_results.jpg)  
-`heat_fin_adiabatic_fine_4_results.jpg`: fin, adiabatic tip, fine mesh. Results, Summary: the temperature field and the heat through each condition (Convection to air: 5.55 W out at 80.5 C average, Fixed temperature: 5.55 W in at 100 C average); these are the numbers compared with the closed form.
+`heat_fin_adiabatic_fine_4_results.jpg`: fin, adiabatic tip, fine mesh. Results, Summary. In the picture: the temperature field with the Max and Min labels and the tiles Max temperature, Min temperature and Heat in / Heat out (these two read 0 W for a study that has fixed temperatures only: a known quirk, see ui_findings_heat.md; the heat is listed per condition lower in the panel). From the run's json: the per-condition heat (Convection to air: 5.55 W out, Fixed temperature: 5.55 W in), the numbers compared with the closed form.
 
 ![heat_fin_adiabatic_fine_5_probe](img/heat_fin_adiabatic_fine_5_probe.jpg)  
-`heat_fin_adiabatic_fine_5_probe.jpg`: fin, adiabatic tip, fine mesh. Results, Probe tab: the probes with the positions typed into their boxes; values read: A = 71.3193 °C at x = 50 mm.
+`heat_fin_adiabatic_fine_5_probe.jpg`: fin, adiabatic tip, fine mesh. Results, Probe tab. In the picture: the probe labels on the model and the probe list with the positions typed into the boxes. Values read (probe list): A = 71.3193 °C at x = 50 mm.
 
 ![heat_fin_adiabatic_medium_1_geometry](img/heat_fin_adiabatic_medium_1_geometry.jpg)  
-`heat_fin_adiabatic_medium_1_geometry.jpg`: fin, adiabatic tip, medium mesh. Geometry step right after File > Import 3D model: the imported block in the 3D view and its face count in the left panel; nothing is set yet.
+`heat_fin_adiabatic_medium_1_geometry.jpg`: fin, adiabatic tip, medium mesh. Geometry step right after File > Import 3D model. In the picture: the imported block in the 3D view and the 'Geometry (1 body)' line of the outline; nothing is set yet.
 
 ![heat_fin_adiabatic_medium_2_setup](img/heat_fin_adiabatic_medium_2_setup.jpg)  
-`heat_fin_adiabatic_medium_2_setup.jpg`: fin, adiabatic tip, medium mesh. Setup step: the material and the conditions (Fixed temperature on 1 face(s); Convection to air on 4 face(s)). Look at the faces coloured in the 3D view and at the outline list on the left: each condition shows its face count.
+`heat_fin_adiabatic_medium_2_setup.jpg`: fin, adiabatic tip, medium mesh. Setup step. In the picture: the material line and the conditions listed under 'Supports and loads' in the outline (Fixed temperature, 1 face(s); Convection to air, 4 face(s)); the condition cards with their typed numbers are in the panel.
 
 ![heat_fin_adiabatic_medium_3_mesh](img/heat_fin_adiabatic_medium_3_mesh.jpg)  
-`heat_fin_adiabatic_medium_3_mesh.jpg`: fin, adiabatic tip, medium mesh. Mesh step after Generate mesh: 2,789 cells (min 0.45, mean 0.79, 0 poor cells). Look at the cell size on the surface and at the quality line.
+`heat_fin_adiabatic_medium_3_mesh.jpg`: fin, adiabatic tip, medium mesh. Mesh step after Generate mesh. In the picture: the mesh drawn on the block, coloured by cell quality (legend 0 to 1), and 'Mesh - 2,789 cells' in the outline. From the run's json, not visible here: the size line and the quality summary (min 0.45, mean 0.79, 0 poor cells).
 
 ![heat_fin_adiabatic_medium_4_results](img/heat_fin_adiabatic_medium_4_results.jpg)  
-`heat_fin_adiabatic_medium_4_results.jpg`: fin, adiabatic tip, medium mesh. Results, Summary: the temperature field and the heat through each condition (Convection to air: 5.55 W out at 80.5 C average, Fixed temperature: 5.55 W in at 100 C average); these are the numbers compared with the closed form.
+`heat_fin_adiabatic_medium_4_results.jpg`: fin, adiabatic tip, medium mesh. Results, Summary. In the picture: the temperature field with the Max and Min labels and the tiles Max temperature, Min temperature and Heat in / Heat out (these two read 0 W for a study that has fixed temperatures only: a known quirk, see ui_findings_heat.md; the heat is listed per condition lower in the panel). From the run's json: the per-condition heat (Convection to air: 5.55 W out, Fixed temperature: 5.55 W in), the numbers compared with the closed form.
 
 ![heat_fin_adiabatic_medium_5_probe](img/heat_fin_adiabatic_medium_5_probe.jpg)  
-`heat_fin_adiabatic_medium_5_probe.jpg`: fin, adiabatic tip, medium mesh. Results, Probe tab: the probes with the positions typed into their boxes; values read: A = 71.3162 °C at x = 50 mm.
+`heat_fin_adiabatic_medium_5_probe.jpg`: fin, adiabatic tip, medium mesh. Results, Probe tab. In the picture: the probe labels on the model and the probe list with the positions typed into the boxes. Values read (probe list): A = 71.3162 °C at x = 50 mm.
 
 ![heat_fin_convective_coarse_1_geometry](img/heat_fin_convective_coarse_1_geometry.jpg)  
-`heat_fin_convective_coarse_1_geometry.jpg`: fin, convective tip, coarse mesh. Geometry step right after File > Import 3D model: the imported block in the 3D view and its face count in the left panel; nothing is set yet.
+`heat_fin_convective_coarse_1_geometry.jpg`: fin, convective tip, coarse mesh. Geometry step right after File > Import 3D model. In the picture: the imported block in the 3D view and the 'Geometry (1 body)' line of the outline; nothing is set yet.
 
 ![heat_fin_convective_coarse_2_setup](img/heat_fin_convective_coarse_2_setup.jpg)  
-`heat_fin_convective_coarse_2_setup.jpg`: fin, convective tip, coarse mesh. Setup step: the material and the conditions (Fixed temperature on 1 face(s); Convection to air on 5 face(s)). Look at the faces coloured in the 3D view and at the outline list on the left: each condition shows its face count.
+`heat_fin_convective_coarse_2_setup.jpg`: fin, convective tip, coarse mesh. Setup step. In the picture: the material line and the conditions listed under 'Supports and loads' in the outline (Fixed temperature, 1 face(s); Convection to air, 5 face(s)); the condition cards with their typed numbers are in the panel.
 
 ![heat_fin_convective_coarse_3_mesh](img/heat_fin_convective_coarse_3_mesh.jpg)  
-`heat_fin_convective_coarse_3_mesh.jpg`: fin, convective tip, coarse mesh. Mesh step after Generate mesh: 718 cells (min 0.28, mean 0.75, 0 poor cells). Look at the cell size on the surface and at the quality line.
+`heat_fin_convective_coarse_3_mesh.jpg`: fin, convective tip, coarse mesh. Mesh step after Generate mesh. In the picture: the mesh drawn on the block, coloured by cell quality (legend 0 to 1), and 'Mesh - 718 cells' in the outline. From the run's json, not visible here: the size line and the quality summary (min 0.28, mean 0.75, 0 poor cells).
 
 ![heat_fin_convective_coarse_4_results](img/heat_fin_convective_coarse_4_results.jpg)  
-`heat_fin_convective_coarse_4_results.jpg`: fin, convective tip, coarse mesh. Results, Summary: the temperature field and the heat through each condition (Convection to air: 5.621 W out at 79.84 C average, Fixed temperature: 5.621 W in at 100 C average); these are the numbers compared with the closed form.
+`heat_fin_convective_coarse_4_results.jpg`: fin, convective tip, coarse mesh. Results, Summary. In the picture: the temperature field with the Max and Min labels and the tiles Max temperature, Min temperature and Heat in / Heat out (these two read 0 W for a study that has fixed temperatures only: a known quirk, see ui_findings_heat.md; the heat is listed per condition lower in the panel). From the run's json: the per-condition heat (Convection to air: 5.621 W out, Fixed temperature: 5.621 W in), the numbers compared with the closed form.
 
 ![heat_fin_convective_coarse_5_probe](img/heat_fin_convective_coarse_5_probe.jpg)  
-`heat_fin_convective_coarse_5_probe.jpg`: fin, convective tip, coarse mesh. Results, Probe tab: the probes with the positions typed into their boxes; values read: A = 70.3617 °C at x = 50 mm.
+`heat_fin_convective_coarse_5_probe.jpg`: fin, convective tip, coarse mesh. Results, Probe tab. In the picture: the probe labels on the model and the probe list with the positions typed into the boxes. Values read (probe list): A = 70.3617 °C at x = 50 mm.
 
 ![heat_fin_convective_fine_1_geometry](img/heat_fin_convective_fine_1_geometry.jpg)  
-`heat_fin_convective_fine_1_geometry.jpg`: fin, convective tip, fine mesh. Geometry step right after File > Import 3D model: the imported block in the 3D view and its face count in the left panel; nothing is set yet.
+`heat_fin_convective_fine_1_geometry.jpg`: fin, convective tip, fine mesh. Geometry step right after File > Import 3D model. In the picture: the imported block in the 3D view and the 'Geometry (1 body)' line of the outline; nothing is set yet.
 
 ![heat_fin_convective_fine_2_setup](img/heat_fin_convective_fine_2_setup.jpg)  
-`heat_fin_convective_fine_2_setup.jpg`: fin, convective tip, fine mesh. Setup step: the material and the conditions (Fixed temperature on 1 face(s); Convection to air on 5 face(s)). Look at the faces coloured in the 3D view and at the outline list on the left: each condition shows its face count.
+`heat_fin_convective_fine_2_setup.jpg`: fin, convective tip, fine mesh. Setup step. In the picture: the material line and the conditions listed under 'Supports and loads' in the outline (Fixed temperature, 1 face(s); Convection to air, 5 face(s)); the condition cards with their typed numbers are in the panel.
 
 ![heat_fin_convective_fine_3_mesh](img/heat_fin_convective_fine_3_mesh.jpg)  
-`heat_fin_convective_fine_3_mesh.jpg`: fin, convective tip, fine mesh. Mesh step after Generate mesh: 7,723 cells (min 0.38, mean 0.77, 0 poor cells). Look at the cell size on the surface and at the quality line.
+`heat_fin_convective_fine_3_mesh.jpg`: fin, convective tip, fine mesh. Mesh step after Generate mesh. In the picture: the mesh drawn on the block, coloured by cell quality (legend 0 to 1), and 'Mesh - 7,723 cells' in the outline. From the run's json, not visible here: the size line and the quality summary (min 0.38, mean 0.77, 0 poor cells).
 
 ![heat_fin_convective_fine_4_results](img/heat_fin_convective_fine_4_results.jpg)  
-`heat_fin_convective_fine_4_results.jpg`: fin, convective tip, fine mesh. Results, Summary: the temperature field and the heat through each condition (Convection to air: 5.62 W out at 79.83 C average, Fixed temperature: 5.62 W in at 100 C average); these are the numbers compared with the closed form.
+`heat_fin_convective_fine_4_results.jpg`: fin, convective tip, fine mesh. Results, Summary. In the picture: the temperature field with the Max and Min labels and the tiles Max temperature, Min temperature and Heat in / Heat out (these two read 0 W for a study that has fixed temperatures only: a known quirk, see ui_findings_heat.md; the heat is listed per condition lower in the panel). From the run's json: the per-condition heat (Convection to air: 5.62 W out, Fixed temperature: 5.62 W in), the numbers compared with the closed form.
 
 ![heat_fin_convective_fine_5_probe](img/heat_fin_convective_fine_5_probe.jpg)  
-`heat_fin_convective_fine_5_probe.jpg`: fin, convective tip, fine mesh. Results, Probe tab: the probes with the positions typed into their boxes; values read: A = 70.3705 °C at x = 50 mm.
+`heat_fin_convective_fine_5_probe.jpg`: fin, convective tip, fine mesh. Results, Probe tab. In the picture: the probe labels on the model and the probe list with the positions typed into the boxes. Values read (probe list): A = 70.3705 °C at x = 50 mm.
 
 ![heat_fin_convective_medium_1_geometry](img/heat_fin_convective_medium_1_geometry.jpg)  
-`heat_fin_convective_medium_1_geometry.jpg`: fin, convective tip, medium mesh. Geometry step right after File > Import 3D model: the imported block in the 3D view and its face count in the left panel; nothing is set yet.
+`heat_fin_convective_medium_1_geometry.jpg`: fin, convective tip, medium mesh. Geometry step right after File > Import 3D model. In the picture: the imported block in the 3D view and the 'Geometry (1 body)' line of the outline; nothing is set yet.
 
 ![heat_fin_convective_medium_2_setup](img/heat_fin_convective_medium_2_setup.jpg)  
-`heat_fin_convective_medium_2_setup.jpg`: fin, convective tip, medium mesh. Setup step: the material and the conditions (Fixed temperature on 1 face(s); Convection to air on 5 face(s)). Look at the faces coloured in the 3D view and at the outline list on the left: each condition shows its face count.
+`heat_fin_convective_medium_2_setup.jpg`: fin, convective tip, medium mesh. Setup step. In the picture: the material line and the conditions listed under 'Supports and loads' in the outline (Fixed temperature, 1 face(s); Convection to air, 5 face(s)); the condition cards with their typed numbers are in the panel.
 
 ![heat_fin_convective_medium_3_mesh](img/heat_fin_convective_medium_3_mesh.jpg)  
-`heat_fin_convective_medium_3_mesh.jpg`: fin, convective tip, medium mesh. Mesh step after Generate mesh: 2,835 cells (min 0.42, mean 0.78, 0 poor cells). Look at the cell size on the surface and at the quality line.
+`heat_fin_convective_medium_3_mesh.jpg`: fin, convective tip, medium mesh. Mesh step after Generate mesh. In the picture: the mesh drawn on the block, coloured by cell quality (legend 0 to 1), and 'Mesh - 2,835 cells' in the outline. From the run's json, not visible here: the size line and the quality summary (min 0.42, mean 0.78, 0 poor cells).
 
 ![heat_fin_convective_medium_4_results](img/heat_fin_convective_medium_4_results.jpg)  
-`heat_fin_convective_medium_4_results.jpg`: fin, convective tip, medium mesh. Results, Summary: the temperature field and the heat through each condition (Convection to air: 5.62 W out at 79.83 C average, Fixed temperature: 5.62 W in at 100 C average); these are the numbers compared with the closed form.
+`heat_fin_convective_medium_4_results.jpg`: fin, convective tip, medium mesh. Results, Summary. In the picture: the temperature field with the Max and Min labels and the tiles Max temperature, Min temperature and Heat in / Heat out (these two read 0 W for a study that has fixed temperatures only: a known quirk, see ui_findings_heat.md; the heat is listed per condition lower in the panel). From the run's json: the per-condition heat (Convection to air: 5.62 W out, Fixed temperature: 5.62 W in), the numbers compared with the closed form.
 
 ![heat_fin_convective_medium_5_probe](img/heat_fin_convective_medium_5_probe.jpg)  
-`heat_fin_convective_medium_5_probe.jpg`: fin, convective tip, medium mesh. Results, Probe tab: the probes with the positions typed into their boxes; values read: A = 70.3682 °C at x = 50 mm.
+`heat_fin_convective_medium_5_probe.jpg`: fin, convective tip, medium mesh. Results, Probe tab. In the picture: the probe labels on the model and the probe list with the positions typed into the boxes. Values read (probe list): A = 70.3682 °C at x = 50 mm.
 
 ![heat_material_dialog](img/heat_material_dialog.jpg)  
 `heat_material_dialog.jpg`: Materials dialog of the Setup step with the aluminium 2024-T6 values typed into Name, Density, Specific heat and Conductivity (k = 177 W/(m K)) before 'Add the material'.
 
 ![heat_plate_cooling_coarse_1_geometry](img/heat_plate_cooling_coarse_1_geometry.jpg)  
-`heat_plate_cooling_coarse_1_geometry.jpg`: plane wall cooling (transient), coarse mesh. Geometry step right after File > Import 3D model: the imported block in the 3D view and its face count in the left panel; nothing is set yet.
+`heat_plate_cooling_coarse_1_geometry.jpg`: plane wall cooling (transient), coarse mesh. Geometry step right after File > Import 3D model. In the picture: the imported block in the 3D view and the 'Geometry (1 body)' line of the outline; nothing is set yet.
 
 ![heat_plate_cooling_coarse_2_setup](img/heat_plate_cooling_coarse_2_setup.jpg)  
-`heat_plate_cooling_coarse_2_setup.jpg`: plane wall cooling (transient), coarse mesh. Setup step: the material and the conditions (Convection to air on 1 face(s)). Look at the faces coloured in the 3D view and at the outline list on the left: each condition shows its face count.
+`heat_plate_cooling_coarse_2_setup.jpg`: plane wall cooling (transient), coarse mesh. Setup step. In the picture: the material line and the conditions listed under 'Supports and loads' in the outline (Convection to air, 1 face(s)); the condition cards with their typed numbers are in the panel.
 
 ![heat_plate_cooling_coarse_3_mesh](img/heat_plate_cooling_coarse_3_mesh.jpg)  
-`heat_plate_cooling_coarse_3_mesh.jpg`: plane wall cooling (transient), coarse mesh. Mesh step after Generate mesh: 16,521 cells (min 0.40, mean 0.82, 0 poor cells). Look at the cell size on the surface and at the quality line.
+`heat_plate_cooling_coarse_3_mesh.jpg`: plane wall cooling (transient), coarse mesh. Mesh step after Generate mesh. In the picture: the mesh drawn on the block, coloured by cell quality (legend 0 to 1), and 'Mesh - 16,521 cells' in the outline. From the run's json, not visible here: the size line and the quality summary (min 0.40, mean 0.82, 0 poor cells).
 
 ![heat_plate_cooling_coarse_4_results](img/heat_plate_cooling_coarse_4_results.jpg)  
-`heat_plate_cooling_coarse_4_results.jpg`: plane wall cooling (transient), coarse mesh. Results, Summary: the temperature field and the heat through each condition (Convection to air: 40.22 W out at 82.07 C average); these are the numbers compared with the closed form.
+`heat_plate_cooling_coarse_4_results.jpg`: plane wall cooling (transient), coarse mesh. Results, Summary. In the picture: the temperature field with the Max and Min labels and the tiles Max temperature, Min temperature and Heat in / Heat out (these two read 0 W for a study that has fixed temperatures only: a known quirk, see ui_findings_heat.md; the heat is listed per condition lower in the panel). From the run's json: the per-condition heat (Convection to air: 40.22 W out), the numbers compared with the closed form.
 
 ![heat_plate_cooling_coarse_5_probe_020](img/heat_plate_cooling_coarse_5_probe_020.jpg)  
-`heat_plate_cooling_coarse_5_probe_020.jpg`: plane wall cooling (transient), coarse mesh. Results, Probe tab at the 20 % position of the time slider (Time 5 s  (5 of 21)): A on the mid plane, B on the cooled face; values read: A = 190.875 C at x = 0 mm; B = 135.603 C at x = 10 mm.
+`heat_plate_cooling_coarse_5_probe_020.jpg`: plane wall cooling (transient), coarse mesh. Results, Probe tab with the time slider at 20 % (Time 5 s  (5 of 21)). In the picture: probe A on the mid plane and B on the cooled face with their values in the list. Values read: A = 190.875 C at x = 0 mm; B = 135.603 C at x = 10 mm.
 
 ![heat_plate_cooling_coarse_5_probe_050](img/heat_plate_cooling_coarse_5_probe_050.jpg)  
-`heat_plate_cooling_coarse_5_probe_050.jpg`: plane wall cooling (transient), coarse mesh. Results, Probe tab at the 50 % position of the time slider (Time 12.5 s  (11 of 21)): A on the mid plane, B on the cooled face; values read: A = 158.476 C at x = 0 mm; B = 110.381 C at x = 10 mm.
+`heat_plate_cooling_coarse_5_probe_050.jpg`: plane wall cooling (transient), coarse mesh. Results, Probe tab with the time slider at 50 % (Time 12.5 s  (11 of 21)). In the picture: probe A on the mid plane and B on the cooled face with their values in the list. Values read: A = 158.476 C at x = 0 mm; B = 110.381 C at x = 10 mm.
 
 ![heat_plate_cooling_coarse_5_probe_100](img/heat_plate_cooling_coarse_5_probe_100.jpg)  
-`heat_plate_cooling_coarse_5_probe_100.jpg`: plane wall cooling (transient), coarse mesh. Results, Probe tab at the 100 % position of the time slider (Time 25 s  (21 of 21)): A on the mid plane, B on the cooled face; values read: A = 115.236 C at x = 0 mm; B = 82.0743 C at x = 10 mm.
+`heat_plate_cooling_coarse_5_probe_100.jpg`: plane wall cooling (transient), coarse mesh. Results, Probe tab with the time slider at 100 % (Time 25 s  (21 of 21)). In the picture: probe A on the mid plane and B on the cooled face with their values in the list. Values read: A = 115.236 C at x = 0 mm; B = 82.0743 C at x = 10 mm.
 
 ![heat_plate_cooling_medium_1_geometry](img/heat_plate_cooling_medium_1_geometry.jpg)  
-`heat_plate_cooling_medium_1_geometry.jpg`: plane wall cooling (transient), medium mesh. Geometry step right after File > Import 3D model: the imported block in the 3D view and its face count in the left panel; nothing is set yet.
+`heat_plate_cooling_medium_1_geometry.jpg`: plane wall cooling (transient), medium mesh. Geometry step right after File > Import 3D model. In the picture: the imported block in the 3D view and the 'Geometry (1 body)' line of the outline; nothing is set yet.
 
 ![heat_plate_cooling_medium_2_setup](img/heat_plate_cooling_medium_2_setup.jpg)  
-`heat_plate_cooling_medium_2_setup.jpg`: plane wall cooling (transient), medium mesh. Setup step: the material and the conditions (Convection to air on 1 face(s)). Look at the faces coloured in the 3D view and at the outline list on the left: each condition shows its face count.
+`heat_plate_cooling_medium_2_setup.jpg`: plane wall cooling (transient), medium mesh. Setup step. In the picture: the material line and the conditions listed under 'Supports and loads' in the outline (Convection to air, 1 face(s)); the condition cards with their typed numbers are in the panel.
 
 ![heat_plate_cooling_medium_3_mesh](img/heat_plate_cooling_medium_3_mesh.jpg)  
-`heat_plate_cooling_medium_3_mesh.jpg`: plane wall cooling (transient), medium mesh. Mesh step after Generate mesh: 60,431 cells (min 0.39, mean 0.83, 0 poor cells). Look at the cell size on the surface and at the quality line.
+`heat_plate_cooling_medium_3_mesh.jpg`: plane wall cooling (transient), medium mesh. Mesh step after Generate mesh. In the picture: the mesh drawn on the block, coloured by cell quality (legend 0 to 1), and 'Mesh - 60,431 cells' in the outline. From the run's json, not visible here: the size line and the quality summary (min 0.39, mean 0.83, 0 poor cells).
 
 ![heat_plate_cooling_medium_4_results](img/heat_plate_cooling_medium_4_results.jpg)  
-`heat_plate_cooling_medium_4_results.jpg`: plane wall cooling (transient), medium mesh. Results, Summary: the temperature field and the heat through each condition (Convection to air: 40.23 W out at 82.09 C average); these are the numbers compared with the closed form.
+`heat_plate_cooling_medium_4_results.jpg`: plane wall cooling (transient), medium mesh. Results, Summary. In the picture: the temperature field with the Max and Min labels and the tiles Max temperature, Min temperature and Heat in / Heat out (these two read 0 W for a study that has fixed temperatures only: a known quirk, see ui_findings_heat.md; the heat is listed per condition lower in the panel). From the run's json: the per-condition heat (Convection to air: 40.23 W out), the numbers compared with the closed form.
 
 ![heat_plate_cooling_medium_5_probe_020](img/heat_plate_cooling_medium_5_probe_020.jpg)  
-`heat_plate_cooling_medium_5_probe_020.jpg`: plane wall cooling (transient), medium mesh. Results, Probe tab at the 20 % position of the time slider (Time 5 s  (5 of 21)): A on the mid plane, B on the cooled face; values read: A = 190.877 C at x = 0 mm; B = 135.551 C at x = 10 mm.
+`heat_plate_cooling_medium_5_probe_020.jpg`: plane wall cooling (transient), medium mesh. Results, Probe tab with the time slider at 20 % (Time 5 s  (5 of 21)). In the picture: probe A on the mid plane and B on the cooled face with their values in the list. Values read: A = 190.877 C at x = 0 mm; B = 135.551 C at x = 10 mm.
 
 ![heat_plate_cooling_medium_5_probe_050](img/heat_plate_cooling_medium_5_probe_050.jpg)  
-`heat_plate_cooling_medium_5_probe_050.jpg`: plane wall cooling (transient), medium mesh. Results, Probe tab at the 50 % position of the time slider (Time 12.5 s  (11 of 21)): A on the mid plane, B on the cooled face; values read: A = 158.441 C at x = 0 mm; B = 110.384 C at x = 10 mm.
+`heat_plate_cooling_medium_5_probe_050.jpg`: plane wall cooling (transient), medium mesh. Results, Probe tab with the time slider at 50 % (Time 12.5 s  (11 of 21)). In the picture: probe A on the mid plane and B on the cooled face with their values in the list. Values read: A = 158.441 C at x = 0 mm; B = 110.384 C at x = 10 mm.
 
 ![heat_plate_cooling_medium_5_probe_100](img/heat_plate_cooling_medium_5_probe_100.jpg)  
-`heat_plate_cooling_medium_5_probe_100.jpg`: plane wall cooling (transient), medium mesh. Results, Probe tab at the 100 % position of the time slider (Time 25 s  (21 of 21)): A on the mid plane, B on the cooled face; values read: A = 115.22 C at x = 0 mm; B = 82.0853 C at x = 10 mm.
+`heat_plate_cooling_medium_5_probe_100.jpg`: plane wall cooling (transient), medium mesh. Results, Probe tab with the time slider at 100 % (Time 25 s  (21 of 21)). In the picture: probe A on the mid plane and B on the cooled face with their values in the list. Values read: A = 115.22 C at x = 0 mm; B = 82.0853 C at x = 10 mm.
 
 ![heat_slab_conv_coarse_1_geometry](img/heat_slab_conv_coarse_1_geometry.jpg)  
-`heat_slab_conv_coarse_1_geometry.jpg`: wall with convection on one end, coarse mesh. Geometry step right after File > Import 3D model: the imported block in the 3D view and its face count in the left panel; nothing is set yet.
+`heat_slab_conv_coarse_1_geometry.jpg`: wall with convection on one end, coarse mesh. Geometry step right after File > Import 3D model. In the picture: the imported block in the 3D view and the 'Geometry (1 body)' line of the outline; nothing is set yet.
 
 ![heat_slab_conv_coarse_2_setup](img/heat_slab_conv_coarse_2_setup.jpg)  
-`heat_slab_conv_coarse_2_setup.jpg`: wall with convection on one end, coarse mesh. Setup step: the material and the conditions (Fixed temperature on 1 face(s); Convection to air on 1 face(s)). Look at the faces coloured in the 3D view and at the outline list on the left: each condition shows its face count.
+`heat_slab_conv_coarse_2_setup.jpg`: wall with convection on one end, coarse mesh. Setup step. In the picture: the material line and the conditions listed under 'Supports and loads' in the outline (Fixed temperature, 1 face(s); Convection to air, 1 face(s)); the condition cards with their typed numbers are in the panel.
 
 ![heat_slab_conv_coarse_3_mesh](img/heat_slab_conv_coarse_3_mesh.jpg)  
-`heat_slab_conv_coarse_3_mesh.jpg`: wall with convection on one end, coarse mesh. Mesh step after Generate mesh: 2,188 cells (min 0.40, mean 0.76, 0 poor cells). Look at the cell size on the surface and at the quality line.
+`heat_slab_conv_coarse_3_mesh.jpg`: wall with convection on one end, coarse mesh. Mesh step after Generate mesh. In the picture: the mesh drawn on the block, coloured by cell quality (legend 0 to 1), and 'Mesh - 2,188 cells' in the outline. From the run's json, not visible here: the size line and the quality summary (min 0.40, mean 0.76, 0 poor cells).
 
 ![heat_slab_conv_coarse_4_results](img/heat_slab_conv_coarse_4_results.jpg)  
-`heat_slab_conv_coarse_4_results.jpg`: wall with convection on one end, coarse mesh. Results, Summary: the temperature field and the heat through each condition (Convection to air: 7.2 W out at 60 C average, Fixed temperature: 7.2 W in at 100 C average); these are the numbers compared with the closed form.
+`heat_slab_conv_coarse_4_results.jpg`: wall with convection on one end, coarse mesh. Results, Summary. In the picture: the temperature field with the Max and Min labels and the tiles Max temperature, Min temperature and Heat in / Heat out (these two read 0 W for a study that has fixed temperatures only: a known quirk, see ui_findings_heat.md; the heat is listed per condition lower in the panel). From the run's json: the per-condition heat (Convection to air: 7.2 W out, Fixed temperature: 7.2 W in), the numbers compared with the closed form.
 
 ![heat_slab_conv_coarse_5_probe](img/heat_slab_conv_coarse_5_probe.jpg)  
-`heat_slab_conv_coarse_5_probe.jpg`: wall with convection on one end, coarse mesh. Results, Probe tab: the probes with the positions typed into their boxes; values read: A = 90 °C at x = 25 mm; B = 70 °C at x = 75 mm; C = 60 °C at x = 100 mm.
+`heat_slab_conv_coarse_5_probe.jpg`: wall with convection on one end, coarse mesh. Results, Probe tab. In the picture: the probe labels on the model and the probe list with the positions typed into the boxes. Values read (probe list): A = 90 °C at x = 25 mm; B = 70 °C at x = 75 mm; C = 60 °C at x = 100 mm.
 
 ![heat_slab_conv_fine_1_geometry](img/heat_slab_conv_fine_1_geometry.jpg)  
-`heat_slab_conv_fine_1_geometry.jpg`: wall with convection on one end, fine mesh. Geometry step right after File > Import 3D model: the imported block in the 3D view and its face count in the left panel; nothing is set yet.
+`heat_slab_conv_fine_1_geometry.jpg`: wall with convection on one end, fine mesh. Geometry step right after File > Import 3D model. In the picture: the imported block in the 3D view and the 'Geometry (1 body)' line of the outline; nothing is set yet.
 
 ![heat_slab_conv_fine_2_setup](img/heat_slab_conv_fine_2_setup.jpg)  
-`heat_slab_conv_fine_2_setup.jpg`: wall with convection on one end, fine mesh. Setup step: the material and the conditions (Fixed temperature on 1 face(s); Convection to air on 1 face(s)). Look at the faces coloured in the 3D view and at the outline list on the left: each condition shows its face count.
+`heat_slab_conv_fine_2_setup.jpg`: wall with convection on one end, fine mesh. Setup step. In the picture: the material line and the conditions listed under 'Supports and loads' in the outline (Fixed temperature, 1 face(s); Convection to air, 1 face(s)); the condition cards with their typed numbers are in the panel.
 
 ![heat_slab_conv_fine_3_mesh](img/heat_slab_conv_fine_3_mesh.jpg)  
-`heat_slab_conv_fine_3_mesh.jpg`: wall with convection on one end, fine mesh. Mesh step after Generate mesh: 23,546 cells (min 0.38, mean 0.81, 0 poor cells). Look at the cell size on the surface and at the quality line.
+`heat_slab_conv_fine_3_mesh.jpg`: wall with convection on one end, fine mesh. Mesh step after Generate mesh. In the picture: the mesh drawn on the block, coloured by cell quality (legend 0 to 1), and 'Mesh - 23,546 cells' in the outline. From the run's json, not visible here: the size line and the quality summary (min 0.38, mean 0.81, 0 poor cells).
 
 ![heat_slab_conv_fine_4_results](img/heat_slab_conv_fine_4_results.jpg)  
-`heat_slab_conv_fine_4_results.jpg`: wall with convection on one end, fine mesh. Results, Summary: the temperature field and the heat through each condition (Convection to air: 7.2 W out at 60 C average, Fixed temperature: 7.2 W in at 100 C average); these are the numbers compared with the closed form.
+`heat_slab_conv_fine_4_results.jpg`: wall with convection on one end, fine mesh. Results, Summary. In the picture: the temperature field with the Max and Min labels and the tiles Max temperature, Min temperature and Heat in / Heat out (these two read 0 W for a study that has fixed temperatures only: a known quirk, see ui_findings_heat.md; the heat is listed per condition lower in the panel). From the run's json: the per-condition heat (Convection to air: 7.2 W out, Fixed temperature: 7.2 W in), the numbers compared with the closed form.
 
 ![heat_slab_conv_fine_5_probe](img/heat_slab_conv_fine_5_probe.jpg)  
-`heat_slab_conv_fine_5_probe.jpg`: wall with convection on one end, fine mesh. Results, Probe tab: the probes with the positions typed into their boxes; values read: A = 90 °C at x = 25 mm; B = 70 °C at x = 75 mm; C = 60 °C at x = 100 mm.
+`heat_slab_conv_fine_5_probe.jpg`: wall with convection on one end, fine mesh. Results, Probe tab. In the picture: the probe labels on the model and the probe list with the positions typed into the boxes. Values read (probe list): A = 90 °C at x = 25 mm; B = 70 °C at x = 75 mm; C = 60 °C at x = 100 mm.
 
 ![heat_slab_fixed_coarse_1_geometry](img/heat_slab_fixed_coarse_1_geometry.jpg)  
-`heat_slab_fixed_coarse_1_geometry.jpg`: wall, both ends at a fixed temperature, coarse mesh. Geometry step right after File > Import 3D model: the imported block in the 3D view and its face count in the left panel; nothing is set yet.
+`heat_slab_fixed_coarse_1_geometry.jpg`: wall, both ends at a fixed temperature, coarse mesh. Geometry step right after File > Import 3D model. In the picture: the imported block in the 3D view and the 'Geometry (1 body)' line of the outline; nothing is set yet.
 
 ![heat_slab_fixed_coarse_2_setup](img/heat_slab_fixed_coarse_2_setup.jpg)  
-`heat_slab_fixed_coarse_2_setup.jpg`: wall, both ends at a fixed temperature, coarse mesh. Setup step: the material and the conditions (Fixed temperature on 1 face(s); Fixed temperature 2 on 1 face(s)). Look at the faces coloured in the 3D view and at the outline list on the left: each condition shows its face count.
+`heat_slab_fixed_coarse_2_setup.jpg`: wall, both ends at a fixed temperature, coarse mesh. Setup step. In the picture: the material line and the conditions listed under 'Supports and loads' in the outline (Fixed temperature, 1 face(s); Fixed temperature 2, 1 face(s)); the condition cards with their typed numbers are in the panel.
 
 ![heat_slab_fixed_coarse_3_mesh](img/heat_slab_fixed_coarse_3_mesh.jpg)  
-`heat_slab_fixed_coarse_3_mesh.jpg`: wall, both ends at a fixed temperature, coarse mesh. Mesh step after Generate mesh: 2,217 cells (min 0.29, mean 0.76, 0 poor cells). Look at the cell size on the surface and at the quality line.
+`heat_slab_fixed_coarse_3_mesh.jpg`: wall, both ends at a fixed temperature, coarse mesh. Mesh step after Generate mesh. In the picture: the mesh drawn on the block, coloured by cell quality (legend 0 to 1), and 'Mesh - 2,217 cells' in the outline. From the run's json, not visible here: the size line and the quality summary (min 0.29, mean 0.76, 0 poor cells).
 
 ![heat_slab_fixed_coarse_4_results](img/heat_slab_fixed_coarse_4_results.jpg)  
-`heat_slab_fixed_coarse_4_results.jpg`: wall, both ends at a fixed temperature, coarse mesh. Results, Summary: the temperature field and the heat through each condition (Fixed temperature: 53.44 W in at 100 C average, Fixed temperature 2: 53.44 W out at 20 C average); these are the numbers compared with the closed form.
+`heat_slab_fixed_coarse_4_results.jpg`: wall, both ends at a fixed temperature, coarse mesh. Results, Summary. In the picture: the temperature field with the Max and Min labels and the tiles Max temperature, Min temperature and Heat in / Heat out (these two read 0 W for a study that has fixed temperatures only: a known quirk, see ui_findings_heat.md; the heat is listed per condition lower in the panel). From the run's json: the per-condition heat (Fixed temperature: 53.44 W in, Fixed temperature 2: 53.44 W out), the numbers compared with the closed form.
 
 ![heat_slab_fixed_coarse_5_probe](img/heat_slab_fixed_coarse_5_probe.jpg)  
-`heat_slab_fixed_coarse_5_probe.jpg`: wall, both ends at a fixed temperature, coarse mesh. Results, Probe tab: the probes with the positions typed into their boxes; values read: A = 80 °C at x = 25 mm; B = 60 °C at x = 50 mm; C = 40 °C at x = 75 mm.
+`heat_slab_fixed_coarse_5_probe.jpg`: wall, both ends at a fixed temperature, coarse mesh. Results, Probe tab. In the picture: the probe labels on the model and the probe list with the positions typed into the boxes. Values read (probe list): A = 80 °C at x = 25 mm; B = 60 °C at x = 50 mm; C = 40 °C at x = 75 mm.
 
 ![heat_slab_fixed_fine_1_geometry](img/heat_slab_fixed_fine_1_geometry.jpg)  
-`heat_slab_fixed_fine_1_geometry.jpg`: wall, both ends at a fixed temperature, fine mesh. Geometry step right after File > Import 3D model: the imported block in the 3D view and its face count in the left panel; nothing is set yet.
+`heat_slab_fixed_fine_1_geometry.jpg`: wall, both ends at a fixed temperature, fine mesh. Geometry step right after File > Import 3D model. In the picture: the imported block in the 3D view and the 'Geometry (1 body)' line of the outline; nothing is set yet.
 
 ![heat_slab_fixed_fine_2_setup](img/heat_slab_fixed_fine_2_setup.jpg)  
-`heat_slab_fixed_fine_2_setup.jpg`: wall, both ends at a fixed temperature, fine mesh. Setup step: the material and the conditions (Fixed temperature on 1 face(s); Fixed temperature 2 on 1 face(s)). Look at the faces coloured in the 3D view and at the outline list on the left: each condition shows its face count.
+`heat_slab_fixed_fine_2_setup.jpg`: wall, both ends at a fixed temperature, fine mesh. Setup step. In the picture: the material line and the conditions listed under 'Supports and loads' in the outline (Fixed temperature, 1 face(s); Fixed temperature 2, 1 face(s)); the condition cards with their typed numbers are in the panel.
 
 ![heat_slab_fixed_fine_3_mesh](img/heat_slab_fixed_fine_3_mesh.jpg)  
-`heat_slab_fixed_fine_3_mesh.jpg`: wall, both ends at a fixed temperature, fine mesh. Mesh step after Generate mesh: 23,605 cells (min 0.40, mean 0.82, 0 poor cells). Look at the cell size on the surface and at the quality line.
+`heat_slab_fixed_fine_3_mesh.jpg`: wall, both ends at a fixed temperature, fine mesh. Mesh step after Generate mesh. In the picture: the mesh drawn on the block, coloured by cell quality (legend 0 to 1), and 'Mesh - 23,605 cells' in the outline. From the run's json, not visible here: the size line and the quality summary (min 0.40, mean 0.82, 0 poor cells).
 
 ![heat_slab_fixed_fine_4_results](img/heat_slab_fixed_fine_4_results.jpg)  
-`heat_slab_fixed_fine_4_results.jpg`: wall, both ends at a fixed temperature, fine mesh. Results, Summary: the temperature field and the heat through each condition (Fixed temperature: 53.44 W in at 100 C average, Fixed temperature 2: 53.44 W out at 20 C average); these are the numbers compared with the closed form.
+`heat_slab_fixed_fine_4_results.jpg`: wall, both ends at a fixed temperature, fine mesh. Results, Summary. In the picture: the temperature field with the Max and Min labels and the tiles Max temperature, Min temperature and Heat in / Heat out (these two read 0 W for a study that has fixed temperatures only: a known quirk, see ui_findings_heat.md; the heat is listed per condition lower in the panel). From the run's json: the per-condition heat (Fixed temperature: 53.44 W in, Fixed temperature 2: 53.44 W out), the numbers compared with the closed form.
 
 ![heat_slab_fixed_fine_5_probe](img/heat_slab_fixed_fine_5_probe.jpg)  
-`heat_slab_fixed_fine_5_probe.jpg`: wall, both ends at a fixed temperature, fine mesh. Results, Probe tab: the probes with the positions typed into their boxes; values read: A = 80 °C at x = 25 mm; B = 60 °C at x = 50 mm; C = 40 °C at x = 75 mm.
+`heat_slab_fixed_fine_5_probe.jpg`: wall, both ends at a fixed temperature, fine mesh. Results, Probe tab. In the picture: the probe labels on the model and the probe list with the positions typed into the boxes. Values read (probe list): A = 80 °C at x = 25 mm; B = 60 °C at x = 50 mm; C = 40 °C at x = 75 mm.
 
 <!-- images:end -->

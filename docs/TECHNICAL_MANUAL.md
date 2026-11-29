@@ -1007,11 +1007,12 @@ The reference is the repo's own port of the paper's appendix code (`simwb/topopt
 | model | tets | radius used | window | published | port, point load | port, patch load | vs published | vs patch port |
 |---|---|---|---|---|---|---|---|---|
 | 150 x 50 | 56,435 | 4.5 (4.2 element sizes) | 191.25 | 191.49 | 191.49 | 182.89 | -0.13 % | +4.6 % |
+| 150 x 50, 0.9 mm | 69,775 | 4.5 (4.5 element sizes) | 191.57 | 191.49 | 191.49 | 182.89 | +0.04 % | +4.7 % |
 | 60 x 20, 1 mm | 9,967 | 3.2 (typed 3.0 raised by the 3-element-size floor) | 184.76 | - | 215.04 | 194.67 | - | -5.1 % |
 | 60 x 20, 0.5 mm | 51,685 | 1.8 (the paper's, 3.3 element sizes) | 180.61 | 189.14 | 189.14 | 173.49 | -4.5 % | +4.1 % |
 | 300 x 100 | 216,905 | 9 | refused: 369 million filter links | 193.24 | - | - | not run | |
 
-The loading alone explains the solid beam (window 114.06 / 115.22 / 121.32 against the patch-loaded port 114.73 / 114.73 / 121.57, point-loaded 125.88 / 125.88 / 129.13). The optimised compliance agrees with the like-for-like port to about 5 % in both directions: that is the accuracy shown; the -0.13 % against the printed value is not a result on its own (it is a point-load number against a patch-loaded model). The causes of the remaining 4 to 5 % (the window's projection, grey material, linear tetrahedra with 3 to 4 elements per radius) were not separated.
+The loading alone explains the solid beam (window 114.06 / 115.22 / 121.32 against the patch-loaded port 114.73 / 114.73 / 121.57, point-loaded 125.88 / 125.88 / 129.13). The optimised compliance agrees with the like-for-like port to about 5 % in both directions: that is the accuracy shown; the -0.13 % against the printed value is not a result on its own (it is a point-load number against a patch-loaded model). The remaining 4 to 5 % is not the mesh at 150 x 50 (a finer 0.9 mm mesh moves the compliance by +0.17 % and leaves the +4.7 % against the patch-loaded port), so it is the optimiser's setup (the window's projection, grey material, stopping); that was not separated further, and at 60 x 20 (3 to 3.3 elements per radius) the mesh does matter.
 
 ## Literature benchmark: electronics cooling (conjugate heat transfer), the differentially heated cavity
 
@@ -1022,19 +1023,22 @@ The Electronics cooling module of issue #64. Full write-up: `docs/benchmarks/cht
 outer faces carry "Wall at fixed temperature" (T_mean +- dT/2, dT typed so that Ra = g beta dT L^3/(nu alpha) with the solver's own air), the front and back faces of the air "Open side / symmetry (slip, adiabatic)", air flow natural, laminar. Nu = Q/(k dT depth) from the heat each plate gives
 to the air (a new line of the Results summary, six digits); the largest speed from the line plot of the Velocity along the horizontal mid line.
 
-| Ra | L / depth (mm) | dT (K) | cell (mm) | cells | Q hot plate (W) | Nu hot | Nu cold | reference | error | largest speed on the horizontal mid line, u L/alpha | reference Vmax | error |
+| Ra | L / depth (mm) | dT (K) | cell (mm) | cells | Q hot plate (W) | Nu, mean of the plates | hot-cold spread | reference | error of Nu | largest speed on the horizontal mid line (u L/alpha) | reference | error of the speed |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1e3 | 17 / 4 | 2.0126 | 1.7 | 9,445 | 0.000235093 | 1.1341 | 1.1339 | 1.118 | +1.44 % | 3.25 | 3.697 | -12.0 % |
-| 1e3 | 17 / 4 | 2.0126 | 1.2 | 21,992 | 0.0002338 | 1.1279 | 1.1277 | 1.118 | +0.88 % | 3.31 | 3.697 | -10.4 % |
-| 1e4 | 36 / 9 | 2.1193 | 1.5 | 67,388 | 0.00110609 | 2.2521 | 2.2400 | 2.243 | +0.40 % | 18.57 | 19.617 | -5.3 % |
-| 1e4 | 36 / 9 | 2.1193 | 1 | 194,634 | 0.00106013 | 2.1585 | 2.1332 | 2.243 | -3.77 % | 18.55 | 19.617 | -5.4 % |
-| 1e5 | 78 / 10 | 2.0836 | 2 | 115,097 | 0.00262305 | 4.8890 | 4.8908 | 4.519 | +8.19 % | 71.87 | 68.59 | +4.8 % |
-| 1e5 | 78 / 20 | 2.0836 | 3 | 72,579 | 0.00525565 | 4.8979 | 4.9199 | 4.519 | +8.38 % | 70.33 | 68.59 | +2.5 % |
-| 1e5 | 78 / 20 | 2.0836 | 2 | 214,457 | 0.00522995 | 4.8740 | 4.8903 | 4.519 | +7.85 % | 72.14 | 68.59 | +5.2 % |
-| 1e5 | 98 / 25 | 1.0506 | 2.5 | 208,810 | 0.00328195 | 4.8527 | 4.8507 | 4.519 | +7.38 % | 72.18 | 68.59 | +5.2 % |
+| 1e3 | 17 / 4 | 2.0126 | 1.7 | 9,445 | 0.000235093 | 1.1340 | 0.01 % | 1.118 | +1.43 % | 3.25 | 3.697 | -12.0 % |
+| 1e3 | 17 / 4 | 2.0126 | 1.2 | 21,992 | 0.0002338 | 1.1278 | 0.01 % | 1.118 | +0.88 % | 3.31 | 3.697 | -10.4 % |
+| 1e3 | 17 / 4 | 2.0126 | 0.9 | 42,443 | 0.00023258 | 1.1221 | 0.01 % | 1.118 | +0.36 % | 3.23 | 3.697 | -12.7 % |
+| 1e4 | 36 / 9 | 2.1193 | 1.5 | 67,388 | 0.00110609 | 2.2460 | 0.54 % | 2.243 | +0.13 % | 18.57 | 19.62 | -5.3 % |
+| 1e4 | 36 / 9 | 2.1193 | 1 | 194,634 | 0.00106013 | 2.1458 | 1.18 % | 2.243 | -4.33 % | 18.55 | 19.62 | -5.4 % |
+| 5e4 | 78 / 20 | 1.0418 | 2 | 214,957 | 0.00207291 | 3.8638 | 0.01 % | ~3.66 | +5.57 % | 49.47 | ~47.06 | +5.1 % |
+| 1e5 | 78 / 10 | 2.0836 | 2 | 115,097 | 0.00262305 | 4.8899 | 0.04 % | 4.519 | +8.21 % | 71.87 | 68.59 | +4.8 % |
+| 1e5 | 78 / 20 | 2.0836 | 3 | 72,579 | 0.00525565 | 4.9089 | 0.45 % | 4.519 | +8.63 % | 70.33 | 68.59 | +2.5 % |
+| 1e5 | 78 / 20 | 2.0836 | 2 | 214,457 | 0.00522995 | 4.8821 | 0.33 % | 4.519 | +8.04 % | 72.14 | 68.59 | +5.2 % |
+| 1e5 | 98 / 25 | 1.0506 | 2.5 | 208,810 | 0.00328195 | 4.8517 | 0.04 % | 4.519 | +7.36 % | 72.18 | 68.59 | +5.2 % |
+| 2e5 | 78 / 20 | 4.1672 | 2 | 214,564 | 0.0129448 | 6.0414 | 0.32 % | ~5.523 | +9.39 % | 103.88 | ~97.33 | +6.7 % |
 
-Nusselt number: +0.9 to +1.4 % at Ra 1e3, +0.4 % and -3.8 % at 1e4 (the finer mesh is not closer and its two plates differ by 1.2 % in heat), **+7.4 to +8.4 % at 1e5**. The 1e5 excess does not change with a finer mesh (3 and 2 mm), with half the depth, or with half the temperature difference in a larger cavity (L = 98 mm, dT = 1.05 K): not mesh, not
-three dimensionality, at most 0.5 % non-Boussinesq; the cause was not found. The largest speed is -5 % (1e4), +2.5 to +5 % (1e5) and -10 to -12 % (1e3, closer to the paper on the finer mesh) off the paper's maximum. The Probe cannot be used on the air of this study (the drawn surface has no air faces) and a vertical line cannot be typed (its ends slide onto the surface), so the largest horizontal speed
+Nusselt number (mean of the two plates, whose heats agree to 0.0 to 1.2 %): within about 4 % of the paper up to Ra 1e4 (+1.4, +0.9, +0.4 % at 1e3 on three meshes; +0.1 and -4.3 % at 1e4, the finer mesh not closer), but +8 % at 1e5 (+7.4 to +8.6 %) and +9 % at 2e5. That statement is for Nu only. The largest speed (line plot along the horizontal mid line) is -5 % at 1e4, -10 to -13 % at 1e3 (it does not approach the paper with refinement), +2.5 to +5 % at 1e5 and +6.7 % at 2e5: the speed is not within 4 % anywhere below 1e5.
+At fixed L = 78 mm, depth 20 mm and 2 mm cells only dT changed: Nu error +5.6 % (dT 1.04 K, Ra 5e4), +8.0 % (2.08 K, 1e5), +9.4 % (4.17 K, 2e5; references interpolated for 5e4 and 2e5), so the error grows with Ra, and since Ra and dT move together this cannot separate a numerical effect from a non-Boussinesq one; at constant Ra, L = 98 mm / dT = 1.05 K gives +7.4 % against +8.0 % (an indication of under 1 %). The 1e5 excess does not change with a finer mesh (3 and 2 mm) or with half the depth; the cause was not found. The Probe cannot be used on the air of this study (the drawn surface has no air faces) and a vertical line cannot be typed (its ends slide onto the surface), so the largest horizontal speed
 and the profiles are not compared.
 
 **Defects found and fixed** (`tests/test_cht_air_body.py`, `tests/test_qt_flow_results.py`): choosing "a body is the air" went back to the air box when no body encloses the others (`Project.set_domain`); a study with no heat-generating part was refused by the Setup check and by `write_cht` even with walls at two

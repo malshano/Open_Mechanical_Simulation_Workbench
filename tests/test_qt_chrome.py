@@ -116,3 +116,11 @@ def test_the_log_dock_tabs_can_be_chosen_by_id(ctl):
     assert ctl.widget_do("log.tab.messages")["value"] == {"checked": True} and ctl.win.logdock.stack.currentIndex() == 0
     ctl.widget_do("log.tab.solver", "click")
     assert ctl.win.logdock.stack.currentIndex() == 1 and ctl.widget_do("log.tab.messages")["value"] == {"checked": False}
+
+
+def test_the_switcher_shows_the_whole_name_of_a_long_study_in_its_tip(ctl):
+    """A long name is cut off in the box (the benchmark's 'Heated cavity Ra 100000' read 'Heated cavity Ra 10000'): the box and the item carry the whole name as a tip."""
+    name = "Heated cavity Ra 100000 with a long name"
+    ctl.do("study.new", {"name": name, "study": "heat_conduction"})
+    box = ctl.win.project_box
+    assert box.toolTip() == name and box.itemData(box.currentIndex(), 3) == name          # 3 = Qt.ToolTipRole

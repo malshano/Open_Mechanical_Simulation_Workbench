@@ -121,9 +121,11 @@ def _studies(win):
     cur = 0
     for p in win.engine.workspace_list():
         box.addItem(p["name"], p["id"])
+        box.setItemData(box.count() - 1, p["name"], Qt.ToolTipRole)             # (a long name is cut off in the box: the whole name is in the tip)
         if p["id"] == win.engine.pid:
             cur = box.count() - 1
     box.setCurrentIndex(cur)
+    box.setToolTip(box.itemText(cur) if cur else "Switch to another study")
     box.blockSignals(False)
 
 
