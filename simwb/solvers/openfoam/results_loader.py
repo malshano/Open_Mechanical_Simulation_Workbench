@@ -590,6 +590,8 @@ def _load_cht(case, project, meta):
                 pT[p["name"]] = {"T_mean": float((v * A).sum() / A.sum()), "area_m2": float(A.sum())}
         summary["solids"][r]["interfaces"] = pT
     pm, tt, cf, pv = raw["air"]
+    for r, sol in summary["solids"].items():               # heat each part gives to the air through its surface (W; negative: it takes heat from the air)
+        sol["heat_to_air_W"] = _patch_integral(pm, pv, "wallHeatFlux", [f"{meta.get('fluid_region', 'air')}_to_{r}"])
 
     def patch_avg(field, names):
         tot = a_tot = 0.0

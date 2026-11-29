@@ -1618,6 +1618,10 @@ class ResultsPanel(_Panel):
             lay.addWidget(_h("Parts"))
             self._temp_bars(lay, [{"label": b.get("label") or k, "T_max": b["T_max"], "heat_W": b.get("heat_W")} for k, b in s["solids"].items()],
                             s.get("room_T") if s.get("natural") else s.get("inlet_T", 0))
+            for k, b in s["solids"].items():                      # (what each part gives to the air, or takes from it: the only heat flow of a cavity with walls at two temperatures)
+                q = b.get("heat_to_air_W")
+                if q is not None and abs(q) > 0:
+                    lay.addWidget(wid(_muted(f"{b.get('label') or k}: {abs(q):.4g} W {'into the air' if q > 0 else 'taken from the air'}"), f"results.part_heat.{k}"))
             lay.addWidget(_h("Where the heat goes" + (" (no fan)" if s.get("natural") else "")))
             if s.get("natural"):
                 parts = [{"label": "Warm air rising out of the openings", "v": s.get("heat_carried_by_air_W") or 0}]

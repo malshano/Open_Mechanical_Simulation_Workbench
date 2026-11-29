@@ -94,3 +94,23 @@ def test_the_wall_heat_flux_function_passes_the_case_file_check_with_several_coo
 
     for walls in ([], ["wall_a"], ["wall_a", "wall_b"], ["wall_a", "wall_b", "wall_c"]):
         advanced.check_safe("system/controlDict", "functions\n{\n" + cases.wall_heat_flux_function(walls) + "\n}\n")
+
+
+def test_a_cooling_run_is_not_stopped_while_the_air_speed_is_still_changing():
+    """With walls held at fixed temperatures the hottest part's temperature never changes, so the stop test ("key outputs stable") passed at iteration 600
+    and a heated cavity was stopped with the flow still developing (Nusselt number 36 % low). The largest air speed has to settle too."""
+    from simwb.solvers.openfoam.runner import monitor_outputs
+
+    def log(speed_of_it, n=1500):
+        out = []
+        for it in range(1, n + 1):
+            out.append(f"Time = {it}\n")
+            if it % 10 == 0:
+                out.append(f"fieldMinMax body_1 write:\n    min/max(T) = 293.15 294.21\n")
+                out.append(f"fieldMinMax air_U write:\n    min/max(mag(U)) = 1e-05 {speed_of_it(it):.8g}\n")
+        return "".join(out)
+
+    meta = {"study": "cht_enclosure", "T_initial_C": 20.0}
+    assert not monitor_outputs(log(lambda it: 0.012 * (1 - 0.5 ** (it / 700))), meta)["stable"]       # still growing at iteration 1500 (time constant 700)
+    assert monitor_outputs(log(lambda it: 0.012 * (1 - 0.5 ** (it / 100))), meta)["stable"]            # settled
+    assert monitor_outputs(log(lambda it: 0.012).replace("fieldMinMax air_U", "fieldMinMax other"), meta)["stable"] is True   # (a log without the record: as before)

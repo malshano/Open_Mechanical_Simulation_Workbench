@@ -1746,6 +1746,17 @@ snGradSchemes { default corrected; }
         writeInterval   10;
         log             true;
     }}""")
+    funcs.append("""    air_U
+    {
+        type            fieldMinMax;
+        libs            (fieldFunctionObjects);
+        region          air;
+        fields          (U);
+        location        false;
+        writeControl    timeStep;
+        writeInterval   10;
+        log             true;
+    }""")
     for pn in out_patches + in_patches:
         funcs.append(f"""    flow_{pn}
     {{

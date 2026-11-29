@@ -275,6 +275,7 @@ RE_RES = re.compile(r"Solving for (\w+), Initial residual = ([0-9.eE+-]+)")
 RE_REGION = re.compile(r"Solving for (fluid|solid) region (\w+)")
 RE_MAXT = re.compile(r"min/max\(T\) = ([0-9.eE+-]+) ([0-9.eE+-]+)")
 RE_FMM = re.compile(r"^fieldMinMax (\w+) write:\s*\n\s*min/max\(T\) = ([0-9.eE+-]+) ([0-9.eE+-]+)", re.M)
+RE_FMM_U = re.compile(r"^fieldMinMax air_U write:\s*\n\s*min/max\(mag\(U\)\) = ([0-9.eE+-]+) ([0-9.eE+-]+)", re.M)
 RE_FORCE = re.compile(r"Sum of forces\s*\n\s*Total\s*:\s*\(([^)]*)\)")
 RE_VISCOUS = re.compile(r"Sum of forces\s*\n\s*Total\s*:\s*\([^)]*\)\s*\n\s*Pressure\s*:\s*\([^)]*\)\s*\n\s*Viscous\s*:\s*\(([^)]*)\)")
 RE_MOMENT = re.compile(r"Sum of moments\s*\n\s*Total\s*:\s*\(([^)]*)\)")
@@ -282,6 +283,25 @@ RE_MOMENT = re.compile(r"Sum of moments\s*\n\s*Total\s*:\s*\(([^)]*)\)")
 
 RE_WAVG = re.compile(r"^surfaceFieldValue flow_(\w+) write:\s*\n(?:\s+.*\n)*?\s+weightedAverage\(\w+\) of p = ([0-9.eE+-]+)",
                      re.M)
+
+
+def _speed_stable(text, it, window):
+    """The largest air speed changed < 1 % over the window (half-window means)? Walls held at fixed temperatures keep the hottest part's temperature constant from the
+    first iteration, so that test alone stopped a heated cavity at iteration 600 with the flow still developing. Logs without the air-speed record pass."""
+    pos_t = [(m.start(), float(m.group(1))) for m in RE_TIME.finditer(text)]
+    rows = [(m.start(), float(m.group(2))) for m in RE_FMM_U.finditer(text)]
+    if not pos_t or not rows:
+        return True, ""
+    import bisect
+    starts = [q for q, _ in pos_t]
+    ser = [(pos_t[max(bisect.bisect_right(starts, q) - 1, 0)][1], v) for q, v in rows]
+    first = [v for t, v in ser if it - window < t <= it - window / 2]
+    second = [v for t, v in ser if it - window / 2 < t <= it]
+    if not first or not second:
+        return False, ""
+    a, b = sum(first) / len(first), sum(second) / len(second)
+    ch = abs(b - a) / max(abs(b), 1e-12)
+    return ch < 0.01 or b < 1e-6, f"largest air speed changed by {ch * 100:.2f} %"
 
 
 def _dp_stable(text, meta, it, window):
@@ -402,7 +422,10 @@ def _monitor_steady(text: str, meta: dict, window: int = 300) -> dict:
                     out["dp_check"] = dp_txt
                     if dp_band is not None:
                         out["dp_band_percent"] = dp_band
-                    if ok and ok_prev and dp_ok:
+                    sp_ok, sp_txt = _speed_stable(text, it, window)
+                    if sp_txt:
+                        out["speed_check"] = sp_txt
+                    if ok and ok_prev and dp_ok and sp_ok:
                         out["stable"] = True
                         out["reason"] = (f"hottest part changed by {dT:.3f} K over the last {window} iterations"
                                          + (f" (about {abs(rem):.3f} K still to come)" if rem is not None else "")
