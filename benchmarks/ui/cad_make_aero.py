@@ -5,7 +5,7 @@ them through the window's import dialog; nothing else is made here. Millimetres.
 
   flat_plate_1000x500.step   sharp flat plate along x: 1000 mm long, 500 mm wide (y), 4 mm thick with 50 mm wedges at both ends (half angle 2.3 degrees), as in
                              benchmarks/mesh_benchmark.py, so Blasius applies within a percent or two
-  cylinder_d10_span20.step   circular cylinder, diameter 10 mm, axis along y, 20 mm long (the span), centred on the origin
+  cylinder_d10_span100.step   circular cylinder, diameter 10 mm, axis along y, 100 mm long (the span), centred on the origin
   naca0012_c1000_span50.step  NACA 0012 airfoil, chord 1000 mm, closed trailing edge (the 4-digit formula with the last coefficient -0.1036), 50 mm span (y)
 """
 import math
@@ -25,7 +25,7 @@ def flat_plate(L=1000.0, B=500.0, h=2.0, w=50.0):
     occ.extrude([(2, s)], 0, B, 0)
 
 
-def cylinder(D=10.0, span=20.0):
+def cylinder(D=10.0, span=100.0):
     gmsh.model.occ.addCylinder(0, -span / 2, 0, 0, span, 0, D / 2)
 
 
@@ -50,7 +50,7 @@ def main():
     OUT.mkdir(exist_ok=True)
     gmsh.initialize()
     gmsh.option.setNumber("General.Terminal", 0)
-    for name, fn in (("flat_plate_1000x500.step", flat_plate), ("cylinder_d10_span20.step", cylinder), ("naca0012_c1000_span50.step", naca0012)):
+    for name, fn in (("flat_plate_1000x500.step", flat_plate), ("cylinder_d10_span100.step", cylinder), ("naca0012_c1000_span50.step", naca0012)):
         gmsh.clear()
         fn()
         gmsh.model.occ.synchronize()

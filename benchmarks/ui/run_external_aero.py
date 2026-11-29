@@ -102,9 +102,11 @@ def mesh_options(ui, preset=None, smart=None, layers=None, edge=None):
     if smart is not None:
         ui.toggle("mesh.smart", smart)
     if layers:
-        open_section(ui, "mesh.layers.toggle", "mesh.layers.n")
-        ui.type_into("mesh.layers.n", layers[0])
-        ui.type_into("mesh.layers.growth", layers[1])
+        def layer_block():
+            open_section(ui, "mesh.layers.toggle", "mesh.layers.n")
+            ui.type_into("mesh.layers.n", layers[0])
+            ui.type_into("mesh.layers.growth", layers[1])
+        retry(layer_block)
     if edge:
         def edge_block():
             open_section(ui, "mesh.edges.toggle", "mesh.edges.on")
@@ -183,7 +185,7 @@ def mesh_tour_after(ui, key, shots_to, report_dir=None, cut="y"):
     out["verdict"] = plain(ui, "mesh.verdict")
     if ui.exists("mesh.layers.summary", patience=0.5):
         out["layers_summary"] = plain(ui, "mesh.layers.summary")
-    if ui.exists("mesh.layers.show", patience=0.5):
+    if ui.exists("mesh.layers.show", patience=0.5) and ui.find("mesh.layers.show").isEnabled():
         ui.toggle("mesh.layers.show", True)
         ui.wait_ms(1200)
         ui.shot(f"aero_{key}_4c_layers", folder=shots_to)
@@ -290,9 +292,9 @@ def run_plate(ui, presets):
 
 
 def run_cylinder(ui, res, presets):
-    """Circular cylinder D = 10 mm, steady laminar flow at Re = res. A 20 mm long cylinder in an air box 21.2 mm wide (the box must enclose the part with a
+    """Circular cylinder D = 10 mm, steady laminar flow at Re = res. A 100 mm long cylinder in an air box 105 mm wide (the box must enclose the part with a
     gap of 2 % of its largest size): slip walls on the two sides of the box and on the two ends of the cylinder make it a slice of an endless cylinder."""
-    D, span = 0.010, 0.020
+    D, span = 0.010, 0.100
     out = {}
     refs = {20: 2.045, 40: 1.522}
     for re_ in res:
@@ -304,17 +306,18 @@ def run_cylinder(ui, res, presets):
             last = i == len(presets) - 1
             if not started:
                 flows.new_study(ui, "external_aero", f"Cylinder Re {re_}")
-                flows.import_model(ui, CAD / "cylinder_d10_span20.step")
+                flows.import_model(ui, CAD / "cylinder_d10_span100.step")
                 flows.hide_side_panels(ui)
-                set_air_volume(ui, {"min.0": -200, "max.0": 400, "min.1": -10.6, "max.1": 10.6, "min.2": -200, "max.2": 200})
+                set_air_volume(ui, {"min.0": -200, "max.0": 400, "min.1": -52.5, "max.1": 52.5, "min.2": -200, "max.2": 200})
                 ui.click("viewbar.iso")
                 ui.toggle("view.air_box", True)
                 ui.click("geometry.air.showall")
                 ui.shot(f"aero_{key}_1_geometry_air", folder=IMG)
-                set_settings(ui, turbulence="laminar", speed=round(U, 6), iterations=1500, turbulence_intensity=0.1)
+                set_settings(ui, turbulence="laminar", speed=round(U, 6), iterations=1500, turbulence_intensity=0.1, n_procs=int(os.environ.get('AERO_BENCH_PROCS', '0')))
                 slip_walls(ui, key)
                 started = True
-            mesh_options(ui, preset=preset, smart=True, layers=(10, 1.2))
+            mode = os.environ.get('AERO_BENCH_PLAIN', '')     # '' smart + layers, '1' neither, '2' smart without layers
+            mesh_options(ui, preset=preset, smart=mode != '1', layers=None if mode else (10, 1.2))
             r = {"preset": preset, "U_m_s": U}
             r["before"] = mesh_tour_before(ui, f"{key}_{preset}", IMG if i == 0 else TMP, budget_mb=4000 if i == 0 else None)
             st = flows.generate_mesh(ui, timeout=3600)
@@ -339,11 +342,11 @@ def slip_walls(ui, key):
     ui.click_step("Setup")
     ui.toggle("view.air_box", True)
     ui.click("viewbar.iso")
-    sides = [flows.face_where(ui, 1, -0.0106, tol=1e-4), flows.face_where(ui, 1, 0.0106, tol=1e-4)]
-    flows.add_condition(ui, sides, "Slip wall", face_names=["side face y = -10.6 mm of the air box", "side face y = +10.6 mm of the air box"])
+    sides = [flows.face_where(ui, 1, -0.0525, tol=1e-4), flows.face_where(ui, 1, 0.0525, tol=1e-4)]
+    flows.add_condition(ui, sides, "Slip wall", face_names=["side face y = -52.5 mm of the air box", "side face y = +52.5 mm of the air box"])
     ui.toggle("view.air_box", False)
-    caps = [flows.face_where(ui, 1, -0.0100, tol=1e-4), flows.face_where(ui, 1, 0.0100, tol=1e-4)]
-    flows.add_condition(ui, caps, "Slip wall", face_names=["end face y = -10 mm of the cylinder", "end face y = +10 mm of the cylinder"])
+    caps = [flows.face_where(ui, 1, -0.0500, tol=1e-4), flows.face_where(ui, 1, 0.0500, tol=1e-4)]
+    flows.add_condition(ui, caps, "Slip wall", face_names=["end face y = -50 mm of the cylinder", "end face y = +50 mm of the cylinder"])
     ui.toggle("view.air_box", True)
     ui.click("viewbar.iso")
     ui.shot(f"aero_{key}_2_setup", folder=IMG)

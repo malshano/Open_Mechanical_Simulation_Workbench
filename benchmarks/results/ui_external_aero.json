@@ -172,6 +172,99 @@
           "Cf_total_drag_error_pct": 7.085968911682254
         }
       ]
+    },
+    "cylinder": {
+      "40": {
+        "reference_Cd": 1.522,
+        "Re": 40,
+        "U_m_s": 0.06064,
+        "runs": [
+          {
+            "preset": "quick",
+            "U_m_s": 0.06064,
+            "before": {
+              "size_preview_text": "Walls 0.25 mm, near the body 0.75 mm, far away 50 mm, growing by 1.3 from the walls. Finer where: Near field, Wake. The curvature of the faces and narrow gaps are decided by the mesher and not drawn.",
+              "estimate_text": "About 1.1 million cells (490,000 to 1.6 million), about 4.1 GB of memory (range 1.9 GB to 6.4 GB).",
+              "estimate_detail": "Making the mesh needs about 1.3 GB; running the simulation on it about 4.1 GB (from earlier runs). The estimate is for the tetrahedral mesh, before the wall layers.",
+              "budget_mb": 4000,
+              "budget_state": null,
+              "budget_changes": null
+            },
+            "cells": 515696,
+            "nodes": 108305,
+            "mesh_text": "515,696 cells \u00b7 108,305 nodes \u00b7 near-wall 0.25 mm, bulk 0.817 mm quality: min 0.30, mean 0.80, 0 poor cells",
+            "after": {
+              "verdict": "\u2713 Good: no poor cells",
+              "layers_summary": "No layers: the cells next to the walls are as big as the surface cells.",
+              "mesh_report": "C:\\Users\\malsh\\AppData\\Local\\Temp\\aero_cylinder_re40_quick_mesh_report.html",
+              "mesh_report_kb": 215
+            },
+            "solve_seconds": 176.7,
+            "drag_N_card": 5.41e-08,
+            "cda_card_text": "DRAG AREA CDA 0.244 cm\u00b2 Cd 0.024, on the projected frontal area",
+            "Cd_card": 0.024,
+            "lift_N_card": 1.11e-08,
+            "force_bars": [
+              "",
+              "",
+              ""
+            ],
+            "walls_verdict": "\u2713 100 % of the wall has y+ below 5",
+            "walls_0_text": "Layers: not known for this mesh y+ mean 0, 95 % of the wall below 0, highest 0",
+            "convergence": "\u2713 Converged after 502 iterations. Key outputs stable: total force changed by 0.0000 N, moment by 0.00000 N\u00b7m and friction force by 0.00000 N (limit 0.00000 N) between the last two 100-iteration windows; both below the tolerance (0.2 % of the total load). Residuals plateau above 1e-3, which usually means some local unsteadiness (e.g. vortex shedding behind fins); the averaged quantities are still meaningful.",
+            "summary": {
+              "drag_N": 5.4122033e-08,
+              "pressure_force_N": [
+                -2.4954454e-08,
+                2.9767311e-13,
+                2.9123304e-09
+              ],
+              "viscous_force_N": [
+                -2.9167578e-08,
+                -1.0293423e-10,
+                8.1463037e-09
+              ],
+              "aero_force_N": [
+                -5.4122033e-08,
+                -1.0263656e-10,
+                1.1058634e-08
+              ],
+              "Cd_ref_projected_area": 0.024494909467688945,
+              "ref_area_m2": 0.00099812144482,
+              "yPlus": {
+                "mean": 0.015869841530917125,
+                "max": 0.17073629
+              },
+              "speed_m_s": 0.06064,
+              "coefficients": {
+                "CD": 0.024494909467688945,
+                "CL": 0.005004990087240567,
+                "CS": 4.6451936594381525e-05,
+                "A_ref_m2": 0.00099812144482,
+                "L_ref_m": 0.10000020000000001,
+                "lift_N": 1.1058634e-08,
+                "side_force_N": 1.0263656e-10,
+                "A_ref_source": "projected frontal area",
+                "Cm": -0.0003827914811546911,
+                "Cl": 3.31855951980853e-05,
+                "Cn": -3.4591952439628855e-06
+              },
+              "convergence": {
+                "converged": true,
+                "iterations": 502,
+                "residuals_converged": false,
+                "outputs_stable": true
+              }
+            },
+            "Cd": 0.024448894428624787,
+            "Cd_error_pct": -98.39363374319154,
+            "reference_Cd": 1.522,
+            "q_Pa": 0.0022136801792,
+            "A_ref_m2": 0.001,
+            "Re": 40.0
+          }
+        ]
+      }
     }
   }
 }
