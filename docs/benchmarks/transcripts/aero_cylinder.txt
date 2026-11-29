@@ -1,0 +1,209 @@
+1. Start the Simulation Workbench window
+2. click 'New study… (home.new.external_aero)'
+3. type Cylinder Re 40 into 'Name (newstudy.name)'
+4. click 'Create study (newstudy.create)'
+5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-aero\benchmarks\ui\cad\cylinder_d10_span100.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. click '✦ Claude (chrome.claude)'
+9. click the menu 'View'
+10. press Escape
+11. click the step tab 'Geometry'
+12. type -200 into '0 (geometry.air.size.min.0)'
+13. type 400 into '0 (geometry.air.size.max.0)'
+14. type -52.5 into '1 (geometry.air.size.min.1)'
+15. type 52.5 into '1 (geometry.air.size.max.1)'
+16. type -200 into '2 (geometry.air.size.min.2)'
+17. type 200 into '2 (geometry.air.size.max.2)'
+18. click 'Apply (geometry.air.apply)'
+19. click 'Iso (viewbar.iso)'
+20. click 'Air box (view.air_box)' to turn it on
+21. click 'Show all (geometry.air.showall)'
+22. (picture of the window saved: aero_cylinder_re40_1_geometry_air.jpg)
+23. click the step tab 'Setup'
+24. choose 'laminar' in the box 'Flow model (setup.setting.turbulence)'
+25. type 0.06064 into 'Flow speed [m/s] (setup.setting.speed)'
+26. type 1500 into 'Max iterations (setup.setting.iterations)'
+27. type 0.1 into 'Free-stream turbulence [%] (setup.setting.turbulence_intensity)'
+28. type 0 into 'CPU cores (setup.setting.n_procs)'
+29. click the step tab 'Setup'
+30. click 'Iso (viewbar.iso)'
+31. click the side face y = -52.5 mm of the air box in the 3D view
+32. click the view button 'Iso' to turn the model
+33. click the view button 'X' to turn the model
+34. click the view button 'X' to turn the model
+35. click the view button 'Y' to turn the model
+36. click the side face y = +52.5 mm of the air box in the 3D view with Ctrl held
+37. choose 'Slip wall (frictionless)' in the box 'Add (setup.bc.add)'
+38. click 'Air box (view.air_box)' to turn it off
+39. click the view button 'Iso' to turn the model
+40. click the end face y = -50 mm of the cylinder in the 3D view
+41. click the view button 'Iso' to turn the model
+42. click the view button 'X' to turn the model
+43. click the view button 'X' to turn the model
+44. click the view button 'Y' to turn the model
+45. click the end face y = +50 mm of the cylinder in the 3D view with Ctrl held
+46. choose 'Slip wall (frictionless)' in the box 'Add (setup.bc.add)'
+47. click 'Air box (view.air_box)' to turn it on
+48. click 'Iso (viewbar.iso)'
+49. (picture of the window saved: aero_cylinder_re40_2_setup.jpg)
+50. click the step tab 'Mesh'
+51. click 'Quick (mesh.preset.quick)'
+52. click 'Smart sizing (recommended) (mesh.smart)' to turn it on
+53. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it on
+54. click 'Fit (viewbar.fit)'
+55. (picture of the window saved: aero_cylinder_re40_quick_3a_size_preview.jpg)
+56. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it off
+57. click 'MB (mesh.budget.mb)'
+58. type 5000 into 'Value (mesh.budget.value)'
+59. (picture of the window saved: aero_cylinder_re40_quick_3b_budget.jpg)
+60. click 'Generate mesh (mesh.generate)'
+61. click 'Fit (viewbar.fit)'
+62. click 'Y (mesh.cut.y)'
+63. click 'Cell size (mesh.color.size)'
+64. (picture of the window saved: aero_cylinder_re40_quick_4_mesh_cut_size.jpg)
+65. click 'Quality (mesh.color.quality)'
+66. click 'Off (mesh.cut.off)'
+67. click the step tab 'Solve'
+68. click 'Run the simulation (solve.run)'
+69. click the step tab 'Results'
+70. click 'Summary (results.tab.summary)'
+71. click 'Fit (viewbar.fit)'
+72. (picture of the window saved: aero_cylinder_re40_5_results_quick.jpg)
+73. click 'Show y+ on the walls (results.walls.show)'
+74. (picture of the window saved: aero_cylinder_re40_6_yplus_quick.jpg)
+75. click the step tab 'Mesh'
+76. click 'Medium (mesh.preset.medium)'
+77. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it on
+78. click 'Fit (viewbar.fit)'
+79. (picture of the window saved: aero_cylinder_re40_medium_3a_size_preview.jpg)
+80. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it off
+81. click 'MB (mesh.budget.mb)'
+82. type 5000 into 'Value (mesh.budget.value)'
+83. (picture of the window saved: aero_cylinder_re40_medium_3b_budget.jpg)
+84. click 'Regenerate mesh (mesh.generate)'
+85. click 'Fit (viewbar.fit)'
+86. click 'Y (mesh.cut.y)'
+87. click 'Cell size (mesh.color.size)'
+88. (picture of the window saved: aero_cylinder_re40_medium_4_mesh_cut_size.jpg)
+89. click 'Quality (mesh.color.quality)'
+90. (the save dialog opens) type the path C:\Users\malsh\AppData\Local\Temp\aero_cylinder_re40_medium_mesh_report.html into the 'File name' box and press Save
+91. click 'Mesh report (HTML) (mesh.export.html)'
+92. click 'Off (mesh.cut.off)'
+93. click the step tab 'Solve'
+94. click 'Run the simulation (solve.run)'
+95. click the step tab 'Results'
+96. click 'Summary (results.tab.summary)'
+97. click 'Fit (viewbar.fit)'
+98. (picture of the window saved: aero_cylinder_re40_5_results_medium.jpg)
+99. click 'Show y+ on the walls (results.walls.show)'
+100. (picture of the window saved: aero_cylinder_re40_6_yplus_medium.jpg)
+101. click 'Display (results.tab.display)'
+102. choose 'Velocity' in the box 'Field (results.field)'
+103. click 'Y (viewbar.y)'
+104. click 'Fit (viewbar.fit)'
+105. (picture of the window saved: aero_cylinder_re40_7_velocity_medium.jpg)
+106. click the menu 'File'
+107. click the menu item 'New study'
+108. click 'New study… (home.new.external_aero)'
+109. type Cylinder Re 20 into 'Name (newstudy.name)'
+110. click 'Create study (newstudy.create)'
+111. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-aero\benchmarks\ui\cad\cylinder_d10_span100.step into the 'File name' box and press Open
+112. click the menu 'File'
+113. click the menu item 'Import 3D model'
+114. click the menu 'View'
+115. press Escape
+116. click the step tab 'Geometry'
+117. type -200 into '0 (geometry.air.size.min.0)'
+118. type 400 into '0 (geometry.air.size.max.0)'
+119. type -52.5 into '1 (geometry.air.size.min.1)'
+120. type 52.5 into '1 (geometry.air.size.max.1)'
+121. type -200 into '2 (geometry.air.size.min.2)'
+122. type 200 into '2 (geometry.air.size.max.2)'
+123. click 'Apply (geometry.air.apply)'
+124. click 'Iso (viewbar.iso)'
+125. click 'Air box (view.air_box)' to turn it on
+126. click 'Show all (geometry.air.showall)'
+127. (picture of the window saved: aero_cylinder_re20_1_geometry_air.jpg)
+128. click the step tab 'Setup'
+129. choose 'laminar' in the box 'Flow model (setup.setting.turbulence)'
+130. type 0.03032 into 'Flow speed [m/s] (setup.setting.speed)'
+131. type 1500 into 'Max iterations (setup.setting.iterations)'
+132. type 0.1 into 'Free-stream turbulence [%] (setup.setting.turbulence_intensity)'
+133. type 0 into 'CPU cores (setup.setting.n_procs)'
+134. click the step tab 'Setup'
+135. click 'Iso (viewbar.iso)'
+136. click the view button 'Iso' to turn the model
+137. click the view button 'X' to turn the model
+138. click the side face y = -52.5 mm of the air box in the 3D view
+139. click the side face y = +52.5 mm of the air box in the 3D view with Ctrl held
+140. choose 'Slip wall (frictionless)' in the box 'Add (setup.bc.add)'
+141. click 'Air box (view.air_box)' to turn it off
+142. click the view button 'Iso' to turn the model
+143. click the end face y = -50 mm of the cylinder in the 3D view
+144. click the view button 'Iso' to turn the model
+145. click the view button 'X' to turn the model
+146. click the view button 'X' to turn the model
+147. click the view button 'Y' to turn the model
+148. click the view button 'Y' to turn the model
+149. click the end face y = +50 mm of the cylinder in the 3D view with Ctrl held
+150. choose 'Slip wall (frictionless)' in the box 'Add (setup.bc.add)'
+151. click 'Air box (view.air_box)' to turn it on
+152. click 'Iso (viewbar.iso)'
+153. (picture of the window saved: aero_cylinder_re20_2_setup.jpg)
+154. click the step tab 'Mesh'
+155. click 'Quick (mesh.preset.quick)'
+156. click 'Smart sizing (recommended) (mesh.smart)' to turn it on
+157. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it on
+158. click 'Fit (viewbar.fit)'
+159. (picture of the window saved: aero_cylinder_re20_quick_3a_size_preview.jpg)
+160. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it off
+161. click 'MB (mesh.budget.mb)'
+162. type 5000 into 'Value (mesh.budget.value)'
+163. (picture of the window saved: aero_cylinder_re20_quick_3b_budget.jpg)
+164. click 'Generate mesh (mesh.generate)'
+165. click 'Fit (viewbar.fit)'
+166. click 'Y (mesh.cut.y)'
+167. click 'Cell size (mesh.color.size)'
+168. (picture of the window saved: aero_cylinder_re20_quick_4_mesh_cut_size.jpg)
+169. click 'Quality (mesh.color.quality)'
+170. click 'Off (mesh.cut.off)'
+171. click the step tab 'Solve'
+172. click 'Run the simulation (solve.run)'
+173. click the step tab 'Results'
+174. click 'Summary (results.tab.summary)'
+175. click 'Fit (viewbar.fit)'
+176. (picture of the window saved: aero_cylinder_re20_5_results_quick.jpg)
+177. click 'Show y+ on the walls (results.walls.show)'
+178. (picture of the window saved: aero_cylinder_re20_6_yplus_quick.jpg)
+179. click the step tab 'Mesh'
+180. click 'Medium (mesh.preset.medium)'
+181. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it on
+182. click 'Fit (viewbar.fit)'
+183. (picture of the window saved: aero_cylinder_re20_medium_3a_size_preview.jpg)
+184. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it off
+185. click 'MB (mesh.budget.mb)'
+186. type 5000 into 'Value (mesh.budget.value)'
+187. (picture of the window saved: aero_cylinder_re20_medium_3b_budget.jpg)
+188. click 'Regenerate mesh (mesh.generate)'
+189. click 'Fit (viewbar.fit)'
+190. click 'Y (mesh.cut.y)'
+191. click 'Cell size (mesh.color.size)'
+192. (picture of the window saved: aero_cylinder_re20_medium_4_mesh_cut_size.jpg)
+193. click 'Quality (mesh.color.quality)'
+194. (the save dialog opens) type the path C:\Users\malsh\AppData\Local\Temp\aero_cylinder_re20_medium_mesh_report.html into the 'File name' box and press Save
+195. click 'Mesh report (HTML) (mesh.export.html)'
+196. click 'Off (mesh.cut.off)'
+197. click the step tab 'Solve'
+198. click 'Run the simulation (solve.run)'
+199. click the step tab 'Results'
+200. click 'Summary (results.tab.summary)'
+201. click 'Fit (viewbar.fit)'
+202. (picture of the window saved: aero_cylinder_re20_5_results_medium.jpg)
+203. click 'Show y+ on the walls (results.walls.show)'
+204. (picture of the window saved: aero_cylinder_re20_6_yplus_medium.jpg)
+205. click 'Display (results.tab.display)'
+206. choose 'Velocity' in the box 'Field (results.field)'
+207. click 'Y (viewbar.y)'
+208. click 'Fit (viewbar.fit)'
+209. (picture of the window saved: aero_cylinder_re20_7_velocity_medium.jpg)

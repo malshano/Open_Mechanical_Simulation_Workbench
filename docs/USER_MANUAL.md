@@ -1250,3 +1250,18 @@ steps a person takes; the complete, numbered record of the real run is in `docs/
 
 Know before you start: a clamped end has a stress singularity (the maximum stress rises with refinement there), so compare with a formula at points one part-depth away from a clamp or a load; a free-free modal solve stops
 with "eigen-solution is inaccurate" on fine meshes (issue #66); give one condition per support face when you use CalculiX (issue #68).
+
+
+## Reproducing a benchmark through the interface: external aerodynamics
+
+The benchmarks of the External aerodynamics study (laminar flat plate against Blasius, circular cylinder at Re = 20 and 40 against Dennis and Chang; `docs/benchmarks/external_aero.md` has the numbers, every picture and the limits) were run only with the mouse and the keyboard. The steps:
+
+1. **New study.** Start screen, **New study...** on the **External aerodynamics** card, name, **Create study**. File > **Import 3D model...** and type the path of the STEP file.
+2. **Air volume (Geometry step).** Press **Air box** (over the 3D view) and **Show all** to see it. To set your own box type the six sizes (x from / to, y, z, mm) and press **Apply**; the box must enclose the part with a gap of 2 % of its largest size.
+3. **Setup.** Choose the **Flow model** (laminar for a low Reynolds number), type the **Flow speed** (m/s; any value above 0 works) and **Max iterations**. For a slice of a long body click the faces to treat as frictionless (Ctrl-click for more) and choose **Slip wall (frictionless)** in **Add boundary condition**; hide the air box to click a face of the part.
+4. **Mesh.** Press a preset. Open **Advanced sizes and defeaturing** and tick **Show the planned cell sizes** to see the sizes before meshing. **Wall layers** and **Edge refinement** (tick **Refine sharp edges**, type the factor) are sections of the same panel. Under **Memory budget** press **MB** and type a limit: the estimate and what the program coarsened are listed. **Generate mesh**, then the **Cut through the mesh** buttons, the colour buttons (**Cell size**, **Quality**) and **Mesh report (HTML)** for the report.
+5. **Solve.** Step **Solve**, **Run the simulation**.
+6. **Read the result.** Results > **Summary**: the **Drag force** card and the line under **Drag area** (Cd on the reference area; set another **Reference area** in Setup to get Cd on, for example, the wetted area), the **Wall layers and y+** block and **Show y+ on the walls**. **Display** > **Field** > Velocity for the wake.
+
+Compare your number with the published one and write down the error. Read the limits first: the drag card is friction plus pressure; a Cd 7 % above the textbook value with a small air box is the box, not necessarily the mesh.
+

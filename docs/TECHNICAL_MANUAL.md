@@ -972,3 +972,22 @@ a part-depth away); the probe point's Z box does not match the clicked z; the Vi
 
 **Pitfall found while building the driver.** Waiting with `QTest.qWait` spins the event loop and, in Python, starves the solver / mesher threads of the interpreter lock: a solve of one second ran for minutes.
 `UI.wait_ms` therefore processes events in short slices with real `time.sleep` between them. Anything that drives the real window from a script in the same process has to do the same.
+
+
+## Literature benchmarks: external aerodynamics
+
+Issue #64. Full write-up with every picture described, the steps, tables and limits: `docs/benchmarks/external_aero.md`; the numbers: `benchmarks/results/ui_external_aero.json`; the runs: `benchmarks/ui/run_external_aero.py`
+(plate and cylinder; it uses the driver of the section on static structural and vibration, and takes `C:\Github\simwb_solver.lock` around each solve). Version 0.4.0b5 plus the low-speed fix below.
+
+| benchmark | reference | measured | error |
+|---|---|---|---|
+| laminar flat plate, Re_L = 1.98e5 (1 m x 0.5 m, sharp), friction force, coarse / medium mesh | Cf = 1.328 / sqrt(Re_L) = 0.002985 (Blasius) | 0.002911 / 0.003087 | -2.5 % / +3.4 % (drag card incl. wedge pressure: +2.0 % / +7.5 %) |
+| circular cylinder, steady Re = 40, two meshes | Cd = 1.522 (Dennis and Chang 1970) | 1.637 / 1.639 | +7.6 % / +7.7 % |
+| circular cylinder, steady Re = 20, two meshes | Cd = 2.045 (Dennis and Chang 1970) | 2.186 / 2.187 | +6.9 % / +6.9 % |
+| NACA 0012, low angle of attack | Abbott and von Doenhoff; Ladson | not run (needs Re of 3e6, wall layers that crash the solver on the slab models, time) | |
+
+Findings: (1) **fixed**, `tests/test_aero_low_speed.py`: below 1 m/s a body without rotors got the hover boundary (open, ambient pressure) instead of the free stream, so the flow decayed and the drag was 60 times too small
+with the run flagged converged; (2) open: Smart sizing with wall layers on the cylinder slab gives a mesh that passes checkMesh and stops `simpleFoam` in the first iteration; (3) the cylinder reads 7 % high at both Reynolds numbers with no mesh
+dependence (blockage 2.5 % and the far-field distance are the likely cause, untested); the "two meshes" are the same size class (the memory budget coarsened the bulk) and are not a convergence study; (4) the plate scatters about 1.5 % between rebuilds of the same
+mesh settings and the finer mesh keeps fewer wall layers; (5) the cell estimate of the Mesh step was 38 to 88 % above the real count in these runs. `tests/test_benchmark_aero_images.py` checks that every picture file of this benchmark is described in the document and that every named picture exists.
+

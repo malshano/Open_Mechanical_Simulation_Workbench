@@ -22,75 +22,75 @@
             "budget_state": "\u2713 Budget on: the mesh fits. The mesh fits the budget of 5.9 GB: about 140,000 cells, about 870 MB.",
             "budget_changes": null
           },
-          "cells": 101135,
-          "nodes": 19962,
-          "mesh_text": "101,135 cells \u00b7 19,962 nodes \u00b7 near-wall 25 mm, bulk 100 mm quality: min 0.11, mean 0.81, 0 poor cells",
+          "cells": 101324,
+          "nodes": 19990,
+          "mesh_text": "101,324 cells \u00b7 19,990 nodes \u00b7 near-wall 25 mm, bulk 100 mm quality: min 0.10, mean 0.81, 0 poor cells",
           "after": {
-            "verdict": "\u26a0 Acceptable: no cell below 0.1, the worst is 0.11",
+            "verdict": "\u26a0 Acceptable: no cell below 0.1, the worst is 0.1",
             "layers_summary": "12 layers, growing by 1.2: the first is 0.3691 mm (automatic), all together 14.611 mm. The boundary layer is about 11.24 mm thick: 10.7 of the layers lie inside it (a laminar boundary layer needs about ten). \u26a0 The thinnest part is 4 mm and a layer grows from each side of it: 4 layers of this growth fit, more run into each other and are removed."
           },
-          "solve_seconds": 89.2,
-          "drag_N_card": 0.0166,
-          "cda_card_text": "DRAG AREA CDA 30.6 cm\u00b2 Cd 1.532, on the projected frontal area",
-          "Cd_card": 1.532,
-          "lift_N_card": 0.00225,
+          "solve_seconds": 69.7,
+          "drag_N_card": 0.0165,
+          "cda_card_text": "DRAG AREA CDA 30.4 cm\u00b2 Cd 1.522, on the projected frontal area",
+          "Cd_card": 1.522,
+          "lift_N_card": 0.000631,
           "force_bars": [
             "",
             "",
             ""
           ],
-          "walls_verdict": "\u2713 90 % of the wall has y+ below 5",
-          "walls_0_text": "Layers: 8.08 of 12 layers, first 0.369 mm, 12 mm in all, 83 % of the planned thickness y+ mean 2, 95 % of the wall below 9, highest 21",
-          "convergence": "\u2713 Converged after 504 iterations. Key outputs stable: total force changed by 0.0000 N, moment by 0.00000 N\u00b7m and friction force by 0.00000 N (limit 0.00016 N) between the last two 100-iteration windows; both below the tolerance (0.2 % of the total load).",
+          "walls_verdict": "\u2713 91 % of the wall has y+ below 5",
+          "walls_0_text": "Layers: 8.16 of 12 layers, first 0.369 mm, 12 mm in all, 83 % of the planned thickness y+ mean 2, 95 % of the wall below 8, highest 23",
+          "convergence": "\u2713 Converged after 510 iterations. Key outputs stable: total force changed by 0.0000 N, moment by 0.00000 N\u00b7m and friction force by 0.00000 N (limit 0.00016 N) between the last two 100-iteration windows; both below the tolerance (0.2 % of the total load).",
           "summary": {
-            "drag_N": 0.016604478,
+            "drag_N": 0.016497365,
             "pressure_force_N": [
-              -0.00072910418,
-              1.9489933e-06,
-              0.0022549185
+              -0.00072322204,
+              -2.3275774e-06,
+              0.00063069398
             ],
             "viscous_force_N": [
-              -0.015875374,
-              -4.0080883e-07,
-              -2.9172686e-06
+              -0.015774143,
+              -3.4128043e-06,
+              8.9831775e-08
             ],
             "aero_force_N": [
-              -0.016604478,
-              1.5481845e-06,
-              0.0022520012
+              -0.016497365,
+              -5.7403816e-06,
+              0.00063078382
             ],
-            "Cd_ref_projected_area": 1.5323438538205978,
+            "Cd_ref_projected_area": 1.5224589331856773,
             "ref_area_m2": 0.002,
             "yPlus": {
-              "mean": 4.238889249110487,
-              "max": 20.977937
+              "mean": 4.164158285339127,
+              "max": 23.139893
             },
             "speed_m_s": 3.0,
             "coefficients": {
-              "CD": 1.5323438538205978,
-              "CL": 0.20782587670727207,
-              "CS": -0.00014287416943521594,
+              "CD": 1.5224589331856773,
+              "CL": 0.058211869693613874,
+              "CS": 0.0005297509782207457,
               "A_ref_m2": 0.002,
               "L_ref_m": 1.0000002000000001,
-              "lift_N": 0.0022520012,
-              "side_force_N": -1.5481845e-06,
+              "lift_N": 0.00063078382,
+              "side_force_N": 5.7403816e-06,
               "A_ref_source": "projected frontal area",
-              "Cm": -0.07378432171415816,
-              "Cl": -0.002939642176929445,
-              "Cn": -0.0009321734016051867
+              "Cm": -0.019059795006793303,
+              "Cl": 0.016266342261681714,
+              "Cn": 0.0002661675455114152
             },
             "convergence": {
               "converged": true,
-              "iterations": 504,
+              "iterations": 510,
               "residuals_converged": false,
               "outputs_stable": true
             }
           },
-          "Cf_total_drag": 0.003063861203396087,
-          "Cf_total_drag_exact": 0.0030646877076411956,
-          "Cf_viscous": 0.0029301170173495756,
-          "Cf_viscous_error_pct": -1.8482795791576825,
-          "Cf_total_drag_error_pct": 2.659507888760712
+          "Cf_total_drag": 0.003045404208194906,
+          "Cf_total_drag_exact": 0.0030449178663713547,
+          "Cf_viscous": 0.0029114328165374677,
+          "Cf_viscous_error_pct": -2.4741543969681095,
+          "Cf_total_drag_error_pct": 1.9972667831692796
         },
         {
           "preset": "medium",
@@ -99,77 +99,77 @@
             "estimate_text": "About 240,000 cells (130,000 to 340,000), about 950 MB of memory (range 760 MB to 1.3 GB).",
             "estimate_detail": "Making the mesh needs about 920 MB; running the simulation on it about 950 MB (from earlier runs). The estimate is for the tetrahedral mesh, before the wall layers."
           },
-          "cells": 169263,
-          "nodes": 33752,
-          "mesh_text": "169,263 cells \u00b7 33,752 nodes \u00b7 near-wall 15.625 mm, bulk 62.5 mm quality: min 0.11, mean 0.81, 0 poor cells",
+          "cells": 170064,
+          "nodes": 33904,
+          "mesh_text": "170,064 cells \u00b7 33,904 nodes \u00b7 near-wall 15.625 mm, bulk 62.5 mm quality: min 0.10, mean 0.81, 0 poor cells",
           "after": {
-            "verdict": "\u26a0 Acceptable: no cell below 0.1, the worst is 0.11",
+            "verdict": "\u26a0 Acceptable: no cell below 0.1, the worst is 0.1",
             "layers_summary": "12 layers, growing by 1.2: the first is 0.3691 mm (automatic), all together 14.611 mm. The boundary layer is about 11.24 mm thick: 10.7 of the layers lie inside it (a laminar boundary layer needs about ten). \u26a0 The thinnest part is 4 mm and a layer grows from each side of it: 4 layers of this growth fit, more run into each other and are removed.",
-            "mesh_report": null,
-            "mesh_report_kb": null
+            "mesh_report": "C:\\Users\\malsh\\AppData\\Local\\Temp\\aero_plate_medium_mesh_report.html",
+            "mesh_report_kb": 300
           },
-          "solve_seconds": 103.3,
-          "drag_N_card": 0.0173,
-          "cda_card_text": "DRAG AREA CDA 32 cm\u00b2 Cd 1.598, on the projected frontal area",
-          "Cd_card": 1.598,
-          "lift_N_card": -9.07e-05,
+          "solve_seconds": 97.3,
+          "drag_N_card": 0.0174,
+          "cda_card_text": "DRAG AREA CDA 32.1 cm\u00b2 Cd 1.604, on the projected frontal area",
+          "Cd_card": 1.604,
+          "lift_N_card": -0.00163,
           "force_bars": [
             "",
             "",
             ""
           ],
-          "walls_verdict": "\u2713 82 % of the wall has y+ below 5",
-          "walls_0_text": "Layers: 6.64 of 12 layers, first 0.369 mm, 10.5 mm in all, 72 % of the planned thickness y+ mean 3, 95 % of the wall below 11, highest 26",
-          "convergence": "\u2713 Converged after 508 iterations. Key outputs stable: total force changed by 0.0000 N, moment by 0.00000 N\u00b7m and friction force by 0.00000 N (limit 0.00017 N) between the last two 100-iteration windows; both below the tolerance (0.2 % of the total load).",
+          "walls_verdict": "\u26a0 78 % of the wall has y+ below 5: a laminar run wants the first cell inside the viscous sub-layer",
+          "walls_0_text": "Layers: 5.88 of 12 layers, first 0.369 mm, 10.1 mm in all, 70 % of the planned thickness y+ mean 3, 95 % of the wall below 11, highest 23",
+          "convergence": "\u2713 Converged after 510 iterations. Key outputs stable: total force changed by 0.0000 N, moment by 0.00001 N\u00b7m and friction force by 0.00000 N (limit 0.00017 N) between the last two 100-iteration windows; both below the tolerance (0.2 % of the total load).",
           "summary": {
-            "drag_N": 0.017320428,
+            "drag_N": 0.017383032,
             "pressure_force_N": [
-              -0.00066802942,
-              1.24397e-05,
-              -9.1896829e-05
+              -0.00065987278,
+              -2.4467325e-06,
+              -0.0016287738
             ],
             "viscous_force_N": [
-              -0.016652398,
-              4.8446118e-06,
-              1.1610355e-06
+              -0.016723159,
+              3.3589762e-06,
+              5.8824187e-07
             ],
             "aero_force_N": [
-              -0.017320428,
-              1.7284312e-05,
-              -9.0735794e-05
+              -0.017383032,
+              9.122437e-07,
+              -0.0016281855
             ],
-            "Cd_ref_projected_area": 1.5984152823920263,
+            "Cd_ref_projected_area": 1.6041926910299003,
             "ref_area_m2": 0.002,
             "yPlus": {
-              "mean": 5.1129425555138415,
-              "max": 26.176855
+              "mean": 5.572242672254976,
+              "max": 23.307091
             },
             "speed_m_s": 3.0,
             "coefficients": {
-              "CD": 1.5984152823920263,
-              "CL": -0.00837355057216685,
-              "CS": -0.001595082318198597,
+              "CD": 1.6041926910299003,
+              "CL": -0.15025705980066445,
+              "CS": -8.418638796603913e-05,
               "A_ref_m2": 0.002,
               "L_ref_m": 1.0000002000000001,
-              "lift_N": -9.0735794e-05,
-              "side_force_N": -1.7284312e-05,
+              "lift_N": -0.0016281855,
+              "side_force_N": -9.122437e-07,
               "A_ref_source": "projected frontal area",
-              "Cm": -0.006300790360366106,
-              "Cl": -0.0023334377023785354,
-              "Cn": 0.000858564030945001
+              "Cm": 0.04701658712676747,
+              "Cl": -0.01197864101512451,
+              "Cn": -0.001877552596065708
             },
             "convergence": {
               "converged": true,
-              "iterations": 508,
+              "iterations": 510,
               "residuals_converged": false,
               "outputs_stable": true
             }
           },
-          "Cf_total_drag": 0.0031930601698043556,
-          "Cf_total_drag_exact": 0.0031968305647840528,
-          "Cf_viscous": 0.0030735322997416017,
-          "Cf_viscous_error_pct": 2.9557799918662373,
-          "Cf_total_drag_error_pct": 7.085968911682254
+          "Cf_total_drag": 0.0032115171650055367,
+          "Cf_total_drag_exact": 0.0032083853820598007,
+          "Cf_viscous": 0.0030865926541159103,
+          "Cf_viscous_error_pct": 3.3932697724975234,
+          "Cf_total_drag_error_pct": 7.47302689880285
         }
       ]
     },
