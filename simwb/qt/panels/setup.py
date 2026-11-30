@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
 
 from ... import materials
 from .. import bcs as bcmarks
-from .. import materialsui, mode, theme
+from .. import benchmarkui, materialsui, mode, theme
 from .. import rotors as rotmod
 from .. import symmetry as symmod
 from ..forms import ParamForm, fmt_num
@@ -159,7 +159,7 @@ class SetupPanel(_Panel):
         busy = self.engine.project().busy()
         sig = json.dumps([st["study"], st.get("bcs"), [(b["id"], b["name"], b.get("material"), b.get("material_is_default"), b.get("heat_W"))
                           for b in st["body_list"]], st.get("settings"), st.get("checks"), self.active, theme.effective(), hidden,
-                          st.get("symmetry"), st.get("rotors"), st.get("moving_zones"), (st.get("domain") or {}).get("enclosure_mode"),
+                          st.get("symmetry"), st.get("rotors"), (st.get("benchmark") or {}).get("example"), st.get("moving_zones"), (st.get("domain") or {}).get("enclosure_mode"),
                           st["geometry"].get("updated"), busy, self.sym.draft, self.sym.picking, self.axis_pick, self.rot.oblique, self.rot.handle_zone, materials.VERSION],
                          default=str, sort_keys=True) + str(mode.simple())
         if sig == self._sig:
@@ -169,6 +169,8 @@ class SetupPanel(_Panel):
         clear_layout(self.holder)
         spec = st["study_spec"]
         self._about(st, spec)
+        if st.get("benchmark"):                           # a literature benchmark example: the problem, the published value, what to press next
+            self.holder.addWidget(benchmarkui.note_section(st["benchmark"]))
         if busy:
             self.holder.addWidget(wid(_muted("⏳ A job is running for this study: changes apply to the next run; the geometry tools wait for it."),
                                       "setup.busy"))

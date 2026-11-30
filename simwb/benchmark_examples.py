@@ -277,7 +277,7 @@ def _cmp_static_beam(pr, b):
     G = E / (2 * (1 + n["nu"]))
     eb = P * L ** 3 / (3 * E * bb * h ** 3 / 12)
     tip = (eb + P * L / ((5 / 6) * G * bb * h)) * 1e3
-    rows = [_row("Tip deflection", s["max_displacement_mm"], tip, "mm", "Euler-Bernoulli plus the Timoshenko shear term", 4)]
+    rows = [_row("Tip deflection", s["max_displacement_mm"], tip, "mm", "Euler-Bernoulli plus the Timoshenko shear term", 5)]
     rs = pr.results()
     xs = 0.25 * L                                                     # (a station a quarter of the length from the clamp, on the surface fibre)
     sel = np.abs(rs.nodes[:, 0] - xs) < 0.6e-3

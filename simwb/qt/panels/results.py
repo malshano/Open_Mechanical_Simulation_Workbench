@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
                                QLineEdit, QPushButton, QSlider, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from ... import mirrorview, resample
-from .. import colormaps, theme
+from .. import benchmarkui, colormaps, theme
 from .. import exports
 from ..charts import FieldHist, HBar, LineChart, SignedBar, SpectrumChart, StackBar, XYChart
 from ..forms import fmt_num
@@ -1478,6 +1478,10 @@ class ResultsPanel(_Panel):
         if (st.get("solve") or {}).get("note"):
             lay.addWidget(_note((st.get("solve") or {})["note"], "warn"))
         self._convergence(lay, st, s.get("convergence"))
+        if st.get("benchmark") and (st.get("solve") or {}).get("status") == "done":      # a literature benchmark example: the result next to the published value
+            card = benchmarkui.result_card(self.engine.project())
+            if card is not None:
+                lay.addWidget(card)
         self._history(lay, st, s)
         preset = (st.get("mesh") or {}).get("preset")
         if study not in SOLID_STUDIES and preset in ("quick", "coarse"):

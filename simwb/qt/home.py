@@ -107,9 +107,7 @@ class Card(QFrame):
                 eb.setObjectName("ghostBorder")
                 eb.setStyleSheet("text-align: left;")
                 pb = (examplesetup.preset(e) or {}).get("benchmark") or {}
-                eb.setToolTip((pb.get("problem") or "") + "
-
-Source: " + (pb.get("reference") or ""))
+                eb.setToolTip((pb.get("problem") or "") + "\n\nSource: " + (pb.get("reference") or ""))
                 eb.clicked.connect(lambda _=False, e=e: on_example(key, e))
                 v.addWidget(eb)
 

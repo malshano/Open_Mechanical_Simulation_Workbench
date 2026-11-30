@@ -897,6 +897,20 @@ class Project:
         lines.append(f"Mesh: {m.get('status')} preset={m.get('preset')} "
                      f"cells={m.get('stats', {}).get('cells')}")
         lines.append(f"Solve: {self.data['solve'].get('status')}")
+        bm = self.data.get("benchmark")
+        if bm:
+            from . import benchmark_examples
+
+            lines.append(f"Literature benchmark example '{bm.get('title')}': {bm['problem']} Source: {bm['reference']} How close the benchmark got: {bm['accuracy']}")
+            for e in bm["expected"]:
+                lines.append(f"  published: {e['label']} = {e.get('value')} {e.get('unit', '')}".rstrip())
+            try:
+                cmp_ = benchmark_examples.compare(self)
+            except Exception:  # noqa: BLE001  (no finished result yet)
+                cmp_ = None
+            for r in (cmp_ or {}).get("rows", []):
+                lines.append(f"  this run: {r['label']} = {r['measured']:.5g} {r['unit']} against {r['literature']} ({r['error_pct']:+.2f} %)" if r.get("error_pct") is not None
+                             else f"  this run: {r['label']} = {r['measured']:.5g} {r['unit']}")
         chk = [f"[{c['level']}] {c['message']}" for c in s["checks"] if c["level"] != "ok"]
         if chk:
             lines.append("Open issues:\n  " + "\n  ".join(chk))
