@@ -270,3 +270,32 @@ def test_one_real_flow_solve(P):
     if out:
         Path(out).write_text(json.dumps(c, indent=1))
     assert abs(r["error_pct"]) < 10.0, r
+
+
+def test_the_flow_comparisons_read_the_solve_summary(P):
+    """The comparison rows of the flow examples, on summaries of the shape the solver writes (no OpenFOAM run needed)."""
+    from simwb import benchmark_examples as b
+
+    class Fake:
+        def __init__(self, ex, summary):
+            self.data = {"benchmark": {**__import__("simwb.examplesetup", fromlist=["x"]).PRESETS[ex]["benchmark"], "example": ex, "title": "t"},
+                         "solve": {"status": "done", "summary": summary}}
+
+    plate = Fake("bench_flat_plate.step", {"viscous_force_N": [-0.01617, 0, 0]})
+    r = b.compare(plate)["rows"]
+    assert r[0]["literature"] == pytest.approx(0.016174) and abs(r[0]["error_pct"]) < 0.1 and abs(r[1]["error_pct"]) < 0.1
+    cyl = Fake("bench_cylinder_re40.step", {"drag_N": 1.522 * 0.5 * 1.204 * 0.06064 ** 2 * 0.01 * 0.1})
+    assert abs(b.compare(cyl)["rows"][0]["error_pct"]) < 1e-6
+    cav = Fake("bench_cavity_ra1e4.step", {"solids": {"solid_1": {"heat_to_air_W": 2.243 * 0.02575 * 2.1193 * 0.009}, "solid_3": {"heat_to_air_W": -2.243 * 0.02575 * 2.1193 * 0.009}}})
+    r = b.compare(cav)["rows"][0]
+    assert abs(r["error_pct"]) < 1e-6 and "agree" in r["note"]
+    with pytest.raises(ValueError):
+        b.compare(Fake("bench_cavity_ra1e4.step", {"solids": {}}))
+
+
+def test_the_user_manual_and_the_beta_notes_name_every_example():
+    manual = (ROOT / "docs" / "USER_MANUAL.md").read_text(encoding="utf-8")
+    beta = (ROOT / "docs" / "BETA_0.4.md").read_text(encoding="utf-8")
+    for name in _examples():
+        assert name in manual, name
+    assert "Version 0.4.0 beta 6" in beta and "Flutter: coming soon" in manual and "docs/benchmarks/index.html" in manual

@@ -1,3 +1,22 @@
+# Version 0.4.0 beta 6
+
+The sixth test version. The literature benchmarks are now the examples, and flutter is shown as coming soon. (The version number in the program is raised by the person who cuts the beta.)
+
+## What is new since beta 5
+- **The examples are the literature benchmarks.** On the card of every study (except flutter) the start screen lists the benchmarks under **LITERATURE BENCHMARKS**: the cantilever beams and the plate with a hole (static structural), the clamped and the free-free bar
+  (vibration), the wall, the two fins and the cooling plate (heat transfer in solids), the half MBB beam in two sizes (topology optimisation), the heated cavity at three Rayleigh numbers (electronics cooling), the flat plate and the cylinder at Re 40 and 20 (external aerodynamics).
+  Each loads its model **and the whole setup the benchmark used** (material, supports and loads, temperatures, flow speed, settings, mesh size, air volume, mirror planes), found by where the faces are, not by number. You press **Generate mesh** and **Run the simulation**.
+- **The literature value is in the application.** The Setup step has a **Literature benchmark** block (the problem, the published value and its source, how close the benchmark got, what to press); after the solve the Results summary shows your result next to the published value and the difference. The assistant reads the same text.
+- **Honest accuracy.** The heated cavity at Ra 1e5 reads 8 % high, the cylinder 6 to 8 % high, the topology result is about 5 % from the paper's code; each example says so.
+- **`docs/benchmarks/index.html`** (one readable page with the result tables, the limits, the grader scores and the pictures) and **`docs/benchmarks/REFERENCES.md`** (every source; the details that could not be checked are marked).
+- **Flutter: coming soon.** The study is shown with that label on the start screen and cannot be created, switched to or run (the assistant and the scripting interface refuse in plain words). Its code, tests and example files stay in the repository.
+- New library materials: *Structural steel, textbook (E = 210 GPa)*, *Aluminium 2024-T6*, *Unit stiffness (E = 2 GPa)*.
+
+## Known limits of this change
+- The mesh is still a step of its own: an example does not mesh for you. The 150 x 50 topology example takes about 25 minutes; the cylinder meshes 600,000 cells.
+- No benchmark exists yet for flutter, rotating zones, the symmetry mirror of results and the wall-layer view. The reference values of the heated cavity and several book details were recalled and not checked (see `REFERENCES.md`).
+- The result card compares with the original problem: it is not meaningful after you change the problem.
+
 # Version 0.4.0 beta 5
 
 The fifth test version of the **desktop application** (Qt and VTK; the browser version is gone). One icon, **Mechanical Simulation Workbench**. Your saved studies open as before.

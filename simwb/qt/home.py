@@ -65,6 +65,7 @@ class Card(QFrame):
         if soon:                                          # shown, but not for use in this version
             note = wid(QLabel("Flutter: coming soon"), f"home.soon.{key}")
             note.setObjectName("badge")
+            note.setStyleSheet("font-weight: 600; font-size: 13px;")
             note.setToolTip("The flutter study is not part of this version: it cannot be created or run yet")
             v.addWidget(note, 0, Qt.AlignLeft)
             v.addStretch(1)

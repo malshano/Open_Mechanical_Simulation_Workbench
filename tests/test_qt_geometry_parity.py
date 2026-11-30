@@ -28,9 +28,10 @@ def plate(ctl):
 
 @pytest.fixture
 def wing(ctl):
-    """The bundled wing (curved upper and lower surfaces, two flat tips) in a flutter study."""
-    ctl.do("study.new", {"name": "Wing", "study": "aeroelastic_flutter"})
-    ctl.widget_do("geometry.example.0", "click")
+    """The bundled wing (curved upper and lower surfaces, two flat tips) in a solid study (it was a flutter study; flutter is coming soon and cannot be created)."""
+    from qt_support import EXAMPLES
+    ctl.do("study.new", {"name": "Wing", "study": "static_structural"})
+    ctl.do("geometry.import", {"path": str(EXAMPLES / "airplane_wing.step")})
     wait(ctl)
     return ctl
 

@@ -244,7 +244,8 @@ def _cylinder(re_, u, cd_ref, acc):
 
 _cylinder(40, 0.06064, 1.522,
           "The benchmark measured Cd 7.6 % above the published value on this mesh (586,000 cells) and 6.5 % on a mesh twice as fine; a bigger air box changes it by less than "
-          "0.5 point. The cylinder reads 6 to 8 % high in every run and the cause is not explained, so this is an error bar of the setup, not a pass.")
+          "0.5 point. The cylinder reads 6 to 8 % high in every run (this example, run again, gave +7.9 %: the mesh is rebuilt slightly differently each time) and the "
+          "cause is not explained, so this is an error bar of the setup, not a pass.")
 _cylinder(20, 0.03032, 2.045,
           "The benchmark measured Cd 7.0 % above the published value on both meshes (587,000 and 1.15 million cells); the cause of the 7 % is not explained.")
 
@@ -286,7 +287,7 @@ def _cmp_static_beam(pr, b):
         i = int(np.flatnonzero(sel)[np.argmax(vm[sel])])
         x = float(rs.nodes[i][0])
         rows.append(_row(f"Bending stress at the surface, x = {x * 1e3:.1f} mm from the clamp", float(vm[i]), 6 * P * (L - x) / (bb * h ** 2) / 1e6, "MPa",
-                         "von Mises = bending stress at the surface fibre away from the ends", 2))
+                         "von Mises = bending stress at the surface fibre away from the ends", 4))
     return rows
 
 
@@ -378,9 +379,36 @@ def _cmp_topopt(pr, b):
              "note": "the benchmark's own checks gave 62 to 64 %"}]
 
 
+def _cmp_cavity(pr, b):
+    s, n = _summary(pr), b["notes"]
+    parts = [x["heat_to_air_W"] for x in (s.get("solids") or {}).values() if x.get("heat_to_air_W") is not None]      # (W each plate gives to the air; negative: takes from it)
+    if len(parts) < 2:
+        raise ValueError("The summary has no heat of the two walls: run the simulation first.")
+    q = float(np.mean([abs(p) for p in parts[:2]]))
+    nu = q / (n["k_air"] * n["dT_K"] * n["depth_mm"] * 1e-3)          # Nu = Q L / (k A dT) with A = L x depth, so Nu = Q / (k dT depth)
+    spread = abs(abs(parts[0]) - abs(parts[1])) / q * 100.0
+    return [_row("Average Nusselt number (mean of the two walls)", nu, b["expected"][0]["value"], "", f"the two walls agree within {spread:.2f} % in heat", 4)]
+
+
+def _cmp_flat_plate(pr, b):
+    s, n = _summary(pr), b["notes"]
+    q = 0.5 * n["rho"] * n["U_ms"] ** 2
+    wet = 2 * n["L_m"] * n["B_m"]
+    f = abs(s["viscous_force_N"][0])
+    return [_row("Friction force on both faces", f, b["expected"][1]["value"], "N", "the viscous force of the Results summary", 5),
+            _row("Mean skin-friction coefficient Cf", f / (q * wet), b["expected"][0]["value"], "", "friction force / (dynamic pressure x wetted area)", 5)]
+
+
+def _cmp_cylinder(pr, b):
+    s, n = _summary(pr), b["notes"]
+    q = 0.5 * n["rho"] * n["U_ms"] ** 2
+    cd = s["drag_N"] / (q * n["D_m"] * n["span_m"])
+    return [_row("Drag coefficient Cd", cd, b["expected"][0]["value"], "", "total drag force / (dynamic pressure x diameter x length)", 4)]
+
+
 COMPARE = {"static_beam": _cmp_static_beam, "static_plate_hole": _cmp_plate_hole, "modal_bar": _cmp_modal, "heat_slab_fixed": _cmp_slab_fixed,
            "heat_slab_conv": _cmp_slab_conv, "heat_fin_adiabatic": _cmp_fin, "heat_fin_convective": _cmp_fin, "heat_plate_cooling": _cmp_plate_cooling,
-           "topopt_mbb": _cmp_topopt}
+           "topopt_mbb": _cmp_topopt, "cavity": _cmp_cavity, "flat_plate": _cmp_flat_plate, "cylinder": _cmp_cylinder}
 
 
 def compare(pr) -> dict | None:

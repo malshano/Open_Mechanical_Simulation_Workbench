@@ -14,7 +14,8 @@ plus the toolbar and application bar. Status: ✅ done in the Qt app · 🟡 par
 
 | Web feature | Qt | Owner |
 |---|---|---|
-| Start page with a card per study type, examples, open, recent | ✅ | - |
+| Start page with a card per study type, examples, open, recent | ✅ (the examples are the literature benchmarks, listed under "Literature benchmarks"; flutter shows "Flutter: coming soon" with no buttons) | - |
+| Literature benchmark note (Setup) and the result against the published value (Results summary) | ✅ new in beta 6 | benchmarks |
 | Project switcher (dropdown of studies), brand = back to start page | ✅ (study switcher in the application bar, New) | viewtools |
 | Simple / Expert mode (hides advanced settings) | ✅ (remembered; hides advanced settings and the Mesh advanced options) | setup |
 | Jobs menu (all running jobs, stop them) | ✅ (running jobs, Stop) | solve-mesh |

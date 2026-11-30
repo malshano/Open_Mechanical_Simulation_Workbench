@@ -1129,6 +1129,8 @@ shows its own stress (the stress jumps there in reality).
 
 ## Flutter (multiphysics: structure + air)
 
+**Coming soon: in this version the flutter study cannot be created or run** (the start screen shows *Flutter: coming soon*). The text below describes what it will do.
+
 Start page, tab **Multiphysics** (it holds the studies that couple several kinds of physics; the *Studies* tab holds the single-physics ones).
 The structure and the air are solved together: the natural modes of the part (built-in FEM) are put in a stream of air
 whose forces follow the motion. The air speed is raised until the motion stops decaying and grows.
@@ -1307,3 +1309,46 @@ The benchmarks of the External aerodynamics study (laminar flat plate against Bl
 
 Compare your number with the published one and write down the error. Read the limits first: the drag card is friction plus pressure; a Cd 7 % above the textbook value with a modest air box is probably the air box (blockage and far-field distance), not the mesh: that is a likely cause that has been only partly tested (see the module document).
 
+## Benchmark examples: the literature benchmarks, ready to mesh and solve
+
+The examples on the start screen are now the **literature benchmarks** of the benchmark documents (`docs/benchmarks/index.html` is the overview): problems with a published answer, each loaded with
+its model **and its whole setup**, so that you only mesh and solve, and then see your result next to the published value. The older examples (the heated plate, the camera mount, the heatsink duct, the quadcopter, the
+topology bracket) are still there as the first example of their card.
+
+**How to use one.**
+1. On the start screen, find the card of the study and look under **LITERATURE BENCHMARKS**. Hover over a button to read the problem and its source. Press it, name the study and choose where to save it.
+2. The model comes in. The **Geometry** step says the example is set up. In the **Setup** step the block **Literature benchmark** says what the problem is, the published value (with its source), how close the benchmark got in plain words,
+   and what to press next. The material, the supports and loads, the temperatures, the flow speed, the settings and the mesh size are already there (look at them, change them if you like).
+3. **Mesh**: press **Generate mesh**. **Solve**: press **Run the simulation**. (The mesh is a step of its own in the application, so the example does not make it for you.)
+4. **Results > Summary**: the card **Literature benchmark: this result against the published value** shows your value, the published value and the difference.
+
+**The examples.** Times are for a computer like the one the benchmarks ran on.
+
+| Study | Example | What it loads | Published value | Time |
+|---|---|---|---|---|
+| Static structural | Slender cantilever beam | steel bar 200 x 10 x 10 mm, fixed root, 100 N on the tip, 3.5 mm cells | tip deflection 1.5268 mm (Timoshenko) | seconds |
+| | Stocky cantilever beam | 60 x 10 x 10 mm, 300 N | 0.1261 mm (shear matters) | seconds |
+| | Plate with a hole | quarter plate, three symmetry faces, tension giving 50 MPa on the net section, hole cells 0.6 mm | Kt = 2.5065 (Peterson) | seconds |
+| Vibration | Cantilever bar | steel bar 200 x 10 x 5 mm clamped at one end, 10 modes | 104.4 Hz first mode (Blevins) | seconds |
+| | Free-free bar | the same bar with no support, 14 modes (the six rigid-body motions are not listed) | 664.6 Hz first mode | seconds |
+| Heat transfer in solids | Wall between two temperatures | aluminium wall, 100 C and 20 C at the ends | heat flow 53.44 W (Incropera) | seconds |
+| | Wall with convection on one end | steel wall, 100 C and air at 20 C, h = 450 | 7.2 W, end temperature 60 C | seconds |
+| | Straight fin, insulated tip / convective tip | aluminium 2024 fin 50 mm long, base 100 C, h = 100, air 25 C | heat flow 5.551 W / 5.621 W | seconds |
+| | Plate cooling over time | stainless plate, 200 C, h = 1620, 25 s (a transient run) | middle 115.2 C, face 82.1 C after 25 s | seconds |
+| Topology optimisation | Half MBB beam 150 x 50 | two mirror planes, load, roller, 50 % mass, smallest feature 4.5 mm, 1 mm cells | compliance 191.49 (Andreassen et al.) | about 25 minutes |
+| | Half MBB beam 60 x 20, quick | the same on a small beam, smallest feature 3.2 mm | 189.14 (printed for another radius, see the note) | seconds to a minute |
+| Electronics cooling | Heated cavity Ra 1e4 (and 1e3, 1e5) | air between two copper plates at fixed temperatures, natural convection, laminar | Nusselt number 2.243 (de Vahl Davis) | about 10 minutes (OpenFOAM) |
+| External aerodynamics | Flat plate | plate 1 m x 0.5 m, air 3 m/s, laminar, wall layers | friction force 0.016174 N (Blasius) | 2 minutes (OpenFOAM) |
+| | Cylinder Re 40 and Re 20 | 10 mm cylinder slice with slip walls, laminar | Cd 1.522 and 2.045 (Dennis and Chang) | several minutes, 600,000 cells |
+
+The files are `bench_cantilever_slender.step`, `bench_cantilever_stocky.step`, `bench_plate_with_hole.step`, `bench_cantilever_bar.step`, `bench_free_free_bar.step`, `bench_wall_fixed_temperatures.step`,
+`bench_wall_convection.step`, `bench_fin_adiabatic_tip.step`, `bench_fin_convective_tip.step`, `bench_plate_cooling.step`, `bench_mbb_beam_150x50.step`, `bench_mbb_beam_60x20.step`, `bench_cavity_ra1e4.step`,
+`bench_cavity_ra1e3.step`, `bench_cavity_ra1e5.step`, `bench_flat_plate.step`, `bench_cylinder_re40.step` and `bench_cylinder_re20.step` in the `examples` folder; the assistant can start any of them by name.
+
+**Read the accuracy line.** Every example says how close the benchmark got. Several are not close, and the example says so: the heated cavity at Ra 1e5 reads 8 % high in Nusselt number, the cylinder reads 6 to 8 % high in
+drag, the topology result is about 5 % from the paper's own code. These are the limits of the solver as it is, not mistakes in the example. The pictures, the mesh studies and the sources are in
+`docs/benchmarks/` (`index.html` first; `REFERENCES.md` lists the sources and the details that could not be checked).
+
+**Your own variants.** Everything the example set can be changed in the usual places (Setup, Mesh). The result card keeps comparing with the published value of the *original* problem, so it is only meaningful while you leave the problem as it was.
+
+**Flutter: coming soon.** The flutter study is shown on the start screen as *Flutter: coming soon*. It cannot be created or run in this version (the assistant and the scripting interface say so too), and it has no example.

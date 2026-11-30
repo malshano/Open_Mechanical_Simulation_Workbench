@@ -715,6 +715,8 @@ GUI: Solve step, "Continue the run to ...", shown for a finished transient OpenF
 
 ## Flutter study (multiphysics, `flutter.py`, `flutter_study.py`)
 
+*Coming soon in the application: creating, switching to and running the study are refused (see "Benchmark examples"); the code below is kept and tested (with `SIMWB_FLUTTER_PREVIEW=1`).*
+
 Study key `aeroelastic_flutter` (`studies.STUDIES[...]` has `category: "multiphysics"`: such a study is listed on the
 "Multiphysics" tab of the start page in `renderWelcome` (the others on "Studies"); `physics` lists the coupled solvers shown as chips).
 Add the next multiphysics study the same way (`category`, `physics`, its own `solve_*` in `project.py`).
@@ -1064,3 +1066,29 @@ with the run flagged converged; (2) open, trigger not found: Smart sizing with w
 doubling the cells changed it by -1 % (Re 40) and 0 % (Re 20); the mesh advisor fails the near-field and wake checks on every cylinder mesh and the 78 degree non-orthogonality warning appears on both plate meshes (the doc says what those could do); (4) the plate scatters about 1.5 points between rebuilds of the same
 mesh settings, the error changes sign between the two meshes, and the finer mesh kept fewer wall layers in the runs where that was recorded; (5) the cell estimate of the Mesh step was 37 to 88 % above the real count in these runs, except after the memory budget coarsened the mesh (+4 %).
 `tests/test_benchmark_aero_images.py` checks that every picture file of this benchmark is described in the document and that every named picture exists.
+
+## Benchmark examples (`simwb/examplesetup.py`, `simwb/benchmark_examples.py`, `simwb/qt/benchmarkui.py`)
+
+The literature benchmarks (`docs/benchmarks/`) are the bundled examples of their studies: STEP files `examples/bench_*.step` (18 files; copies of `benchmarks/ui/cad/*.step`, a shared model is a copy under each name),
+listed in `studies.STUDIES[...]["examples"]` after the study's older example (so `study.example` with no name still starts the old one).
+
+**The mechanism (general).** `examplesetup.PRESETS` maps an example file name to a preset dictionary (documented in the module): `study`, `title`, `domain`, `symmetry`, `bodies`, `bcs`, `settings`, `mesh`, `part_sizing`, `benchmark`.
+`Project.import_step` calls `examplesetup.pre_import` for a file of `examples/` (the air-volume options go into `data["domain"]`, the mirror planes are made and passed to `prepare_geometry(symmetry=...)`, because both change the geometry),
+and the geometry job calls `examplesetup.apply_after_import` at its end (inside the project lock, with `busy()` answering False through `_setting_up_example`): materials (`set_body`), boundary conditions (`add_bc`), settings, `set_mesh`, and the
+benchmark block `data["benchmark"]`. A preset is only applied to a study of its own type. Nothing starts another job; the project is left as a person would leave it after setting it up, with only the mesh to make.
+Faces are chosen by **rules** (`examplesetup.select_faces`: `kind`, `type`, `normal` (one or several of +-x, +-y, +-z, within 10 degrees), `at` (the lowest or highest coordinate of the solids' bounding box, or a value in mm), `area_mm2`, `part`), never by id;
+a rule that finds nothing raises a clear error (the STEP file is not the one the example was made for). To add an example: copy the STEP file into `examples/`, add its name to the study's `examples`, call `_add(...)` in `benchmark_examples.py` (or write the dictionary yourself) and add it to the count in
+`tests/test_benchmark_examples.py`.
+
+**The literature note and the comparison.** `data["benchmark"]` holds the problem, the source, the published values, the accuracy sentence, what to press, the document path and `compare` (the key of a function in `benchmark_examples.COMPARE`).
+`benchmark_examples.compare(project)` reads the finished result (the solve summary, or the node fields) and returns rows `{label, measured, literature, unit, error_pct}`; it raises `ValueError` when there is no finished run.
+The window shows the note in Setup (`benchmarkui.note_section`) and the rows in the Results summary (`benchmarkui.result_card`); `Project.summary_text` (the assistant) carries both. The reference formulas of the beam and bar are repeated in `benchmark_examples.py` so that the program does not need the `benchmarks/` folder.
+Materials added for the examples: `steel_textbook_210`, `aluminium_2024_t6`, `unit_stiffness` (`simwb/materials.py`).
+
+**Tests.** `tests/test_benchmark_examples.py`: every example loads through the project API with a complete setup (the check leaves only "Generate the mesh"), faces are found by position (a bar shifted in space), a saved study keeps its benchmark, and the solves are within the bands of the benchmark documents
+(beams 0.6 % of Timoshenko, Kt below +3 %, modal 0.5 % for the first modes, heat 0.1 to 0.5 %, the 60 x 20 beam within 5 % of 184.8); the flow examples write their case; `SIMWB_RUN_CFD_BENCHMARK=1` runs one real flow solve (`SIMWB_CFD_EXAMPLE`).
+`tests/test_qt_benchmark_examples.py`: the start screen, the note, the result card, both themes. `tests/test_benchmark_index.py`: every link and picture of `docs/benchmarks/index.html`.
+
+**Flutter is coming soon.** `studies.STUDIES["aeroelastic_flutter"]` carries `coming_soon: True` and no examples (`examples_hidden` keeps the file names). `studies.require_available` refuses `create_project`, `set_study`, `solve` and the window's new-study and example paths with the text
+`studies.COMING_SOON_TEXT`; the start screen shows the card with *Flutter: coming soon* and no buttons; the assistant's `list_options` marks it. The code, the solver, the tests and `examples/airplane_wing.step`, `flutter_plate.step` stay. The developer switch
+`SIMWB_FLUTTER_PREVIEW=1` lifts the refusal (the flutter pipeline test uses it); it is not shown anywhere in the window.

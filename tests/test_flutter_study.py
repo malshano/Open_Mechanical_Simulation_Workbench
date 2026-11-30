@@ -80,7 +80,8 @@ def _wait(job, timeout=600):
     return job.result
 
 
-def test_flutter_pipeline_on_the_plate_example(workspace):
+def test_flutter_pipeline_on_the_plate_example(workspace, monkeypatch):
+    monkeypatch.setenv("SIMWB_FLUTTER_PREVIEW", "1")      # (flutter is coming soon: the developer switch lets the study be made for this test)
     P = workspace
     pr = P.create_project("Plate wing", "aeroelastic_flutter")
     assert pr.spec["category"] == "multiphysics"
@@ -132,9 +133,10 @@ def test_flutter_needs_a_root_and_a_flow_across_the_span():
         flutter_study.solve_study(mesh, {}, [], {"flow_direction": "+y", "span_axis": "y"})
 
 
-def test_airplane_wing_example_flutters_with_bending_and_torsion(workspace):
+def test_airplane_wing_example_flutters_with_bending_and_torsion(workspace, monkeypatch):
     """The bundled tapered, swept, cambered wing: starts in PLA with a design speed, flutters at a model-aircraft speed
     through the mixing of the first bending mode with a higher one, and its margin is stated."""
+    monkeypatch.setenv("SIMWB_FLUTTER_PREVIEW", "1")      # (flutter is coming soon: the developer switch lets the study be made for this test)
     P = workspace
     pr = P.create_project("Wing", "aeroelastic_flutter")
     _wait(pr.import_step(P.EXAMPLES / "airplane_wing.step"))
@@ -154,3 +156,25 @@ def test_airplane_wing_example_flutters_with_bending_and_torsion(workspace):
     assert f1 < fl["frequency_Hz"] < 1.3 * f2  # the flutter frequency lies between the bending and the torsion mode
     assert fl["mode_content"][0]["mode"] == 1 and any(c["mode"] >= 2 for c in fl["mode_content"][:2])
     assert rep["margin"]["ratio"] > 1.15 and rep["strips"]["aspect_ratio"] > 8  # whole-wing aspect ratio
+
+
+def test_flutter_is_coming_soon_and_cannot_be_made_or_run(workspace, monkeypatch):
+    """The owner's rule for this build: the study is shown, but not creatable, switchable to, or solvable."""
+    from simwb import studies, tools
+
+    monkeypatch.delenv("SIMWB_FLUTTER_PREVIEW", raising=False)
+    P = workspace
+    assert studies.coming_soon("aeroelastic_flutter") and not studies.coming_soon("static_structural")
+    with pytest.raises(ValueError, match="Flutter: coming soon"):
+        P.create_project("Wing", "aeroelastic_flutter")
+    pr = P.create_project("Other", "vibration_modal")
+    with pytest.raises(ValueError, match="coming soon"):
+        pr.set_study("aeroelastic_flutter")
+    assert pr.study == "vibration_modal"
+    opts = tools.list_options(None, {})
+    assert "coming soon" in opts["studies"]["aeroelastic_flutter"] and "coming soon" not in opts["studies"]["static_structural"]
+    assert "airplane_wing.step" not in opts["example_step_files"] and "flutter_plate.step" not in opts["example_step_files"]
+    with pytest.raises(ValueError, match="coming soon"):
+        tools.create_project(None, {"name": "x", "study": "aeroelastic_flutter", "location": str(workspace.WORKSPACE / "f")})
+    assert studies.STUDIES["aeroelastic_flutter"]["examples"] == []                       # (no example buttons; the files stay in examples/ for the next release)
+    assert (ROOT / "examples" / "airplane_wing.step").is_file()
