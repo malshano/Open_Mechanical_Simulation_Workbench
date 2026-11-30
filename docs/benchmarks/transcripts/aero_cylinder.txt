@@ -1,0 +1,86 @@
+1. Start the Simulation Workbench window
+2. click 'New study… (home.new.external_aero)'
+3. type Cylinder Re 40 into 'Name (newstudy.name)'
+4. click 'Create study (newstudy.create)'
+5. (the file dialog opens) type the path <repository>\benchmarks\ui\cad\cylinder_d10_span100.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. click '✦ Claude (chrome.claude)'
+9. click the menu 'View'
+10. press Escape
+11. click the step tab 'Geometry'
+12. type -200 into '0 (geometry.air.size.min.0)'
+13. type 400 into '0 (geometry.air.size.max.0)'
+14. type -52.5 into '1 (geometry.air.size.min.1)'
+15. type 52.5 into '1 (geometry.air.size.max.1)'
+16. type -200 into '2 (geometry.air.size.min.2)'
+17. type 200 into '2 (geometry.air.size.max.2)'
+18. click 'Apply (geometry.air.apply)'
+19. click 'Iso (viewbar.iso)'
+20. click 'Air box (view.air_box)' to turn it on
+21. click 'Show all (geometry.air.showall)'
+22. (picture of the window saved: aero_cylinder_re40_bigbox_1_geometry_air.jpg)
+23. click the step tab 'Setup'
+24. choose 'laminar' in the box 'Flow model (setup.setting.turbulence)'
+25. type 0.06064 into 'Flow speed [m/s] (setup.setting.speed)'
+26. type 1500 into 'Max iterations (setup.setting.iterations)'
+27. type 0.1 into 'Free-stream turbulence [%] (setup.setting.turbulence_intensity)'
+28. type 0 into 'CPU cores (setup.setting.n_procs)'
+29. click the step tab 'Setup'
+30. click 'Iso (viewbar.iso)'
+31. click the side face y = -52.5 mm of the air box in the 3D view
+32. click the view button 'Iso' to turn the model
+33. click the view button 'X' to turn the model
+34. click the view button 'X' to turn the model
+35. click the view button 'Y' to turn the model
+36. click the side face y = +52.5 mm of the air box in the 3D view with Ctrl held
+37. choose 'Slip wall (frictionless)' in the box 'Add (setup.bc.add)'
+38. click 'Air box (view.air_box)' to turn it off
+39. click 'Fit (viewbar.fit)'
+40. click the end face y = -50 mm of the cylinder in the 3D view
+41. click the view button 'Iso' to turn the model
+42. click the view button 'X' to turn the model
+43. click the view button 'X' to turn the model
+44. click the view button 'Y' to turn the model
+45. click the end face y = +50 mm of the cylinder in the 3D view with Ctrl held
+46. choose 'Slip wall (frictionless)' in the box 'Add (setup.bc.add)'
+47. click 'Air box (view.air_box)' to turn it on
+48. click 'Y (viewbar.y)'
+49. click 'Fit (viewbar.fit)'
+50. (picture of the window saved: aero_cylinder_re40_bigbox_2_setup.jpg)
+51. click the step tab 'Geometry'
+52. type -600 into '0 (geometry.air.size.min.0)'
+53. type 600 into '0 (geometry.air.size.max.0)'
+54. type -52.5 into '1 (geometry.air.size.min.1)'
+55. type 52.5 into '1 (geometry.air.size.max.1)'
+56. type -400 into '2 (geometry.air.size.min.2)'
+57. type 400 into '2 (geometry.air.size.max.2)'
+58. click 'Apply (geometry.air.apply)'
+59. click the step tab 'Mesh'
+60. click 'Quick (mesh.preset.quick)'
+61. click 'Smart sizing (recommended) (mesh.smart)' to turn it on
+62. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it on
+63. click 'Fit (viewbar.fit)'
+64. (picture of the window saved: aero_cylinder_re40_bigbox_quick_3a_size_preview.jpg)
+65. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it off
+66. click 'MB (mesh.budget.mb)'
+67. type 8000.0 into 'Value (mesh.budget.value)'
+68. (picture of the window saved: aero_cylinder_re40_bigbox_quick_3b_budget.jpg)
+69. click 'Generate mesh (mesh.generate)'
+70. click 'Fit (viewbar.fit)'
+71. click 'Y (mesh.cut.y)'
+72. drag the slider Cut position (mesh.cut_position) to 50 %
+73. click 'Cell size (mesh.color.size)'
+74. (picture of the window saved: aero_cylinder_re40_bigbox_quick_4_mesh_cut_size.jpg)
+75. click 'Quality (mesh.color.quality)'
+76. (picture of the window saved: aero_cylinder_re40_bigbox_quick_4b_mesh_cut_quality.jpg)
+77. click 'Off (mesh.cut.off)'
+78. click the step tab 'Solve'
+79. click 'Run the simulation (solve.run)'
+80. click the step tab 'Results'
+81. click 'Summary (results.tab.summary)'
+82. click 'Fit (viewbar.fit)'
+83. click 'Summary (results.tab.summary)'
+84. (picture of the window saved: aero_cylinder_re40_bigbox_5_results_quick.jpg)
+85. click 'Show y+ on the walls (results.walls.show)'
+86. (picture of the window saved: aero_cylinder_re40_bigbox_6_yplus_quick.jpg)

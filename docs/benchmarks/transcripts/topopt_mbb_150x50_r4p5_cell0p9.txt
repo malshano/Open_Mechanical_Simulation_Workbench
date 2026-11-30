@@ -1,0 +1,77 @@
+1. Start the Simulation Workbench window
+2. click 'New study… (home.new.topology_optimization)'
+3. type Half MBB beam 150x50 into 'Name (newstudy.name)'
+4. click 'Create study (newstudy.create)'
+5. (the file dialog opens) type the path benchmarks\ui\cad\mbb_150x50.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. (picture of the window saved: topopt_mbb_150x50_r4p5_cell0p9_1_geometry.jpg)
+9. click the step tab 'Setup'
+10. click 'Materials… (setup.materials.open)'
+11. click '＋ Add… (materials.library.add)'
+12. type Unit stiffness (E = 2 GPa) into 'Name (materials.dialog.name)'
+13. type 1000.0 into 'Density [kg/m³] (materials.dialog.rho)'
+14. type 1000.0 into 'Specific heat [J/(kg·K)] (materials.dialog.cp)'
+15. type 1.0 into 'Thermal conductivity [W/(m·K)] (materials.dialog.k)'
+16. type 2.0 into 'Young's modulus [GPa] (materials.dialog.E)'
+17. type 0.3 into 'Poisson's ratio [-] (materials.dialog.nu)'
+18. click 'Add the material (materials.dialog.ok)'
+19. click 'Close (materials.library.close)'
+20. choose 'Unit stiffness (E = 2 GPa)' in the box '1 (setup.material.1)'
+21. click 'YZ plane, across x (setup.sym.add_x)'
+22. type 150 into 'Where the plane crosses the x axis (setup.sym.draft.pos)'
+23. click 'Apply (setup.sym.draft.set)'
+24. click 'XZ plane, across y (setup.sym.add_y)'
+25. type 1 into 'Where the plane crosses the y axis (setup.sym.draft.pos)'
+26. click 'Apply (setup.sym.draft.set)'
+27. click 'Z (viewbar.z)'
+28. drag with Shift held in the 3D view from (352, 239) to (541, 152) (pan)
+29. drag with Shift held in the 3D view from (352, 239) to (337, 245) (pan)
+30. turn the mouse wheel +1 over the 3D view
+31. turn the mouse wheel +1 over the 3D view
+32. turn the mouse wheel +1 over the 3D view
+33. turn the mouse wheel +1 over the 3D view
+34. turn the mouse wheel +1 over the 3D view
+35. turn the mouse wheel +1 over the 3D view
+36. turn the mouse wheel +1 over the 3D view
+37. turn the mouse wheel +1 over the 3D view
+38. click the 3D view at screen (346, 244)
+39. choose 'Force' in the box 'Add (setup.bc.add)'
+40. type -1000.0 into 'Force z [N] (setup.bc.2.param.fz_N)'
+41. click 'Fit (viewbar.fit)'
+42. click 'Z (viewbar.z)'
+43. click 'Z (viewbar.z)'
+44. drag with Shift held in the 3D view from (352, 239) to (543, 162) (pan)
+45. drag with Shift held in the 3D view from (352, 239) to (316, 253) (pan)
+46. drag with Shift held in the 3D view from (352, 239) to (359, 237) (pan)
+47. turn the mouse wheel +1 over the 3D view
+48. turn the mouse wheel +1 over the 3D view
+49. turn the mouse wheel +1 over the 3D view
+50. turn the mouse wheel +1 over the 3D view
+51. turn the mouse wheel +1 over the 3D view
+52. turn the mouse wheel +1 over the 3D view
+53. turn the mouse wheel +1 over the 3D view
+54. click the 3D view at screen (370, 242)
+55. choose 'Frictionless support / pin' in the box 'Add (setup.bc.add)'
+56. click 'Fit (viewbar.fit)'
+57. type 50 into 'Mass to keep [%] (setup.setting.mass_percent)'
+58. type 4.5 into 'Smallest feature size [mm] (setup.setting.member_mm)'
+59. click 'Iso (viewbar.iso)'
+60. (picture of the window saved: topopt_mbb_150x50_r4p5_cell0p9_2_setup.jpg)
+61. click the step tab 'Mesh'
+62. click 'Advanced sizes and defeaturing (mesh.sizes.toggle)'
+63. type 0.9 into 'Size max (mesh.size_max)'
+64. type 0.9 into 'Size min (mesh.size_min)'
+65. click 'Generate mesh (mesh.generate)'
+66. (picture of the window saved: topopt_mbb_150x50_r4p5_cell0p9_3_mesh.jpg)
+67. click the step tab 'Solve'
+68. click 'Find the shape (solve.run)'
+69. (picture of the window saved: topopt_mbb_150x50_r4p5_cell0p9_4_solve.jpg)
+70. click 'View results → (solve.results)'
+71. click 'Summary (results.tab.summary)'
+72. (picture of the window saved: topopt_mbb_150x50_r4p5_cell0p9_5_results.jpg)
+73. click 'Y (viewbar.y)'
+74. click 'Y (viewbar.y)'
+75. drag the slider Threshold (results.topopt.threshold) to 50 %
+76. (picture of the window saved: topopt_mbb_150x50_r4p5_cell0p9_6_shape.jpg)
+77. click 'Check stress and stiffness (results.topopt.check)'

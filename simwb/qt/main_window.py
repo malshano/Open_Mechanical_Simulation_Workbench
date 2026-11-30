@@ -320,7 +320,11 @@ class MainWindow(QMainWindow):
         study there and opens it on the Geometry step, where the 3D model is imported. A bundled example is imported for you. `ask=False`
         (the control API and scripts) makes the study at once in the folder last used, with the default name."""
         spec = studies.STUDIES[key]
+        studies.require_available(key)                                       # (flutter: coming soon)
+        from .. import examplesetup
         name = (f"{spec['label']} - {example.replace('.step', '').replace('_', ' ')}" if example else spec["label"])
+        if example and examplesetup.preset(example):                         # a benchmark: named like it
+            name = (examplesetup.preset(example)["title"]).replace("Benchmark: ", "Benchmark - ")
 
         def create(nm: str, folder: str):
             self.engine.settings.setValue("saveDir", folder)               # (the next study starts in the same folder)
@@ -546,6 +550,9 @@ class MainWindow(QMainWindow):
         if self.engine.pid:
             self._air_pref[self.engine.pid] = bool(on)
         self.view.set_air_visible(on)
+        self.panels["results"].vis.air_changed(on)
+        if self.step == "results":
+            return               # (the result keeps the camera it has: the box is drawn round it, not fitted to)
         self.view.fit()          # (the box is far bigger than the part: fit the view to what is shown now)
 
     def _step_marks(self, st):
@@ -713,8 +720,18 @@ class MainWindow(QMainWindow):
             return
         st = self.engine.state()
         try:
+            if self.step == "mesh" and self.panels["mesh"].sizes.active() and self._draw_size_preview():
+                return                                  # (the cell sizes the mesher would use: no mesh needed)
             if self.step == "mesh" and st["mesh"].get("status") in ("ready", "stale"):
                 axis, frac, color, poor = self.panels["mesh"].request()
+                band = self.panels["mesh"].mv.request() if poor is None else None
+                if band is not None:                # only the cells of a clicked histogram bar or budget band, on the model
+                    p = self.engine.mesh_payload(None, 0.0, color, None, band)
+                    self.view.show_geometry(False)
+                    self.panels["mesh"].mv.set_shown(p.get("n_cells_in_band"))
+                    self.view.show_surface(p, name=p.get("label") or "Cell size", unit=p.get("unit") or "-", edges=True, vrange=p.get("range"), deform=0)
+                    self._fit_once((self.engine.pid, "mesh", "band"))
+                    return
                 p = self.engine.mesh_payload(axis, frac, color, poor)
                 self.view.show_geometry(False)
                 if poor is not None:                # only the cells below the threshold, on the model
@@ -735,13 +752,22 @@ class MainWindow(QMainWindow):
                 if names and r["field"] not in names:         # (the field of the study opened before this one: draw this study's first;
                     r = {**r, "field": names[0]}               #  the panel's own list follows when it refreshes)
                 if r["field"]:
-                    p = self.engine.result_surface(r["field"], time_index=r.get("time", -1), section=r.get("section"), hide=r.get("hide"))
+                    show = r.get("show") or {}
+                    self.view.air_over_results = bool(show)
+                    if show:
+                        self._air_for_results(st)
+                    p = self.engine.result_surface(r["field"], time_index=r.get("time", -1), section=r.get("section"), hide=r.get("hide"),
+                                                   groups=show.get("groups"))
                     info = next((f for f in self.panels["results"].fields if f["name"] == r["field"]), {})
                     flow = st["study"] in AIR_KINDS
                     if flow and r.get("flow") and (any(r["flow"][k]["on"] for k in ("iso", "volume", "vectors", "streams")) or r["flow"].get("planes")):
+                        self.view.show_geometry(False)    # (the CAD model must not stay drawn beside the object of the result: a turning propeller showed twice)
                         self._draw_flow_tools(r, info)
+                        self._mark_mirror()
                         return
                     rng = r["range"]
+                    if rng is None and st["study"] == "topology_optimization" and r["field"] == "Density":
+                        rng = (0.0, 1.0)              # (0 is empty and 1 is solid, whatever part of the range is shown)
                     if rng is None and flow and info.get("p99", 0) > info.get("p01", 0):   # (the extremes of a flow sit at one wall point: the colours use the range of nearly all of it)
                         rng = (info["p01"], info["p99"])
                     self.view.show_geometry(False)
@@ -750,11 +776,26 @@ class MainWindow(QMainWindow):
                                            contours=r.get("contours"), opacity=r.get("opacity", 1.0), outline=r.get("outline", False))
                     sec = r.get("section")
                     self.view.set_focus(self.engine.flow_focus(sec) if sec and flow else None)
+                    mir = bool(self.engine.mirror_planes())
                     if sec and st["study"] in AIR_KINDS:      # a flow cut open: seen straight on, from the side that is kept
-                        self._fit_once((self.engine.pid, "results", sec[0]), f"+{sec[0]}")
+                        self._fit_once((self.engine.pid, "results", sec[0], mir), f"+{sec[0]}")
                     else:
-                        self._fit_once((self.engine.pid, "results"), "iso" if flow else None)
+                        self._fit_once((self.engine.pid, "results", mir), "iso" if flow else None)
+                    self._mark_mirror()
                     self.panels["results"].draw_marks()
+                    return
+            self.view.air_over_results = False
+            if self.step == "solve" and st["study"] == "topology_optimization":
+                p = self.engine.topopt_live_payload()
+                if not p and st["solve"].get("status") == "done":      # (a study opened again: the saved shape)
+                    try:
+                        p = self.engine.result_surface("Density")
+                    except Exception:  # noqa: BLE001
+                        p = None
+                if p:                             # (the shape found so far, drawn again every second or so while the run goes on)
+                    self.view.show_geometry(False)
+                    self.view.show_surface(p, name="Density", unit="", cmap="viridis", vrange=(0.0, 1.0))
+                    self._fit_once((self.engine.pid, "solve-topopt"))
                     return
             self.view.clear_overlay()
             try:                                  # (the geometry is rebuilt in place by a turn, a move or a CAD edit: the file it is drawn from changes)
@@ -780,6 +821,47 @@ class MainWindow(QMainWindow):
         except Exception as e:  # noqa: BLE001
             self.statusBar().showMessage(f"Cannot draw: {e}", 10000)
 
+    def _draw_size_preview(self) -> bool:
+        """The planned cell sizes (simwb/sizefield.py) on the walls and in the open cut; False when there is none to draw (the view then shows what it did)."""
+        import numpy as np
+
+        from .. import sizefield
+        pn = self.panels["mesh"]
+        try:
+            d = sizefield.combined(self.engine.project().size_preview(pn.axis or None, pn.frac))
+        except Exception as e:  # noqa: BLE001
+            self.statusBar().showMessage(f"No size preview: {e}", 8000)
+            return False
+        if not d.get("n_tris"):
+            return False
+        self.view.show_geometry(False)
+        bb = np.asarray(self.engine.project().data["geometry"]["info"]["parts_bbox"], float)
+        pad = float((bb[3:] - bb[:3]).max())
+        self.view.set_focus([*(bb[:3] - pad), *(bb[3:] + pad)] if pn.axis else None)      # (a cut through a domain many body lengths wide: the camera fits to the body and the air close to it)
+        self.view.show_surface(d, name="Planned cell size", unit="mm", edges=False, vrange=d["range"], deform=0)
+        self._fit_once((self.engine.pid, "mesh", "plan", pn.axis), f"+{pn.axis}" if pn.axis else None)
+        pn.draw_marks()
+        return True
+
+    def _air_for_results(self, st):
+        """The Air box switch works on the Results step too (it is also a tick box of the list there): make sure the box is built, and show it or not."""
+        from .. import mirrorview
+        v = self.view
+        planes = self.engine.mirror_planes()
+        key = repr(planes) if planes else None            # (the air box is the whole one when the result is drawn whole: its images, without the cut)
+        if (not v.air_actors or v.air_mirror_key != key) and st["geometry"].get("status") == "ready":
+            on = self._air_pref.get(self.engine.pid, False)
+            faces = self.engine.project().faces()
+            v.set_geometry(mirrorview.mirror_faces(faces, planes) if planes else faces, AIR_KINDS.get(st["study"], ()), on)
+            v.air_mirror_key = key
+            v.show_geometry(False)                     # (only the air box is wanted here: the result is the model)
+            self._geo_key = None                       # (the other steps build their own drawing again)
+            self.chk_air.blockSignals(True)
+            self.chk_air.setChecked(on)
+            self.chk_air.blockSignals(False)
+        for a in v.air_actors:
+            a.SetVisibility(self.chk_air.isChecked())
+
     def _draw_flow_tools(self, r: dict, info: dict):
         """The flow tools that are on (vortex surfaces, cloud, arrows, particle paths) over the object. With vortex surfaces the object takes the
         colour field of the surfaces; otherwise it is grey and the first tool names the colour bar."""
@@ -787,6 +869,7 @@ class MainWindow(QMainWindow):
         from . import flowdraw
         t = r["flow"]
         ti = r.get("time", -1)
+        groups = (r.get("show") or {}).get("groups")
         L = self.engine.flow_layers(t, ti)
         ft = self.panels["results"].flow
         fields = {f["name"]: f for f in self.panels["results"].fields}
@@ -796,22 +879,32 @@ class MainWindow(QMainWindow):
         if "iso" in L:
             cf = t["iso"]["color"] if t["iso"]["color"] in fields else r["field"]
             f = fields.get(cf, {})
-            surf = merge_payloads(L["iso"], self.engine.flow_object(cf, ti))
+            polished, sm = self.engine.smooth_iso(L["iso"], t["iso"].get("surface_smooth", 0))     # (a display filter: the data is not changed)
+            surf = self.engine.mirror_surface(merge_payloads(polished, self.engine.flow_object(cf, ti, groups=groups, mirror=False)))     # (smoothed and merged, then mirrored: the smoothing does not cross the plane)
             rng = (f["p01"], f["p99"]) if f.get("p99", 0) > f.get("p01", 0) else None
-            self.view.show_surface(surf, name=f"Vortex surfaces, coloured by {cf}", unit=f.get("unit", ""), cmap=r["cmap"], reverse=r["reverse"],
-                                   bands=r["bands"], vrange=rng)
+            self.view.show_surface(surf, name=f"Vortex surfaces{' (smoothed)' if sm['passes'] else ''}, coloured by {cf}", unit=f.get("unit", ""),
+                                   cmap=r["cmap"], reverse=r["reverse"], bands=r["bands"], vrange=rng, smooth_shading=bool(sm["passes"]))
+            self.view.overlay_info["iso_smoothing"] = sm
+            ft.show_smoothing(sm, L["iso"].get("n_tris", 0))
             legend = True
         else:
             one = L.get("planes", [])
+            mode = t.get("plane_model", "ghost")
             cut = None
-            if len(one) == 1 and not any(k in L for k in ("volume", "vectors", "paths")):
-                cut = ("xyz".index(one[0]["axis"]), one[0]["pos"])   # (one plane alone: the object is cut open there, as a section; its near half would hide the plane)
-            self.view.show_surface(self.engine.flow_object(r["field"], ti, cut=cut), name="Object", unit="", edges=r["edges"], solid=(0.66, 0.70, 0.76))
+            if one and mode == "cut":        # (only on request: a plane never clips the model by itself - Fixes #60)
+                cut = ("xyz".index(one[0]["axis"]), one[0]["pos"])
+            # (the model is whole; with a plane it is drawn see-through, so the part of the plane behind its near half still shows)
+            ghost = 0.35 if one and mode == "ghost" else 1.0
+            self.view.show_surface(self.engine.flow_object(r["field"], ti, cut=cut, groups=groups), name="Object", unit="", edges=r["edges"], solid=(0.66, 0.70, 0.76),
+                                   opacity=ghost)
         if "volume" in L:
             f = fields.get(t["volume"]["field"], {})
             win = t["volume"].get("range") or flowdraw.volume_window(L["volume"], t["volume"]["field"], L["free_stream"])
             ft.show_range("volume", *win)
-            flowdraw.add_volume(self.view, L["volume"], tab, win, t["volume"]["density"], t["volume"]["style"])
+            for vol in [L["volume"]] + list(L.get("volume_mirrors") or []):
+                flowdraw.add_volume(self.view, vol, tab, win, t["volume"]["density"], t["volume"]["style"])
+            if L.get("volume_skipped"):
+                self.statusBar().showMessage(f"The cloud is drawn on the solved part and the mirror images across planes normal to an axis; {L['volume_skipped']} image(s) across a slanted plane are not drawn.", 8000)
             if not legend:
                 self.view.legend.set_scalar(t["volume"]["field"], f.get("unit", ""), win[0], win[1], tab, log=bool(L["volume"].get("log")))
                 legend = True
@@ -855,11 +948,21 @@ class MainWindow(QMainWindow):
         if only_planes:                                   # planes alone: looked at straight on, close round the object at the first one
             first = L["planes"][0]
             self.view.set_focus(self.engine.flow_focus_at(first["axis"], first["pos"]))
-            self._fit_once((self.engine.pid, "results", "plane", first["axis"]), f"+{first['axis']}")
+            self._fit_once((self.engine.pid, "results", "plane", first["axis"], bool(self.engine.mirror_planes())), f"+{first['axis']}")
         else:
-            self._fit_once((self.engine.pid, "results", "tools"), "iso")
+            self._fit_once((self.engine.pid, "results", "tools", bool(self.engine.mirror_planes())), "iso")
         self.view.render()
         self.panels["results"].draw_marks()
+
+    def _mark_mirror(self):
+        """After a result is drawn: when it is the whole model made of the solved part and its mirror images, say so in the legend and draw a faint outline of
+        each symmetry plane (the solved part is on one side of it, its copy on the other)."""
+        from . import mirrormarks
+        info = self.engine.mirror_info()
+        planes = self.engine.mirror_planes()
+        mirrormarks.mark(self.view, planes)
+        self.view.overlay_info["mirror_planes"] = info["planes"] if info["on"] else []
+        self.view.render()
 
     # ------------------------------------------------------------------ pictures (for checking the look)
     def screenshot(self, path: str):
@@ -873,13 +976,98 @@ class MainWindow(QMainWindow):
             p.end()
         img.save(path, "PNG")
 
+    # ------------------------------------------------------------------ closing
+    SHUTDOWN_GRACE_S = 10.0     # how long closing waits for the running work to stop before it goes on without it
+
     def closeEvent(self, e):  # noqa: N802
+        """Closing the window (the X, Alt+F4, File > Quit, the Close button) ends the process within a few seconds: running jobs are
+        stopped (a flow run is kept as far as it got and can be resumed), the study is saved, the assistant is shut down, the memory of
+        the results is let go. If that takes more than a moment a "Closing" notice says so; nothing is left running unseen."""
+        state = getattr(self, "_shutdown", None)
+        if state == "done":
+            super().closeEvent(e)
+            return
+        e.ignore()                       # (the window closes itself, once the work has stopped)
+        if state == "closing":
+            return
+        running = chrome.running()
+        if running and not self._confirm_close(len(running)):
+            return
+        self._begin_shutdown(running)
+
+    def _confirm_close(self, n: int) -> bool:
+        r = QMessageBox.question(self, "Close the workbench", f"{n} job(s) are still running and will be stopped. Close anyway?")
+        return r == QMessageBox.Yes
+
+    def _begin_shutdown(self, running):
+        import threading
+        import time
+
+        self._shutdown = "closing"
+        self._shutdown_t0 = time.time()
+        self._shutdown_notice = None
+        for j in running:
+            P.JOBS.cancel(j.id)          # (kills the solver and its children; the job thread ends and marks the run interrupted)
+        self._bridge_down = threading.Event()   # (the assistant's sessions are closed off the window's thread: each may take a few seconds)
+
+        def bridge_down():
+            try:
+                self.bridge.shutdown()
+            finally:
+                self._bridge_down.set()
+
+        if self.bridge.sessions:
+            threading.Thread(target=bridge_down, daemon=True, name="simwb-bridge-down").start()
+        else:                            # (no assistant session: nothing to wait for)
+            bridge_down()
+        self._shutdown_timer = QTimer(self)
+        self._shutdown_timer.timeout.connect(self._shutdown_poll)
+        self._shutdown_timer.start(100)
+        QTimer.singleShot(0, self._shutdown_poll)    # (not inside the close event: closing the window again from there does nothing)
+
+    def _shutdown_poll(self):
+        import time
+
+        if self._shutdown != "closing":
+            return
+        waited = time.time() - self._shutdown_t0
+        busy = chrome.running() or not self._bridge_down.is_set()
+        if busy and waited < self.SHUTDOWN_GRACE_S:
+            if waited > 0.4 and self._shutdown_notice is None:      # (a quick close shows nothing)
+                what = "stopping the running work" if chrome.running() else "closing the assistant"
+                self._shutdown_notice = self.toasts.show(f"Closing: {what} ...", "info", 60)
+                self.statusBar().showMessage("Closing the workbench ...")
+                self.setWindowTitle("Closing ... - Simulation Workbench")
+                self.setEnabled(False)
+            return
+        self._shutdown_timer.stop()
+        self._shutdown = "finishing"
+        self._finish_shutdown()
+
+    def _finish_shutdown(self):
+        import gc
+
         try:
             if self.engine.pid:
                 self.engine.save()
+        except Exception:  # noqa: BLE001 - closing must not be stopped by a save that fails (a read-only folder)
+            pass
         finally:
             if getattr(self, "control", None) is not None:
                 self.control.close()
-            self.bridge.shutdown()
             self.view.close()
-        super().closeEvent(e)
+            self._release_memory()
+            self._shutdown = "done"
+            self.close()
+        gc.collect()
+
+    def _release_memory(self):
+        """Let go of what the open studies hold in memory (the results of a transient run are gigabytes) before the process ends."""
+        try:
+            self.engine.pid = None
+            with P._LOCK:
+                for pr in list(P._OPEN.values()):
+                    pr._results = None
+                P._OPEN.clear()
+        except Exception:  # noqa: BLE001
+            pass

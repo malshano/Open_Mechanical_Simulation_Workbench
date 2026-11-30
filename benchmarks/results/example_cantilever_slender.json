@@ -1,0 +1,33 @@
+{
+  "study": "static_structural",
+  "example": "bench_cantilever_slender.step",
+  "ok": true,
+  "setup_note": "Steel cantilever beam 200 x 10 x 10 mm, clamped at one end, a 100 N end load on the tip face. Tip deflection and bending stress.",
+  "setup_expected": [
+    "\u2022  Tip deflection (Euler-Bernoulli beam plus the Timoshenko shear term): 1.5268 mm",
+    "\u2022  Bending stress 6 P (L - x) / (b h^2) away from the clamp: read with the Probe on the top face (the peak at the clamped root is a singularity of the 3D model, not the beam value)"
+  ],
+  "setup_steps": "This example is ready: Press Generate mesh on the Mesh step, then Run the simulation on the Solve step.",
+  "mesh": {
+    "text": "19,705 cells \u00b7 5,110 nodes \u00b7 near-wall 1.75 mm, bulk 3.5 mm quality: min 0.36, mean 0.78, 0 poor cells",
+    "cells": 19705,
+    "nodes": 5110,
+    "quality_min": 0.36
+  },
+  "solve_state": "Done. The results are ready.",
+  "solve_seconds": 4.5,
+  "comparison": [
+    {
+      "label": "Tip deflection  (Euler-Bernoulli plus the Timoshenko shear term)",
+      "measured": "1.5224 mm",
+      "literature": "1.5268 mm",
+      "error": "-0.28 %"
+    },
+    {
+      "label": "Bending stress at the surface, x = 49.4 mm from the clamp  (von Mises = bending stress at the surface fibre away from the ends)",
+      "measured": "90 MPa",
+      "literature": "90 MPa",
+      "error": "-0.03 %"
+    }
+  ]
+}

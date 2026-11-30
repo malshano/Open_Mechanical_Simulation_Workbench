@@ -15,9 +15,17 @@ from PySide6.QtWidgets import QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabe
 from .forms import fmt_num
 from .ids import wid
 
-SOLID_STUDIES = ("heat_conduction", "vibration_modal", "static_structural", "aeroelastic_flutter")
+SOLID_STUDIES = ("heat_conduction", "vibration_modal", "static_structural", "topology_optimization", "aeroelastic_flutter")
 ZONE_CELLS = {"quick": 36, "coarse": 48, "medium": 64, "fine": 96, "very_fine": 128}   # (= gmsh_worker.ZONE_CELLS: cells round a zone)
 RUN_COST = {"cht_enclosure": (5.1e-6, 1700), "external_aero": (6.2e-6, 500)}          # s per cell per iteration, iterations to auto-stop
+
+
+def ROUGH(v) -> str:
+    """An estimated count as the estimate deserves: two or three digits, not the last cell (48,263 would claim more than it knows)."""
+    v = float(v)
+    if v < 1000:
+        return f"{int(round(v, -1)):,}"
+    return f"{int(round(v, -2 if v < 100_000 else -3)):,}"
 
 
 def _f(v, d=3) -> str:
@@ -64,6 +72,9 @@ def stats_rows(st: dict) -> list:
         rows += [("Max non-orthogonality", f"{_f1(fq.get('non_orthogonality_max'))}°"), ("Max skewness", f"{fq.get('skewness_max', 0):.2f}")]
     if s.get("defeatured_faces"):
         rows.append(("Defeatured faces", str(s["defeatured_faces"])))
+    er = s.get("edge_refine")
+    if er:
+        rows.append(("Edge refinement", f"{er['edges']} edge{'s' if er['edges'] != 1 else ''} · cells of {_f(er['size'] * 1000)} mm · about {ROUGH(er['estimated_extra_cells'])} extra cells (estimate)"))
     if s.get("method") == "hex" and s.get("cell_types"):
         ct, x = s["cell_types"], s.get("hex") or {}
         rows += [("Hexahedra", f"{100 * ct.get('hexahedra', 0) / max(s.get('cells', 1), 1):.0f} %"),
@@ -129,7 +140,7 @@ def mesh_notes(st: dict) -> tuple:
             warn.append("Thin parts have fewer than 2 cells across: use a finer preset.")
         if study == "heat_conduction" and across < 1.5:
             warn.append("Thin parts are about 1 cell thick: Medium or Fine is more accurate.")
-        if study in ("vibration_modal", "static_structural", "aeroelastic_flutter") and across < 1.5:
+        if study in ("vibration_modal", "static_structural", "topology_optimization", "aeroelastic_flutter") and across < 1.5:
             warn.append("Thin walls are about 1 element thick: check with Fine.")
     if sz.get("min_gap"):
         info.append(f"Narrowest air gap {_f(sz['min_gap'] * 1000)} mm ≈ {_f(sz.get('cells_across_gap'), 2)} cells across.")
@@ -435,7 +446,9 @@ class StatsGrid(QWidget):
 
 
 class Budget(QWidget):
-    """The cell budget: for each size band the share of the cells and of the volume, as bars, and the findings in words."""
+    """The cell budget: for each size band the share of the cells and of the volume, as bars, and the findings in words. A band is clicked to
+    show only its cells on the model (`bandClicked(low, high)`, sizes in mm)."""
+    bandClicked = Signal(float, float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -443,10 +456,18 @@ class Budget(QWidget):
         self.v.setContentsMargins(0, 0, 0, 0)
         self.v.setSpacing(2)
         self.data = None
-        self.setToolTip("Which cell sizes use the cells (and so the memory and the run time): share of the cells / share of the volume")
+        self.rows: list = []
+        self.setToolTip("Which cell sizes use the cells (and so the memory and the run time): share of the cells / share of the volume. "
+                        "Click a band to show only those cells on the model")
+
+    def mark(self, band) -> None:
+        """Outline the band that is shown on the model (band: (low, high) in mm, or None)."""
+        for w, lo, hi in self.rows:
+            w.set_chosen(bool(band) and abs(lo - band[0]) <= 1e-9 * max(lo, 1e-12) and abs(hi - band[1]) <= 1e-9 * max(hi, 1e-12))
 
     def set_data(self, d: dict | None, tokens: dict):
         self.data = d
+        self.rows = []
         while self.v.count():
             w = self.v.takeAt(0).widget()
             if w is not None:
@@ -474,9 +495,13 @@ class Budget(QWidget):
             row.addWidget(bar)
             row.addStretch(1)
             row.addWidget(pct)
-            w = QWidget()
+            from .metrichist import ClickRow
+            w = ClickRow()
             w.setLayout(row)
             row.setContentsMargins(0, 0, 0, 0)
+            w.setToolTip(f"Show only the {b['cells']:,} cells of {_f(b['size_from'])} to {_f(b['size_to'])} mm on the model")
+            w.clicked.connect(lambda lo=b.get("lo", b["size_from"]), hi=b.get("hi", b["size_to"]): self.bandClicked.emit(lo, hi))
+            self.rows.append((w, b.get("lo", b["size_from"]), b.get("hi", b["size_to"])))
             self.v.addWidget(w)
         for f in d.get("findings") or []:
             n = QLabel("⚠ " + f)

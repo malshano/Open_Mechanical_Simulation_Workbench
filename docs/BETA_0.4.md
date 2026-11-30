@@ -1,3 +1,24 @@
+# Version 0.4.0 beta 6
+
+The sixth test version. The literature benchmarks are now the examples, and flutter is shown as coming soon. (The version number in the program is raised by the person who cuts the beta.)
+
+## What is new since beta 5
+- **The examples are the literature benchmarks.** On the card of every study (except flutter) the start screen lists the benchmarks under **LITERATURE BENCHMARKS**: the cantilever beams and the plate with a hole (static structural), the clamped and the free-free bar
+  (vibration), the wall, the two fins and the cooling plate (heat transfer in solids), the half MBB beam in two sizes (topology optimisation), the heated cavity at three Rayleigh numbers (electronics cooling), the flat plate and the cylinder at Re 40 and 20 (external aerodynamics).
+  Each loads its model **and the whole setup the benchmark used** (material, supports and loads, temperatures, flow speed, settings, mesh size, air volume, mirror planes), found by where the faces are, not by number. You press **Generate mesh** and **Run the simulation**.
+- **The literature value is in the application.** The Setup step has a **Literature benchmark** block (the problem, the published value and its source, how close the benchmark got, what to press); after the solve the Results summary shows your result next to the published value and the difference. The assistant reads the same text.
+- **Honest accuracy.** The heated cavity at Ra 1e5 reads 8 % high, the cylinder 6 to 8 % high, the topology result is about 5 % from the paper's code; each example says so.
+- **`docs/benchmarks/index.html`** (one readable page with the result tables, the limits, the grader scores and the pictures) and **`docs/benchmarks/REFERENCES.md`** (every source; the details that could not be checked are marked).
+- **Flutter: coming soon.** The study is shown with that label on the start screen and cannot be created, switched to or run (the assistant and the scripting interface refuse in plain words). Its code, tests and example files stay in the repository.
+- New library materials: *Structural steel, textbook (E = 210 GPa)*, *Aluminium 2024-T6*, *Unit stiffness (E = 2 GPa)*.
+
+## Known limits of this change
+- The mesh is still a step of its own: an example does not mesh for you. The 150 x 50 topology example takes about 25 minutes; the cylinder meshes 600,000 cells.
+- No benchmark exists yet for flutter, rotating zones, the symmetry mirror of results and the wall-layer view. The reference values of the heated cavity and several book details were recalled and not checked (see `REFERENCES.md`).
+- The result card compares with the original problem: it is not meaningful after you change the problem.
+- Unexplained deviations from the literature are written down, not hidden: heated cavity Nusselt number +8 % at Ra 1e5 and the largest speed -10 to -13 % at Ra 1e3; cylinder drag +6.5 to +8 %; topology optimisation about 5 % against the like-for-like reference. Grader scores are in `docs/benchmarks/index.html`.
+- Tests: the full test suite passes except one intermittent test, `tests/test_qt_edges.py::test_a_count_over_the_cap_is_flagged_and_the_cap_that_was_applied_is_named`. It builds a real mesh and failed once in three runs; it passes on its own. Gmsh's threaded mesher sometimes leaves a bad face and succeeds on a second try, which is the likely cause, but it was not proved. The test windows now close without waiting for a "close anyway?" answer (this had made `test_qt_round3.py` hang).
+
 # Version 0.4.0 beta 5
 
 The fifth test version of the **desktop application** (Qt and VTK; the browser version is gone). One icon, **Mechanical Simulation Workbench**. Your saved studies open as before.
@@ -19,6 +40,13 @@ Beta 3 was the first without the browser version; this beta adds a much better m
 - **y+ is now measured where OpenFOAM measures it**, at the centre of the first cell. The first layer used to be sized so that the target was reached at its outer face, so a run set up for
   y+ 30 came out at about 15 (the buffer layer, where wall functions are least accurate). The default first layer is now twice as thick; the card and the advisor tell you when that leaves room for fewer layers.
 - The statistics table, the layer card and the advisor wrap their text instead of making the panel wider than its dock (the right edge of buttons and text was clipped).
+
+## Edge refinement (after beta 5, in staging)
+
+- New Mesh step controls (Expert mode): **Edge refinement** (on/off, factor, angle, cap, a live estimate of the extra cells, the sharp edges in the 3D view) and **Tolerant layers**.
+- **Changed behaviour:** turning edge refinement on now lets the edge cells have their own size (a factor of 6 used to give about the cells of 3) and no longer spreads the fine size over the whole faces next to the edges. A mesh that was made earlier with edge refinement set comes out different when it is generated again
+  (`set_mesh` marks it out of date); a mesh made without edge refinement is unchanged. With Smart sizing off the whole mesh can be smaller than without edge refinement.
+- `edge_refinement` accepts `{factor, max_cells, max_angle}`; switching it off stays off (also under Smart sizing).
 
 ## Known limits of this beta
 - Windows only. The first install is about 1.1 GB (Python, solvers, Qt and VTK) plus OpenFOAM and CalculiX.

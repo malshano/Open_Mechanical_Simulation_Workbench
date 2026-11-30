@@ -48,6 +48,20 @@ def ctl(tmp_path, monkeypatch):
     win.control = c
     yield c
     mode.set_simple(False)
+    # A test may end with a background job still running (an example's import, a mesh). Closing the window then asks "jobs are still
+    # running, close anyway?" in a modal box that nobody answers in a test: the run hung there (for hours) or crashed in an event filter.
+    # So: let the jobs finish, stop what does not finish in time, and never let the close ask.
+    def _running():
+        return [j for j in list(P.JOBS.jobs.values()) if j.status == "running"]
+
+    t_end = time.time() + 60
+    while time.time() < t_end and _running():
+        app.processEvents()
+        time.sleep(0.05)
+    for j in _running():
+        P.JOBS.cancel(j.id)
+        j._done.wait(30)
+    win._confirm_close = lambda n: True
     c.close()
     P.JOBS.listeners.remove(eng._on_event)
     bridge.shutdown()

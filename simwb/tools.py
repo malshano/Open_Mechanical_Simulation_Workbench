@@ -45,9 +45,14 @@ def get_project_state(pr, a):
     return pr.summary_text()
 
 
+def _example_files() -> list:
+    """The bundled examples that studies offer (the literature benchmarks and the others); the files of a study that is coming soon are not listed."""
+    return sorted({e for s in studies.STUDIES.values() for e in s.get("examples") or []})
+
+
 def list_options(pr, a):
     st = pr.spec if pr else (studies.study(a["study"]) if a.get("study") else None)
-    mech = st is not None and (st is studies.STUDIES["vibration_modal"] or st is studies.STUDIES["static_structural"]
+    mech = st is not None and (st is studies.STUDIES["vibration_modal"] or st is studies.STUDIES["static_structural"] or st is studies.STUDIES["topology_optimization"]
                                or st is studies.STUDIES["aeroelastic_flutter"])
     out = {
         "solid_materials": {k: (f"{v['label']} (E={v['E'] / 1e9:g} GPa, density={v['rho']:g} kg/m3"
@@ -57,8 +62,9 @@ def list_options(pr, a):
                    for k, v in materials.FLUIDS.items()},
         "your_own_materials": {"solids": [k for k in materials.SOLIDS if materials.is_custom("solid", k)],
                                "fluids": [k for k in materials.FLUIDS if materials.is_custom("fluid", k)]},
-        "studies": {k: v["label"] for k, v in studies.STUDIES.items()},
-        "example_step_files": sorted(x.name for x in P.EXAMPLES.glob("*.step")),
+        "studies": {k: v["label"] + (" - coming soon: cannot be created or run in this version" if studies.coming_soon(k) else "")
+                    for k, v in studies.STUDIES.items()},
+        "example_step_files": _example_files(),
     }
     if st:
         out["boundary_condition_types"] = {
@@ -201,12 +207,26 @@ def set_domain(pr, a):
 def set_mesh(pr, a):
     pr.set_mesh(preset=a.get("preset"), size_max_mm=a.get("size_max_mm"), size_min_mm=a.get("size_min_mm"),
                 refinements=a.get("refinements"), method=a.get("method"), layers=a.get("layers"),
-                edge_refinement=a.get("edge_refinement"), smart=a.get("smart"))
+                edge_refinement=a.get("edge_refinement"), smart=a.get("smart"), sizing_methods=a.get("sizing_methods"))
     return pr.data["mesh"]
 
 
 def mesh_advice(pr, a):
     return pr.mesh_advice()
+
+
+def mesh_estimate(pr, a):
+    return pr.mesh_estimate()
+
+
+def set_memory_budget(pr, a):
+    b = a.get("budget")
+    if b is None:
+        b = {k: a[k] for k in ("mb", "percent", "on") if k in a}
+    if not b:
+        raise ValueError("Give mb (MB), percent (of the free memory) or on: false")
+    pr.set_mesh(budget=b)
+    return pr.mesh_estimate()
 
 
 def mesh_apply_recipe(pr, a):
@@ -215,6 +235,16 @@ def mesh_apply_recipe(pr, a):
 
 def mesh_metrics(pr, a):
     return pr.mesh_metrics()
+
+
+def mesh_size_preview(pr, a):
+    d = pr.size_preview(a.get("axis"), a.get("position", 0.5))
+    return {k: v for k, v in d.items() if k not in ("surface", "section")} | {"surface_triangles": (d["surface"] or {}).get("n_tris"),
+                                                                              "section_triangles": (d["section"] or {}).get("n_tris")}
+
+
+def wall_layers(pr, a):
+    return pr.wall_layer_view()
 
 
 def generate_mesh(pr, a):
@@ -375,14 +405,16 @@ def list_projects(pr, a):
 
 def create_project(pr, a):
     step = a.get("step_path")
+    if a["study"] in studies.STUDIES:
+        studies.require_available(a["study"])
     if a.get("example"):
+        names = {e: P.EXAMPLES / e for e in _example_files()}
         step = P.EXAMPLES / Path(a["example"]).name
-        if not step.exists():  # "heatsink" -> heatsink_duct.step when the name is unambiguous
-            hits = [x for x in P.EXAMPLES.glob("*.step") if Path(a["example"]).stem.lower() in x.stem.lower()]
-            step = hits[0] if len(hits) == 1 else step
-        if not step.exists():
-            raise ValueError(f"Unknown example '{a['example']}'. Examples: "
-                             + ", ".join(sorted(x.name for x in P.EXAMPLES.glob("*.step"))))
+        if step.name not in names:  # "heatsink" -> heatsink_duct.step when the name is unambiguous
+            hits = [n for n in names if Path(a["example"]).stem.lower() in Path(n).stem.lower()]
+            step = names[hits[0]] if len(hits) == 1 else step
+        if step.name not in names:
+            raise ValueError(f"Unknown example '{a['example']}'. Examples: " + ", ".join(sorted(names)))
     if not str(a.get("location") or "").strip():
         raise ValueError("Ask the user where to save this study (the full path of a folder, for example "
                          "C:\\Simulations) and call create_project again with it as location. Never pick a folder "
@@ -565,10 +597,18 @@ TOOLS = [
                           "tetrahedra, the default) or 'hex' (hex-dominant snappyHexMesh: external aerodynamics round "
                           "bodies in the automatic box, no rotors, moving zones or symmetry planes; usually fewer, "
                           "more orthogonal cells; needs OpenFOAM, takes about a minute per 100,000 cells). "
-                          "edge_refinement: true (or a factor 2-20, default 6; false = off) refines the mesh along "
-                          "sharp edges across the flow (leading / trailing edges, which carry much of the friction "
-                          "of a thin body) with a capped number of extra cells (see mesh.stats.edge_refine). layers: "
-                          "smart: true/false switches smart sizing (see mesh_apply_recipe). {n, growth, first_mm, y_plus, tolerant} wall layers (flow studies); y_plus = the target of the "
+                          "edge_refinement: true (or a factor 2-20, default 6; false = off; or {factor, max_cells (cap on the extra "
+                          "cells, default 150000), max_angle (degrees, default 140: edges where the faces meet at less than "
+                          "this are refined)}) refines the mesh along "
+                          "sharp edges (in a flow study those across the flow: leading / trailing edges, which carry much of the friction "
+                          "of a thin body; in the other studies the corners and rims of the parts) in any study, with a capped number of extra cells (see mesh.stats.edge_refine and "
+                          "mesh.stats.edge_refine_skipped, the reason when nothing was refined). sizing_methods: {wake: {length (body lengths, 4), side (0.4), size_factor (wall cells, 5) or "
+                          "size_mm, max_cells}, curvature: {elements (cells per circle), min_size_mm, max_cells}, proximity: {cells_across (3), min_size_mm, max_gap_mm, max_cells}, "
+                          "coarsen: {growth (1.25-1.6), keep_cells}} each true | false | options (what is not named keeps its value); the cells they add are capped "
+                          "(mesh.stats.sizing_methods says what each did). layers: "
+                          "smart: true/false switches smart sizing (see mesh_apply_recipe). {n, growth, first_mm, y_plus, tolerant, clamp} wall layers (flow studies; clamp: true | false | "
+                          "{fraction (0.1-0.5, default 0.5), coverage (0.5-0.999, default 0.95)} fits the layers to the local thickness of the body: all of them together take at "
+                          "most fraction of the thickness on coverage of the wall area, fewer layers where it is thin); y_plus = the target of the "
                           "first cell (empty = automatic, about 30 for the wall-function models; about 1 resolves the "
                           "viscous sublayer and needs many more layers); tolerant = looser limits so thin or sharp "
                           "parts keep their layers. A tetrahedral mesh gets its layers when the mesh is generated "
@@ -576,7 +616,8 @@ TOOLS = [
                           "thickness and the share of the wall that got them; GET /mesh/view?metric=layers colours "
                           "that mesh by layer.",
      {"type": "object", "properties": {"preset": STR, "size_max_mm": NUM, "size_min_mm": NUM, "method": STR,
-                                       "edge_refinement": {"description": "true | false | factor 2-20"},
+                                       "edge_refinement": {"description": "true | false | factor 2-20 | {factor, max_cells, max_angle}"},
+                                       "sizing_methods": {"description": "{wake | curvature | proximity | coarsen: true | false | {options}}"},
                                        "layers": {"type": "object"}, "smart": {"type": "boolean"},
                                        "refinements": {"type": "array", "items": {"type": "object"}}}},
      set_mesh),
@@ -591,6 +632,26 @@ TOOLS = [
                           "with a growth of 1.2 to 1.3 and keeps the cell count to what the free memory holds. The mesh is out of date afterwards: call generate_mesh, then "
                           "mesh_advice to see the score.",
      {"type": "object", "properties": {"preset": STR, "layers": {"type": "boolean"}}}, mesh_apply_recipe),
+    ("mesh_estimate", "Before meshing: how many cells and how much memory (MB) the tetrahedral mesh will need for the current mesh settings, worked out from the size fields "
+                      "(no mesh is made, a second or two). Returns estimate {cells, cells_low, cells_high, mesh_mb (the meshing job: about 830 MB fixed plus a share per cell), "
+                      "run_mb (the simulation run, flow studies), peak_mb and its range, the sizes}, free_mb, and - when a memory budget is on - budget {mb, status "
+                      "fits|coarsened|refused, message, changes} and applied (the estimate of the mesh the budget makes). On average within 20 % of the real cell count (the range allows 50 %), "
+                      "see docs/MESHING_GUIDE.md. The hex-dominant mesh is not estimated.",
+     {"type": "object", "properties": {}}, mesh_estimate),
+    ("set_memory_budget", "Set the memory budget of the mesh: mb (a number of MB) or percent (of the free memory now, 5 to 95), or on: false to switch it off. With a budget on, "
+                          "generate_mesh coarsens the bulk (the far field, the cells away from the body, the growth) until the estimate fits and keeps the cells at the walls, "
+                          "thin parts, part sizings, sharp edges and your own regions; when even that does not fit, generate_mesh refuses with a message that says what the "
+                          "smallest mesh is and what to do. Returns the mesh_estimate. Default: off.",
+     {"type": "object", "properties": {"mb": NUM, "percent": NUM, "on": {"type": "boolean"}}}, set_memory_budget),
+    ("mesh_size_preview", "The cell sizes the mesher would use for the stored settings, BEFORE any mesh exists (no meshing needed): the wall, near-body and "
+                          "far-field sizes in metres, the growth, which fields are at work (walls, thin parts, refinement boxes, wake, rotors, zones, part "
+                          "sizing, sharp edges), and the range of the planned sizes in mm on the walls and, with axis x|y|z and position 0..1, in a cut. "
+                          "Use it to check where the cells will be small before generate_mesh; the Qt app draws it (Mesh step, Show the planned cell sizes).",
+     {"type": "object", "properties": {"axis": STR, "position": {"type": "number"}}}, mesh_size_preview),
+    ("wall_layers", "After a solve of a flow study: for each wall the wall layers the mesh got (made of planned, first-layer and total thickness in mm) "
+                    "and the wall y+ of the result (min, mean, 95th percentile, max, and the share of the wall area below 5, 5 to 30, 30 to 300 and above 300) "
+                    "with a verdict for the wall treatment. Use it to judge the near-wall mesh of a finished run; the Results step shows the same.",
+     {"type": "object", "properties": {}}, wall_layers),
     ("mesh_metrics", "Inspect the generated tetrahedral mesh: statistics and histograms of cell size, aspect ratio, "
                      "growth (size jump to the neighbours), volume and quality, the cell budget (for each size band "
                      "the share of cells and of the volume: where the cells - and the memory - are spent) and plain "
@@ -677,6 +738,7 @@ _PATHS = {  # tool or action: {argument: (where, allowed suffixes or None)}; whe
     "solve.case_zip": {"path": (True, {".zip"})},
     "results.export": {"path": (True, {".csv", ".vtk", ".vtu", ".html", ".pdf", ".md", ".txt", ".json"})},
     "results.video": {"path": (True, {".mp4"})},
+    "mesh.export": {"path": (True, {".html", ".pdf"})},
     "study.new": {"location": (True, None)},
     "study.save_as": {"location": (True, None)},
     "study.import": {"location": (True, None), "path": (False, {".zip"})},
@@ -877,10 +939,13 @@ MCP_EXTRA = [
                 "change anything the other ui_ tools cannot reach; it is logged.",
      {"type": "object", "properties": {"code": STR, "token": STR}, "required": ["code"]}, ui_eval),
     ("list_projects", "List workbench projects.", {"type": "object", "properties": {}}, list_projects),
-    ("create_project", "Create a project. study: heat_conduction | static_structural | vibration_modal | aeroelastic_flutter | cht_enclosure | "
-                       "external_aero. "
-                       "Optional step_path imports a STEP file (absolute path); or example = a bundled example name "
-                       "(heated_plate.step, camera_mount.step, heatsink_duct.step, quadcopter.step). "
+    ("create_project", "Create a project. study: heat_conduction | static_structural | topology_optimization | vibration_modal | cht_enclosure | "
+                       "external_aero (aeroelastic_flutter is coming soon and cannot be created yet). "
+                       "Optional step_path imports a STEP file (absolute path); or example = a bundled example name: the literature benchmarks "
+                       "(bench_cantilever_slender.step, bench_plate_with_hole.step, bench_cantilever_bar.step, bench_wall_convection.step, "
+                       "bench_fin_convective_tip.step, bench_plate_cooling.step, bench_mbb_beam_150x50.step, bench_cavity_ra1e4.step, bench_flat_plate.step, "
+                       "bench_cylinder_re40.step ... call list_options for all of them), which arrive with their whole setup and the literature value, and "
+                       "heated_plate.step, camera_mount.step, heatsink_duct.step, quadcopter.step, topology_bracket.step. "
                        "location = the folder the user chose to save the study in (full path; a sub-folder named "
                        "after the study is made there): ASK the user first, never choose it yourself.",
      {"type": "object", "properties": {"name": STR, "study": STR, "step_path": STR, "example": STR, "location": STR},

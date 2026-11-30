@@ -648,7 +648,7 @@ def _union_bbox(bbs):
 
 ZONE_CELLS = {"quick": 36, "coarse": 48, "medium": 64, "fine": 96, "very_fine": 128}  # facets round a moving zone
 # cells across narrow fluid gaps (fin channels) and across a rotor radius in the wake, per preset
-SOLID_STUDIES = ("heat_conduction", "vibration_modal", "static_structural", "aeroelastic_flutter")  # solid-only domains (no air)
+SOLID_STUDIES = ("heat_conduction", "vibration_modal", "static_structural", "topology_optimization", "aeroelastic_flutter")  # solid-only domains (no air)
 GAP_CELLS = {"quick": 4, "coarse": 6, "medium": 8, "fine": 10, "very_fine": 12}
 WAKE_CELLS = {"quick": 5, "coarse": 5, "medium": 8, "fine": 11, "very_fine": 15}
 # cells across the smallest solid feature (arm / boom diameter) for external aerodynamics
@@ -690,19 +690,78 @@ def _toward_face(gmsh, s, p, e, d):
     return d if d @ c >= 0 else -d
 
 
+EDGE_CELLS_CALIBRATION = 0.52  # real extra cells / the estimate of edge_cells_union (regular tetrahedra): 0.44 to 0.61 on 9 meshes (3 example geometries, factors 3, 6, 12,
+                               # smart sizing, quick preset; docs/MESHING_GUIDE.md): the mesher's cells are about 1.5 times the edge of a regular tetrahedron of the field size
+EDGE_ESTIMATE_SPREAD = 0.25    # the estimate is within this share of the real extra cells in those measurements (largest miss 17 %, kept with a margin)
+
+
+def _tube_density(h_edge, h_wall, growth, r):
+    """Extra tetrahedra per m3 at distance r from an edge: those of the edge size field (h_edge + (growth - 1) r) less those of the wall size."""
+    s = h_edge + (growth - 1.0) * np.asarray(r, float)
+    vol = 1.0 / (6.0 * math.sqrt(2.0))                         # (a regular tetrahedron of edge s has the volume s^3 / (6 sqrt 2))
+    return np.maximum(1.0 / (vol * s ** 3) - 1.0 / (vol * h_wall ** 3), 0.0)
+
+
 def edge_cells_estimate(length: float, h_edge: float, h_wall: float, growth: float) -> float:
-    """Cells that a refinement of cell size h_edge along `length` of edges adds, beyond the h_wall cells that would be
-    there anyway. The size grows linearly from h_edge at the edge to h_wall at r_max = (h_wall - h_edge) / (growth - 1)
-    (the field of the mesher); a tetrahedron of edge s has the volume s^3 / (6 sqrt 2); the zone is the full tube round
-    the edge (an upper bound: part of it is inside the body)."""
+    """Cells that a refinement of cell size h_edge along `length` of ONE isolated edge adds, beyond the h_wall cells that would be there anyway, counting the
+    full tube round it (an upper bound for one edge; real meshes come to a fraction of it, see edge_cells_union). The size grows linearly from h_edge at the
+    edge to h_wall at r_max = (h_wall - h_edge) / (growth - 1) (the field of the mesher)."""
     if length <= 0 or h_edge >= h_wall:
         return 0.0
-    r_max = (h_wall - h_edge) / (growth - 1.0)                    # the size h_edge + (growth - 1) r reaches h_wall
+    r_max = (h_wall - h_edge) / (growth - 1.0)
     r = np.linspace(0.0, r_max, 400)
-    s = h_edge + (growth - 1.0) * r
-    vol = 1.0 / (6.0 * math.sqrt(2.0))
-    dens = 2.0 * math.pi * r * (1.0 / (vol * s ** 3) - 1.0 / (vol * h_wall ** 3))
-    return float(length * np.trapezoid(dens, r))
+    return float(length * np.trapezoid(2.0 * math.pi * r * _tube_density(h_edge, h_wall, growth, r), r))
+
+
+def edge_share(angle: float, share: str = "air") -> float:
+    """The part of the tube round an edge of face angle `angle` that the mesh fills: 'air' (a body in a flow: the air side, (360 - angle) / 360), 'solid'
+    (a solid study: the material side, angle / 360) or 'both' (an enclosure of air round solid parts: all of it)."""
+    a = min(max(float(angle), 0.0), 360.0)
+    return {"air": 1.0 - a / 360.0, "solid": a / 360.0}.get(share, 1.0)
+
+
+def edge_cells_union(polylines, angles, h_edge: float, h_wall: float, growth: float, samples: int = 24000, seed: int = 7, share: str = "air") -> float:
+    """Estimated extra cells of the edge size field over ALL the edges together: the integral over space of the cells of the field size
+    s(x) = h_edge + (growth - 1) d(x), d = the distance to the nearest edge, less those of the wall size, within r_max of an edge. Edges that lie close
+    together (the two rims of a thin plate, the sides of a small box) share their tube, which a sum over the edges counts twice; the integral does not.
+    Each edge counts for the share of the tube that the mesh fills (edge_share: for a body in a flow the air side, (360 - face angle) / 360; the material
+    side in a solid study). Monte Carlo over the union of the tubes (fixed seed: the same
+    answer every time), about 1 % noise. Times EDGE_CELLS_CALIBRATION."""
+    from scipy.spatial import cKDTree
+
+    if h_edge >= h_wall or not len(polylines):
+        return 0.0
+    r_max = (h_wall - h_edge) / (growth - 1.0)
+    pts, wgt = [], []
+    total = sum(float(np.linalg.norm(np.diff(np.asarray(p, float), axis=0), axis=1).sum()) for p in polylines)
+    step = max(h_edge * 0.5, total / 150_000.0)                  # (spacing of the points of the edges: fine enough for the near field)
+    for p, a in zip(polylines, angles):
+        p = np.asarray(p, float)
+        seg = np.linalg.norm(np.diff(p, axis=0), axis=1)
+        t = np.concatenate([[0.0], np.cumsum(seg)])
+        if t[-1] <= 0:
+            continue
+        n = max(int(math.ceil(t[-1] / step)) + 1, 2)
+        u = np.linspace(0.0, t[-1], n)
+        pts.append(np.stack([np.interp(u, t, p[:, k]) for k in range(3)], axis=1))
+        wgt.append(np.full(n, edge_share(a, share)))
+    P, W = np.vstack(pts), np.concatenate(wgt)
+    tree = cKDTree(P)
+    rng = np.random.default_rng(seed)
+    # x drawn from the mixture of balls of radius r_max round the points (spaced coarsely: the mixture only has to cover the tube), weighted back to the volume
+    m = min(len(P), 40_000)
+    cen = P[np.linspace(0, len(P) - 1, m).astype(int)]
+    cen_tree = cKDTree(cen)
+    k = rng.integers(0, m, samples)
+    v = rng.normal(size=(samples, 3))
+    v /= np.linalg.norm(v, axis=1)[:, None]
+    x = cen[k] + v * (r_max * rng.random(samples) ** (1.0 / 3.0))[:, None]
+    cover = np.asarray(cen_tree.query_ball_point(x, r_max, return_length=True), float)      # how many of the balls hold the point: the mixture density is cover / (m V_ball)
+    d, i = tree.query(x, distance_upper_bound=r_max)
+    ok = np.isfinite(d)
+    f = np.where(ok, _tube_density(h_edge, h_wall, growth, np.where(ok, d, 0.0)) * W[np.where(ok, i, 0)], 0.0)
+    v_ball = 4.0 / 3.0 * math.pi * r_max ** 3
+    return float(EDGE_CELLS_CALIBRATION * np.mean(f * m * v_ball / np.maximum(cover, 1.0)))
 
 
 def sharp_edges(gmsh, face_ids, min_length: float, max_face_angle: float = 140.0, limit: int = 200,
@@ -756,6 +815,108 @@ def sharp_edges(gmsh, face_ids, min_length: float, max_face_angle: float = 140.0
             found.append((int(tag), angle, length))
     found.sort(key=lambda x: -x[2])
     return found[:limit]
+
+
+def smallest_feature(faces, L) -> float:
+    """The smallest geometric feature (fin thickness, gap) of the parts, from the faces' middle extents."""
+    feat = []
+    for f in faces:
+        if f["kind"] in ("farfield", "enclosure"):
+            continue
+        ext = face_width(f)
+        if ext > L * 2e-3:
+            feat.append(ext)
+    return min(feat) if feat else L / 20
+
+
+def aero_wall_size(ms: dict, feature: float, L: float, h_body: float, rc: dict | None) -> float:
+    """The cell size on the walls in external aerodynamics (what the mesher uses; the edge refinement is sized from it): the smallest cell set by hand,
+    else the recipe's wall size (smart sizing), else the thinnest feature over the cells asked for it by the preset, never finer than L / (4 n)."""
+    n_per, _n_curv = PRESETS.get(ms.get("preset", "medium"), PRESETS["medium"])
+    n_feat = FEATURE_CELLS.get(ms.get("preset", "medium"), 4)
+    h_wall = float(ms.get("size_min") or min(max(feature / n_feat, L / (4 * n_per)), h_body / 2))
+    if rc:
+        h_wall = float(ms.get("size_min") or rc["h_surf"])
+    return h_wall
+
+
+EDGE_ESTIMATE_SPREAD_OTHER = 0.5   # outside a body in a flow: real extra cells / estimate was 0.52 to 1.47 on 12 meshes (heated plate, bracket, camera mount, flutter plate; factors 3, 6, 12; quick
+                                   # preset, no smart sizing; docs/MESHING_GUIDE.md), median 1.1: the estimate is kept as it is and the spread is wider than for a body in a flow
+EDGE_STUDY_SHARE = {"external_aero": "air", "cht_enclosure": "both"}     # (the other studies are solid: the material side)
+
+
+def edge_spread(study: str) -> float:
+    """The share of the real extra cells that the estimate can be off by (measured: EDGE_ESTIMATE_SPREAD for a body in a flow, a wider one elsewhere)."""
+    return EDGE_ESTIMATE_SPREAD if study == "external_aero" else EDGE_ESTIMATE_SPREAD_OTHER
+
+
+def edge_study_share(study: str) -> str:
+    """Which side of an edge the mesh fills in this study (see edge_share)."""
+    return EDGE_STUDY_SHARE.get(study, "solid")
+
+
+def edge_wall_faces(faces: list, study: str) -> list:
+    """The faces whose sharp edges are refined: the walls of the parts (all the faces of a solid study)."""
+    if study in SOLID_STUDIES:
+        return [f["id"] for f in faces]
+    return [f["id"] for f in faces if f["kind"] not in ("farfield", "enclosure")]
+
+
+def edge_flow_axis(info: dict, study: str, hint=None):
+    """The world axis (0, 1, 2) the flow runs along, from the domain of a body in a flow, else `hint` (the axis nearest to the direction of the free stream
+    in the study's settings); None when there is no flow (a solid study, an enclosure) or neither says. With None the edges along the flow are kept:
+    nothing is known about a direction in which they would not matter."""
+    if study != "external_aero":
+        return None
+    ax = ((info.get("domain") or {}).get("spec") or {}).get("flow_axis")
+    if ax is None:
+        ax = hint
+    try:
+        return None if ax is None else int(ax)
+    except (TypeError, ValueError):
+        return None
+
+
+EDGE_ANGLE = 140.0            # edges whose two faces meet at less than this are 'sharp' (degrees; 180 = smooth)
+EDGE_CAP = 150_000            # the most extra cells the edge refinement may add
+
+
+def edge_refine_plan(edges, h_wall: float, L: float, growth: float, factor: float, cap: float = EDGE_CAP,
+                     max_angle: float = EDGE_ANGLE, limit: int = 200, share: str = "air") -> dict:
+    """What the sharp-edge refinement does: from every edge (tag, face angle, length, ...) found across the flow (longest first) choose the sharp ones
+    that are long enough, size the cells at them (the wall size / factor, never finer than L / 3000) and coarsen that size until the estimated extra
+    cells fit the cap. {applied, reason, edges, total_length, h_edge, factor_used, estimated_extra_cells, capped}. The mesher and the Mesh step's
+    estimate both use this, so what the panel shows before meshing is what the mesher does."""
+    h_edge = max(h_wall / factor, L / 3000.0)
+    out = {"applied": False, "reason": None, "edges": [], "total_length": 0.0, "h_edge": h_edge, "factor_used": h_wall / h_edge,
+           "estimated_extra_cells": 0.0, "capped": False, "cap_cells": float(cap)}
+    if h_edge >= 0.9 * h_wall:
+        out["reason"] = "finer_than_floor"          # the wall cells are already as fine as the edge cells could be (L / 3000)
+        return out
+    min_len = max(0.03 * L, 8 * h_edge)
+    sel = [e for e in edges if e[1] < max_angle and e[2] >= min_len][:limit]
+    if not sel:
+        out["reason"] = "no_edges"
+        return out
+    total = float(sum(e[2] for e in sel))
+    lines = [e[3] for e in sel] if all(len(e) > 3 for e in sel) else None
+    angles = [e[1] for e in sel]
+
+    def extra(h):
+        """The estimate of the extra cells at edge cell size h: over all the edges together when their polylines are known, else summed edge by edge."""
+        return edge_cells_union(lines, angles, h, h_wall, growth, share=share) if lines else EDGE_CELLS_CALIBRATION * edge_cells_estimate(total, h, h_wall, growth)
+
+    est = extra(h_edge)
+    h0 = h_edge
+    while est > cap and h_edge < 0.9 * h_wall:
+        h_edge *= 1.08
+        est = extra(h_edge)
+    out.update(edges=sel, total_length=total, h_edge=h_edge, factor_used=h_wall / h_edge, estimated_extra_cells=est, capped=h_edge > h0 * 1.0001)
+    if h_edge >= 0.9 * h_wall:
+        out["reason"] = "cap_too_low"               # even the coarsest edge cells would add more than the cap: nothing is refined
+        return out
+    out["applied"] = True
+    return out
 
 
 def face_width(f) -> float:
@@ -961,23 +1122,14 @@ def task_mesh(job: dict) -> dict:
         n_curv = int(rc.get("n_curv", n_curv))
 
     # smallest geometric feature (fin thickness, gap) from face extents
-    feat = []
-    for f in faces:
-        if f["kind"] in ("farfield", "enclosure"):
-            continue
-        ext = face_width(f)
-        if ext > L * 2e-3:
-            feat.append(ext)
-    feature = min(feat) if feat else L / 20
+    feature = smallest_feature(faces, L)
     # near-wall size: resolve thin features (fins) but never finer than L/(3n)
     thin_faces = []  # (face ids, size): local refinement of thin parts (aero)
     if study == "external_aero":
         # the near-wall size follows the body size; thin parts (a tail, an arm) are refined locally, not on
         # every wall of the body (a thin tail used to set 2.7 mm on all walls of a 1.2 m airframe)
         n_feat = FEATURE_CELLS.get(ms.get("preset", "medium"), 4)
-        h_wall = float(ms.get("size_min") or min(max(feature / n_feat, L / (4 * n_per)), h_body / 2))
-        if rc:
-            h_wall = float(ms.get("size_min") or rc["h_surf"])
+        h_wall = aero_wall_size(ms, feature, L, h_body, rc)
         if not ms.get("size_min"):
             h_thin_min = h_wall / 3 if rc else L / (12 * n_per)  # coarse 1.2 m UAV: 10 mm (L/25n gave 0.9M cells)
             by_size = {}
@@ -994,6 +1146,26 @@ def task_mesh(job: dict) -> dict:
         floor = L / ((8 if study in SOLID_STUDIES else 3) * n_per)  # CFD: cells are expensive (prism layers TODO)
         h_wall = float(ms.get("size_min") or min(max(feature / 2.0, floor), h_body / 2))
     growth = float(rc["growth"]) if rc else float(ms.get("growth", 1.25))
+
+    # sizing methods (#35 curvature and proximity: faces refined like thin parts, #38 coarsening): the same plan as the memory planner's (sizingmethods.plan)
+    from . import sizingmethods
+
+    method_plan = {"bins": [], "coarsen": None, "n_curv": None, "info": {}}
+    if sizingmethods.any_on(ms):
+        far0 = h_body
+        if study == "external_aero":
+            bmin0, bmax0 = info["domain"]["box_min"], info["domain"]["box_max"]
+            far0 = max(bmax0[i] - bmin0[i] for i in range(3)) / 12
+        if ms.get("far_size"):
+            far0 = float(ms["far_size"])
+        from . import meshplan
+
+        method_plan = sizingmethods.plan(study, faces, ms, h_wall, far0, growth, L, n_curv, meshplan.Surface(faces, study))
+        thin_faces = sorted(thin_faces + [(sz_, list(ids_)) for sz_, ids_ in method_plan["bins"]])
+        if method_plan["n_curv"]:
+            n_curv = int(method_plan["n_curv"])
+            ms = dict(ms, curvature_elements=n_curv)
+    coarsen = method_plan["coarsen"]
 
     # small faces (a blade-tip face, a tiny chamfer): a face smaller than the cells round it is crossed by flat
     # (sliver) cells - 0.3 mm tip faces in 0.8 mm cells gave a sliding run a Courant number of 80 at the first
@@ -1112,18 +1284,24 @@ def task_mesh(job: dict) -> dict:
         size_far = max(bmax[i] - bmin[i] for i in range(3)) / 12
     elif study == "cht_enclosure":
         size_far = h_body
+    if ms.get("far_size"):                  # (the memory budget coarsens the bulk: meshplan.bulk_settings)
+        size_far = max(float(ms["far_size"]), h_wall)
 
     dist = fields.add("Distance")
     fields.setNumbers(dist, "SurfacesList", wall_faces)
     fields.setNumber(dist, "Sampling", 40)
-    thr = fields.add("Threshold")
-    fields.setNumber(thr, "InField", dist)
-    fields.setNumber(thr, "SizeMin", h_wall)
-    fields.setNumber(thr, "SizeMax", size_far)
-    fields.setNumber(thr, "DistMin", h_wall)
-    # geometric growth from h_wall to size_far
-    n_layers = math.log(max(size_far / h_wall, 1.0001)) / math.log(growth)
-    fields.setNumber(thr, "DistMax", h_wall * (growth ** n_layers - 1) / (growth - 1))
+    if coarsen:                                    # (#38: the growth changes beyond the first cells of the wall)
+        thr = fields.add("MathEval")
+        fields.setString(thr, "F", sizingmethods.gmsh_expr(dist, h_wall, size_far, growth, coarsen))
+    else:
+        thr = fields.add("Threshold")
+        fields.setNumber(thr, "InField", dist)
+        fields.setNumber(thr, "SizeMin", h_wall)
+        fields.setNumber(thr, "SizeMax", size_far)
+        fields.setNumber(thr, "DistMin", h_wall)
+        # geometric growth from h_wall to size_far
+        n_layers = math.log(max(size_far / h_wall, 1.0001)) / math.log(growth)
+        fields.setNumber(thr, "DistMax", h_wall * (growth ** n_layers - 1) / (growth - 1))
     use = [thr]
     in_compound = {i for g in merged for i in g}  # (defeatured faces are smoothed over, not resolved)
     for sz, ids in thin_faces:
@@ -1132,13 +1310,17 @@ def task_mesh(job: dict) -> dict:
             continue
         fd = fields.add("Distance")
         fields.setNumbers(fd, "SurfacesList", ids)
-        ft = fields.add("Threshold")
-        fields.setNumber(ft, "InField", fd)
-        fields.setNumber(ft, "SizeMin", sz)
-        fields.setNumber(ft, "SizeMax", size_far)
-        fields.setNumber(ft, "DistMin", sz)
-        nl = math.log(max(size_far / sz, 1.0001)) / math.log(growth)
-        fields.setNumber(ft, "DistMax", sz * (growth ** nl - 1) / (growth - 1))
+        if coarsen:
+            ft = fields.add("MathEval")
+            fields.setString(ft, "F", sizingmethods.gmsh_expr(fd, sz, size_far, growth, coarsen))
+        else:
+            ft = fields.add("Threshold")
+            fields.setNumber(ft, "InField", fd)
+            fields.setNumber(ft, "SizeMin", sz)
+            fields.setNumber(ft, "SizeMax", size_far)
+            fields.setNumber(ft, "DistMin", sz)
+            nl = math.log(max(size_far / sz, 1.0001)) / math.log(growth)
+            fields.setNumber(ft, "DistMax", sz * (growth ** nl - 1) / (growth - 1))
         use.append(ft)
     thin_only = [t for t in thin_faces if t not in small_faces]
     if thin_only:
@@ -1294,37 +1476,47 @@ def task_mesh(job: dict) -> dict:
     # Only edges that cross the flow matter (a leading or trailing edge; an edge along the flow does not), and the cells
     # this adds are estimated before meshing and capped (default 150,000): where the estimate is over the cap the edge
     # cells are made coarser until it fits, so the option can never run the mesher out of memory by itself.
-    edge_info = None
-    if study == "external_aero" and ms.get("edge_refine") and (not ms.get("size_min") or rc):
+    edge_info, edge_skipped = None, None
+    if ms.get("edge_refine"):
+        # (any study: the edges of the parts the mesh follows. The first version was for a body in a flow only, and kept out when a smallest cell was set by
+        # hand; with a smallest cell set the edge cells are that size divided by the factor - the refinement was asked for, so it goes below the size set)
         er = ms["edge_refine"]
         factor = float(er.get("factor", 6.0))
-        cap = float(er.get("max_cells", 150_000))
-        flow_axis = ((info.get("domain") or {}).get("spec") or {}).get("flow_axis")
-        h_edge = max(h_wall / factor, L / 3000.0)
-        if h_edge < 0.9 * h_wall:
-            edges = sharp_edges(gmsh, wall_faces, max(0.03 * L, 8 * h_edge), flow_axis=flow_axis)
-            total_len = sum(e[2] for e in edges)
-            est = edge_cells_estimate(total_len, h_edge, h_wall, growth)
-            while edges and est > cap and h_edge < 0.9 * h_wall:
-                h_edge *= 1.15
-                est = edge_cells_estimate(total_len, h_edge, h_wall, growth)
-            if edges and h_edge < 0.9 * h_wall:
-                fe = fields.add("Distance")
-                fields.setNumbers(fe, "CurvesList", [e[0] for e in edges])
-                fields.setNumber(fe, "Sampling", int(min(20000, max(50, 2 * max(e[2] for e in edges) / h_edge))))
-                # size = h_edge + (growth - 1) x distance: the mesh growth ratio exactly, and no ceiling. (A Threshold
-                # field returns its SizeMax everywhere beyond DistMax, so a SizeMax of h_wall made the whole air box
-                # wall-sized, about 12 million cells; the far field keeps its own size from the other fields.)
-                fte = fields.add("MathEval")
-                fields.setString(fte, "F", f"{h_edge!r} + {growth - 1.0!r} * F{fe}")
-                dist_max = (h_wall - h_edge) / (growth - 1.0)             # where it reaches the wall size
-                use.append(fte)
-                edge_info = {"edges": len(edges), "size": h_edge, "factor": factor, "size_far_of_edge_field": h_wall,
-                             "factor_used": h_wall / h_edge, "growth": growth, "dist_max": dist_max,
-                             "estimated_extra_cells": est, "cap_cells": cap,
-                             "min_face_angle": min(e[1] for e in edges), "total_length": total_len}
-                progress(0.09, f"Sharp edges refined: {len(edges)} edge(s) across the flow, {total_len:.3g} m long, "
-                               f"cells of {h_edge * 1e3:.2f} mm, about {est:,.0f} extra cells")
+        cap = float(er.get("max_cells", EDGE_CAP))
+        angle = float(er.get("max_angle", EDGE_ANGLE))
+        flow_axis = edge_flow_axis(info, study, job.get("flow_axis"))      # (None without a flow, or when the flow axis is not known: edges along the flow are then not left out)
+        share = edge_study_share(study)
+        found = sharp_edges(gmsh, edge_wall_faces(faces, study), 0.03 * L, max_face_angle=angle, limit=10 ** 6, flow_axis=flow_axis)
+        found = [(t, a, ln, curve_points(gmsh, t)) for t, a, ln in found]               # (with their polylines: the estimate counts the cells over all the edges together)
+        plan = edge_refine_plan(found, h_wall, L, growth, factor, cap, angle, share=share)
+        edges, h_edge, est, total_len = plan["edges"], plan["h_edge"], plan["estimated_extra_cells"], plan["total_length"]
+        if plan["applied"]:
+            fe = fields.add("Distance")
+            fields.setNumbers(fe, "CurvesList", [e[0] for e in edges])
+            fields.setNumber(fe, "Sampling", int(min(20000, max(50, 2 * max(e[2] for e in edges) / h_edge))))
+            # size = h_edge + (growth - 1) x distance: the mesh growth ratio exactly, and no ceiling. (A Threshold
+            # field returns its SizeMax everywhere beyond DistMax, so a SizeMax of h_wall made the whole air box
+            # wall-sized, about 12 million cells; the far field keeps its own size from the other fields.)
+            fte = fields.add("MathEval")
+            fields.setString(fte, "F", f"{h_edge!r} + {growth - 1.0!r} * F{fe}")
+            dist_max = (h_wall - h_edge) / (growth - 1.0)             # where it reaches the wall size
+            use.append(fte)
+            # (the global smallest size was set from the wall size and the thin parts above: an edge cell finer than that was cut back to it, so a factor of 6 or
+            # 12 gave the same cells as a factor of 3 - the edge cells are allowed their own size)
+            gmsh.option.setNumber("Mesh.MeshSizeMin", min(gmsh.option.getNumber("Mesh.MeshSizeMin"), 0.5 * h_edge))
+            # (and the fine size at the edge curves is not spread over the whole faces: with the size extended from the boundary the fine triangles - and the
+            # tetrahedra under them - covered whole faces, several times the cells of the edge zone and different from face to face; the size field alone grows the
+            # size back to the wall size, which is what the estimate counts. The smart sizing recipe does the same.)
+            gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
+            edge_info = {"edges": len(edges), "size": h_edge, "factor": factor, "size_far_of_edge_field": h_wall,
+                         "factor_used": plan["factor_used"], "growth": growth, "dist_max": dist_max,
+                         "estimated_extra_cells": est, "cap_cells": cap, "angle_limit": angle, "capped": plan["capped"],
+                         "min_face_angle": min(e[1] for e in edges), "total_length": total_len, "share": share, "study": study,
+                         "flow_axis": flow_axis, "flow_filter": flow_axis is not None}
+            progress(0.09, f"Sharp edges refined: {len(edges)} edge(s){' across the flow' if flow_axis is not None else ''}, {total_len:.3g} m long, "
+                           f"cells of {h_edge * 1e3:.2f} mm, about {est:,.0f} extra cells")
+        else:
+            edge_skipped = plan["reason"]
 
     mn = fields.add("Min")
     fields.setNumbers(mn, "FieldsList", use)
@@ -1513,6 +1705,8 @@ def task_mesh(job: dict) -> dict:
         },
         "defeatured_faces": sum(len(g) - 1 for g in merged),
         "edge_refine": edge_info,
+        "edge_refine_skipped": edge_skipped,
+        "sizing_methods": {**method_plan["info"], **({"wake": {k: v for k, v in ms["sizing_plan"]["wake"].items()}} if (ms.get("sizing_plan") or {}).get("wake") else {})},
         "collapsed_cells_repaired": int(n_collapsed),
         "sizes": {"near_wall": h_wall, "body": h_body, "far": size_far, "feature": feature,
                   "min_gap": min_gap,
@@ -1643,7 +1837,41 @@ def _tet_quality(p, t):
     return np.clip(6 * math.sqrt(2) * vol / np.maximum(l2, 1e-300) ** 1.5, 0, 1)
 
 
-TASKS = {"prepare": task_prepare, "mesh": task_mesh}
+def curve_points(gmsh, tag: int, n: int = 49) -> list:
+    """n points along a gmsh curve (rounded to 0.1 micrometre): the edge as a polyline, for the estimate and for the 3D view."""
+    lo, hi = gmsh.model.getParametrizationBounds(1, tag)
+    ts = np.linspace(lo[0], hi[0], n)
+    return np.round(np.asarray(gmsh.model.getValue(1, tag, ts.tolist()), float).reshape(-1, 3), 7).tolist()
+
+
+def task_edges(job: dict) -> dict:
+    """The sharp edges across the flow of the geometry, for the Mesh step's estimate and its 3D marking (no meshing): {edges: [{angle, length, points}], count}
+    - every edge where two wall faces meet at less than 175 degrees and that is at least 3 % of the body length, longest first (at most 600), each with a
+    polyline of points along it. The choice of the edges that a given setting refines is edge_refine_plan's."""
+    gmsh = _gmsh()
+    disc = Path(job["brep"]).with_name("discrete.json")
+    if disc.exists():
+        from . import meshgeom
+
+        meshgeom.build(gmsh, Path(job["brep"]).with_name("source.step"), **json.loads(disc.read_text()))
+    else:
+        _load_brep(gmsh, Path(job["brep"]))
+    faces = json.loads(Path(job["faces_json"]).read_text())
+    info = json.loads(Path(job["domain_info"]).read_text())
+    L = info["ref_length"]
+    study = job.get("study") or "external_aero"
+    wall = edge_wall_faces(faces, study)
+    flow_axis = edge_flow_axis(info, study, job.get("flow_axis"))
+    found = sharp_edges(gmsh, wall, 0.03 * L, max_face_angle=175.0, limit=600, flow_axis=flow_axis)
+    out = []
+    for tag, angle, length in found:
+        lo, hi = gmsh.model.getParametrizationBounds(1, tag)
+        pts = curve_points(gmsh, tag)
+        out.append({"tag": int(tag), "angle": float(angle), "length": float(length), "points": pts})
+    return {"edges": out, "count": len(out), "ref_length": L, "flow_axis": flow_axis, "study": study}
+
+
+TASKS = {"prepare": task_prepare, "mesh": task_mesh, "edges": task_edges}
 
 
 def main(argv):

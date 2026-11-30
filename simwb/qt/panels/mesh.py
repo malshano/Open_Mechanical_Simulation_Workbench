@@ -14,7 +14,12 @@ from ..forms import fmt_num
 from ..ids import wid
 from ..meshtools import AdvisorCard, Budget, LayerCard, MeshCheck, StatsGrid, mesh_notes, stats_rows
 from .common import _h, _muted, _Panel, _seg
+from . import mesh_edges, mesh_methods
 from .mesh_adv import MeshAdvanced
+from .mesh_ram import MemoryCard
+from .mesh_metrics import MetricViews
+from .mesh_report import MeshExport
+from .mesh_sizes import SizePreview
 
 
 def verdict(q: dict, stats: dict | None = None) -> tuple:
@@ -52,7 +57,9 @@ class MeshPanel(_Panel):
                                       "below about 1.5)"),
               ("volume", "Cell volume", "Colour each cell by its volume (mm³)"),
               ("layers", "Wall layers", "Show the mesh the solver runs, coloured by layer (needs wall layers on a tetrahedral mesh): a cut through "
-                                        "the object shows each layer next to the wall")]
+                                        "the object shows each layer next to the wall"),
+              ("zones", "Rotating zones", "Colour the cells that turn with a rotating zone (MRF or sliding mesh) and the cells round it: a cut through the "
+                                          "zone shows where its boundary (the sliding interface) lies in the mesh")]
     TET_ONLY = ("size", "aspect", "growth", "volume")
 
     def bind(self, win):
@@ -69,7 +76,10 @@ class MeshPanel(_Panel):
         self.adv.xform.stop()
         v = self.view
         v.region_view.clear()
+        v.zone_view.clear()
+        v.legend.set_extra([])
         v.layer_view.clear()
+        v.sharp_view.clear()
         v.set_labels([])
         v.set_face_tints({})
         v.set_selection([])
@@ -118,7 +128,9 @@ class MeshPanel(_Panel):
     def _face_picked(self, fid, add):
         if self.win is None or self.win.step != "mesh":
             return
-        if getattr(self, "picking_part", False):
+        if self.adv.xform.aligning:
+            self.adv.xform.face_picked(int(fid))
+        elif getattr(self, "picking_part", False):
             self.adv.part_from_face(int(fid))
         elif self.picking_faces:
             self.toggle_picked(int(fid))
@@ -159,18 +171,55 @@ class MeshPanel(_Panel):
         faces = [f for f in self.engine.project().faces() if f.get("kind") == "body"] if lay else []
         self.view.layer_view.set(faces, lay["total"] if lay else 0.0, (self.engine.pid, st["geometry"].get("updated")))
         from ..regionview import colour_of
+        from ... import zones as zone_tools
+        from ..zoneview import ZONE_COLOUR
+        zs = st.get("moving_zones") or []
+        self.view.zone_view.set(zs)
+        zlab = [{"point": zone_tools.label_point(z), "color": zone_tools.colour_of(i), "key": f"zone{i}",
+                 "text": f"{z['name']}: {fmt_num(z['rpm'])} rpm ({'sliding mesh' if z.get('method') == 'sliding' else 'MRF'})"
+                         + (f", cells {fmt_num(round(z['cell_size'] * 1000, 3))} mm" if z.get("cell_size") else "")}
+                for i, z in enumerate(zs)]
         self.view.set_labels([{"point": self.view.region_view.label_point(r), "text": f"{r.get('name', '')}: {fmt_num(round(r['size'] * 1000, 3))} mm",
-                               "color": colour_of(i), "key": f"region{i}"} for i, r in enumerate(regs)] if regs else [])
+                               "color": colour_of(i), "key": f"region{i}"} for i, r in enumerate(regs)] + zlab)
         tints = {}
         for r in m.get("refinements") or []:
             for f in r.get("faces") or []:
                 tints[int(f)] = "#14b8a6"
-        self.view.set_face_tints(tints)
+        zt = {}
+        if zs:                                                       # (the parts inside a rotating zone, and the ones its boundary cuts through, as in Setup)
+            try:
+                pr = self.engine.project()
+                zt = zone_tools.part_tints([zone_tools.classify_parts(z, pr.faces()) for z in zs])
+            except Exception:  # noqa: BLE001
+                zt = {}
+        self.view.set_face_tints({**zt, **tints})
+        self._draw_interface(zs)
+        mesh_edges.draw(self.adv)
+        mesh_methods.draw(self.adv)
+
+    def _draw_interface(self, zs):
+        """The meshed boundary of the rotating zones (the sliding interface), in the 3D view and counted under the colour buttons."""
+        items = []
+        if zs and self.zones_ok and self.engine.pid:
+            try:
+                items = self.engine.project().zone_interface()
+            except Exception:  # noqa: BLE001
+                items = []
+        show = bool(items) and self.iface_chk.isChecked()
+        self.view.zone_view.set_interface(items if show else [])
+        from ..zoneview import INTERFACE_COLOUR
+        self.view.legend.set_extra([{"color": INTERFACE_COLOUR, "name": "Zone boundary (sliding interface)"}] if show else [])       # (the legend's colours are the cells'; this is what the pink is)
+        self.iface_chk.setVisible(bool(items))
+        self.iface_note.setVisible(bool(items))
+        self.iface_note.setText("\n".join(
+            f"{it['name']}: {'sliding interface' if it['method'] == 'sliding' else 'zone boundary'}, {it['faces']:,} faces, {fmt_num(round(it['area'] * 1e4, 2))} cm²"
+            for it in items))
 
     def __init__(self, engine, parent=None):
         super().__init__(engine, parent)
         self.picking_part = False
         self.picking_faces = False
+        self.zones_ok = False
         self.picked: list = []                              # (the faces collected for the next part sizing)
         self.color = "quality"
         self.axis = ""
@@ -200,6 +249,10 @@ class MeshPanel(_Panel):
         self._advice_key = None
         self.adv = MeshAdvanced(self)
         self.v.addWidget(self.adv)
+        self.memory_h = _h("Memory budget")
+        self.v.addWidget(self.memory_h)
+        self.memory = wid(MemoryCard(self), "mesh.memory")
+        self.v.addWidget(self.memory)
         self.gen = wid(QPushButton("Generate mesh"), "mesh.generate")
         self.gen.setObjectName("primary")
         self.gen.clicked.connect(self._generate)
@@ -207,6 +260,9 @@ class MeshPanel(_Panel):
         self.stale_note = wid(QLabel(""), "mesh.stale")
         self.stale_note.setWordWrap(True)
         self.v.addWidget(self.stale_note)
+        self.sizes = SizePreview()                          # (the cell sizes the mesher would use, drawn before any mesh exists)
+        self.sizes.changed.connect(self.changed.emit)
+        self.v.addWidget(self.sizes)
         self.stats_h = _h("Statistics")
         self.v.addWidget(self.stats_h)
         self.stats = wid(_muted(), "mesh.stats")
@@ -240,6 +296,9 @@ class MeshPanel(_Panel):
         self.v.addWidget(self.hist_h)
         self.hist = QualityHist()
         self.v.addWidget(self.hist)
+        self.mv = MetricViews()                             # (the histogram of the metric the mesh is coloured by; a click on a bar shows those cells)
+        self.mv.changed.connect(self._band_changed)
+        self.v.addWidget(self.mv)
         self.color_h = _h("Colour the mesh by")
         self.v.addWidget(self.color_h)
         self.color_btns, self.color_grp = {}, QButtonGroup(self)
@@ -257,7 +316,16 @@ class MeshPanel(_Panel):
             self.v.addWidget(w)
         self.color_note = wid(_muted(""), "mesh.color.note")
         self.v.addWidget(self.color_note)
+        self.iface_chk = wid(QCheckBox("Show the zone boundaries"), "mesh.zones.interface")
+        self.iface_chk.setChecked(True)
+        self.iface_chk.setToolTip("Draw the boundary of each rotating zone as the mesh has it (pink): for a sliding-mesh zone the sliding interface, where the turning cells "
+                                  "meet the fixed ones. It should be a clean cylinder")
+        self.iface_chk.toggled.connect(lambda _on: self.draw_marks())
+        self.v.addWidget(self.iface_chk)
+        self.iface_note = wid(_muted(""), "mesh.zones.interface_text")
+        self.v.addWidget(self.iface_note)
         self.budget = wid(Budget(), "mesh.budget")
+        self.budget.bandClicked.connect(lambda lo, hi: self.highlight("size", lo, hi))      # (a click on a band of the cell budget)
         self.v.addWidget(self.budget)
         row = QHBoxLayout()
         self.poor_chk = wid(QCheckBox("Show cells below"), "mesh.poor.on")
@@ -299,9 +367,12 @@ class MeshPanel(_Panel):
         self.v.addWidget(self.check_h)
         self.check = MeshCheck(self)
         self.v.addWidget(self.check)
+        self.export_box = MeshExport(self)                  # (the mesh report: HTML or PDF)
+        self.v.addWidget(self.export_box)
         self.v.addStretch(1)
         self._budget_key = None
         self.hex = False
+        self.metrics_ok = False                             # (the size, aspect, size jump and volume of the cells are known)
         self.layers_ok = False                              # (a layered mesh exists: the colour "Wall layers" can be drawn)
 
     # ------------------------------------------------------------------ choices
@@ -311,6 +382,8 @@ class MeshPanel(_Panel):
         if kw.get("color") == "layers" and not self.axis and "axis" not in kw:
             self._default_cut()                 # (the layers lie on the walls: they are seen in a cut through the object, so open one)
         self.slider.setEnabled(bool(self.axis))
+        if "color" in kw:
+            self._hists(self.hist_h.isVisibleTo(self) or self.mv.isVisibleTo(self))      # (the cells of a band belong to the metric they were chosen in)
         self.changed.emit()
         if "color" in kw:
             self.draw_marks()                   # (the shell that previews the layers is not drawn beside the real ones)
@@ -325,6 +398,33 @@ class MeshPanel(_Panel):
         self.slider.blockSignals(True)
         self.slider.setValue(int(round(fr * 1000)))
         self.slider.blockSignals(False)
+
+    def _hists(self, have: bool):
+        """The histogram of the metric the mesh is coloured by; the quality histogram where the colouring has none of its own."""
+        color = self.request()[2]
+        self.mv.refresh(color, bool(have and self.metrics_ok))
+        for w in (self.hist_h, self.hist):
+            w.setVisible(bool(have) and not self.mv.isVisibleTo(self))
+
+    def _band_changed(self):
+        """A bar of the histogram or a band of the budget was clicked (or the choice cleared): colour by that metric, show only those cells."""
+        if self.mv.band:
+            metric = self.mv.band[0]
+            if self.poor_on:
+                self.poor_chk.setChecked(False)
+            if self.color != metric:
+                self.color = metric
+                self.color_btns[metric].setChecked(True)
+        self._hists(True)
+        self.budget.mark(self.mv.request() if self.mv.band and self.mv.band[0] == "size" else None)
+        self.changed.emit()
+
+    def highlight(self, metric: str, lo: float, hi: float):
+        """Show only the cells of a metric (size, aspect, growth, volume) between lo and hi on the model; the same range again shows all."""
+        if metric not in self.TET_ONLY or not self.metrics_ok:
+            raise ValueError("The cells of a range need a mesh with measured cells (generate the mesh) and one of size, aspect, growth, volume")
+        self.mv.highlight(metric, lo, hi)
+        return {"metric": metric, "range": self.mv.request()}
 
     def _smart(self, on: bool):
         try:
@@ -412,6 +512,8 @@ class MeshPanel(_Panel):
 
     def _poor_toggled(self, on):
         self.poor_on = on
+        if on:
+            self.mv.clear()                                 # (only one choice of cells is shown at a time)
         self.poor_zoom.setEnabled(on)
         self.poor_zoom.setToolTip("Look at the poorest cell" if on else "Switch on 'Show cells below' first")
         self.changed.emit()
@@ -437,9 +539,11 @@ class MeshPanel(_Panel):
 
     def request(self):
         color = self.color
-        if self.hex and color in self.TET_ONLY:              # (the hex-dominant mesh is shown by its quality only)
+        if self.hex and color in self.TET_ONLY and not self.metrics_ok:      # (a hex-dominant mesh without its cells measured: quality only)
             color = "quality"
         if color == "layers" and not self.layers_ok:
+            color = "quality"
+        if color == "zones" and not self.zones_ok:
             color = "quality"
         return self.axis or None, self.frac, color, (self.poor_thr if self.poor_on else None)
 
@@ -475,11 +579,15 @@ class MeshPanel(_Panel):
         if m.get("preset") in self.preset_btns:
             self.preset_btns[m["preset"]].setChecked(True)
         self.adv.refresh(st)
+        self.memory.refresh(st)
+        self.memory_h.setVisible(self.memory.isVisible())
+        self.sizes.refresh(st, self.engine.project())
         self.adv.setVisible(not mode.simple())              # (Simple mode: the presets only)
         s = m.get("stats")
         t = theme.tokens()
         have = bool(s) and m.get("status") in ("ready", "stale")
         self.hex = bool(s and s.get("method") == "hex")
+        self._budget(st, have)                              # (the measured cells: the metric buttons, the histogram and the budget follow them)
         if have:
             q = s["quality"]
             extra = ""
@@ -527,8 +635,10 @@ class MeshPanel(_Panel):
         self.stale_note.setVisible(stale)
         self.stale_note.setText("⚠ The setup changed since this mesh was made: regenerate it." if stale else "")
         self.stale_note.setStyleSheet(f"color: {t['warn_text']};")
-        for w in (self.stats_h, self.grid, self.hist_h, self.hist, self.poor_row, self.poor_info, self.next, self.notes):
+        for w in (self.stats_h, self.grid, self.poor_row, self.poor_info, self.next, self.notes):
             w.setVisible(have)
+        self._hists(have)
+        self.export_box.setVisible(bool(have))
         show_adv = bool(aero and not self.hex and st["geometry"].get("status") == "ready")
         self.advisor_h.setVisible(show_adv)
         self.advisor.setVisible(show_adv)
@@ -551,6 +661,14 @@ class MeshPanel(_Panel):
         if show_card:
             jm = P.JOBS.latest(self.engine.pid, "mesh") if self.engine.pid else None
             self.layer_card.set_data(st, t, bool(jm and jm.status == "running"))
+        zs = st.get("moving_zones") or []
+        self.zones_ok = bool(have and aero and not self.hex and zs and (self.engine.project().mesh_zone_count() > 0))
+        zb = self.color_btns["zones"]
+        zb.setEnabled(self.zones_ok)
+        zb.setToolTip(next(tip for c, _l, tip in self.COLORS if c == "zones") if self.zones_ok else
+                      ("No rotating zone in Setup yet" if not zs else "The mesh has no rotating zone yet: generate the mesh again after adding or changing a zone"))
+        if self.color == "zones" and not self.zones_ok:
+            self.color = "quality"
         lb = self.color_btns["layers"]
         self.color_rows[2].setVisible(bool(aero and not self.hex))
         lb.setEnabled(self.layers_ok)
@@ -562,13 +680,13 @@ class MeshPanel(_Panel):
         tips = {c: tip for c, _l, tip in self.COLORS}
         for k in self.TET_ONLY:
             b = self.color_btns[k]
-            b.setEnabled(not self.hex)
-            b.setToolTip(tips[k] if not self.hex else
-                         "Not for a hex-dominant mesh: it is shown by its cell quality only (these metrics need the tetrahedral mesh)")
+            usable = self.metrics_ok or not self.hex                # (a tetrahedral mesh, or none yet, as before; a hex-dominant one whose cells could not be read, not)
+            b.setEnabled(usable)
+            b.setToolTip(tips[k] if usable else "The cells of this hex-dominant mesh could not be measured (generate the mesh again)")
         self.color_btns[self.request()[2] if self.color in self.color_btns else "quality"].setChecked(True)
-        self.color_note.setVisible(have and self.hex)
-        self.color_note.setText("The hex-dominant mesh is shown by its cell quality and its regions only." if self.hex else "")
-        self._budget(st, have)
+        self.color_note.setVisible(have and self.hex and not self.metrics_ok)
+        self.color_note.setText("The cells of this hex-dominant mesh could not be measured: it is shown by its cell quality and its regions only." if self.hex else "")
+        self._hists(have)
         jc = P.JOBS.latest(self.engine.pid, "check") if self.engine.pid else None
         ck = bool(jc and jc.status == "running")
         show_check = (have and st["solve"].get("status") in ("done", "stale")) or bool(st.get("mesh_check"))
@@ -584,16 +702,23 @@ class MeshPanel(_Panel):
         self.draw_marks()
 
     def _budget(self, st, have):
-        """The cell budget of a tetrahedral mesh (computed once per mesh)."""
+        """The measured cells of the mesh (size, aspect, size jump, volume; the cell budget): computed once per mesh, for a tetrahedral mesh and for a
+        hex-dominant one (from its OpenFOAM cells)."""
         s = st["mesh"].get("stats") or {}
         key = (self.engine.pid, s.get("cells"), s.get("seconds"), self.hex, theme.effective()) if have else None
         if key == self._budget_key:
             return
+        same_mesh = key is not None and self._budget_key is not None and key[:-1] == self._budget_key[:-1]       # (only the theme changed)
         self._budget_key = key
         d = None
-        if have and not self.hex:
+        if have:
             try:
                 d = self.engine.project().mesh_metrics()
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001 - an old hex mesh without its OpenFOAM mesh: shown by its quality
                 d = None
+        self.metrics_ok = bool(d)
+        if not same_mesh:
+            self.mv.band = None                             # (a new mesh: the cells chosen on the old one mean nothing)
+        self.mv.set_metrics(d)
         self.budget.set_data(d, theme.tokens())
+        self.budget.mark(self.mv.request() if self.mv.band and self.mv.band[0] == "size" else None)

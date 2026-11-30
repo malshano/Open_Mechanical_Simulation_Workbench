@@ -1,0 +1,691 @@
+{
+  "module": "external_aero",
+  "version": "0.4.0b5",
+  "date": "2026-11-30",
+  "cases": {
+    "plate": {
+      "reference": {
+        "Re_L": 197889.18205804747,
+        "Cf_Blasius": 0.00298529358913547,
+        "q_Pa": 5.418,
+        "wetted_area_m2": 1.0,
+        "viscous_force_Blasius_N": 0.016174320665935975
+      },
+      "runs": [
+        {
+          "preset": "coarse",
+          "before": {
+            "size_preview_text": "Walls 25 mm, near the body 100 mm, sharp edges 4.17 mm, far away 2.08 m, growing by 1.25 from the walls. Finer where: Thin parts (8.3 mm), Thin parts (17 mm), Thin parts (17 mm), Thin parts (17 mm), Box round the body, Sharp edges. The curvature of the faces and narrow gaps are decided by the mesher and not drawn.",
+            "estimate_text": "About 140,000 cells (76,000 to 200,000), about 870 MB of memory (range 730 MB to 1.0 GB).",
+            "estimate_detail": "Making the mesh needs about 870 MB; running the simulation on it about 540 MB (from earlier runs). The estimate is for the tetrahedral mesh, before the wall layers.",
+            "budget_mb": 6000,
+            "budget_state": "\u2713 Budget on: the mesh fits. The mesh fits the budget of 5.9 GB: about 140,000 cells, about 870 MB.",
+            "budget_changes": null
+          },
+          "cells": 101975,
+          "nodes": 20093,
+          "mesh_text": "101,975 cells \u00b7 20,093 nodes \u00b7 near-wall 25 mm, bulk 100 mm quality: min 0.11, mean 0.81, 0 poor cells",
+          "after": {
+            "verdict": "\u26a0 Acceptable: no cell below 0.1, the worst is 0.11",
+            "advisor": "Off: the old sizing is used. Body 1000 mm long along the flow, 500 mm across, thinnest part 4 mm. The recipe: wall cells 16.7 mm, near field 50 mm, wake 83.3 mm, growth 1.2 (about 114k cells in these zones). Mesh score 0.65 \u00b7 6 checks ok, 1 to look at, 3 failed \u2713 Wall cells : 10.5 mm = 1.1 % of the length (target: at most 1.5 % of the length) \u2717 Cells across the thinnest part : 0.9 (target: at least 4) Give the thin faces a finer Part sizing. \u26a0 Near field (within 0.3 lengths of the body) : cells up to 63.3 mm = 6.3 % of the length (target: at most 5 % of the length) Smart sizing refines a box round the body. \u2717 Wake (0.2 to 2 lengths behind the body) : cells up to 246.1 mm = 24.6 % of the length (target: at most 8 % of the length) The wake carries the drag: refine it (smart sizing does) or add a refinement box behind the body. \u2713 Change of cell size between neighbours (99 % of cells) : 1.47 (target: at most 1.6) \u2713 Distance to the domain walls (in body lengths) : upstream 8, sides 8, downstream 16 (target: at least 8, 8 and 15) \u2713 Wall layers : 12 layers on 100 % of the wall (target: at least 95 % of the wall) \u2717 Largest non-orthogonality : 78\u00b0 (target: at most 65\u00b0) Above 75\u00b0 OpenFOAM may be unstable. \u2713 Largest skewness : 2.11 (target: at most 3) \u2713 Poorest cell (shape quality, 1 is ideal) : 0.11 (0 below 0.1) (target: no cell below 0.1) \u2022 Cells : 101,975",
+            "advisor_score": "Mesh score 0.65 \u00b7 6 checks ok, 1 to look at, 3 failed",
+            "advisor_table": "",
+            "stats": "101,975 cells \u00b7 20,093 nodes \u00b7 near-wall 25 mm, bulk 100 mm quality: min 0.11, mean 0.81, 0 poor cells",
+            "log_tail": "\u2139  [Geometry] Geometry: 1 region(s), 14 faces\n\u2139  [Setup] No rotors: forces, moments and coefficients of the body are computed\n\u2139  [Mesh] Mesh: 101,975 cells\n\u26a0 Check  [Mesh] Max non-orthogonality 78\u00b0 (>75\u00b0 can make OpenFOAM unstable)\n04:25:28  Geometry: Geometry ready\n04:26:12  Mesh: Reading the layered mesh",
+            "layers_summary": "12 layers, growing by 1.2: the first is 0.3691 mm (automatic), all together 14.611 mm. The boundary layer is about 11.24 mm thick: 10.7 of the layers lie inside it (a laminar boundary layer needs about ten). \u26a0 The thinnest part is 4 mm and a layer grows from each side of it: 4 layers of this growth fit, more run into each other and are removed."
+          },
+          "solve_seconds": 86.4,
+          "drag_N_card": 0.0166,
+          "cda_card_text": "DRAG AREA CDA 30.6 cm\u00b2 Cd 1.530, on the projected frontal area",
+          "Cd_card": 1.53,
+          "lift_N_card": -0.00247,
+          "force_bars": [
+            "",
+            "",
+            ""
+          ],
+          "walls_verdict": "\u2713 90 % of the wall has y+ below 5",
+          "walls_0_text": "Layers: 8.03 of 12 layers, first 0.369 mm, 12 mm in all, 83 % of the planned thickness y+ mean 2, 95 % of the wall below 9, highest 25",
+          "convergence": "\u2713 Converged after 511 iterations. Key outputs stable: total force changed by 0.0000 N, moment by 0.00000 N\u00b7m and friction force by 0.00000 N (limit 0.00016 N) between the last two 100-iteration windows; both below the tolerance (0.2 % of the total load).",
+          "summary": {
+            "drag_N": 0.01658046,
+            "pressure_force_N": [
+              -0.00070631646,
+              3.5337292e-06,
+              -0.0024744842
+            ],
+            "viscous_force_N": [
+              -0.015874144,
+              -7.5974261e-06,
+              2.2942419e-06
+            ],
+            "aero_force_N": [
+              -0.01658046,
+              -4.063697e-06,
+              -0.0024721899
+            ],
+            "Cd_ref_projected_area": 1.5301273532668882,
+            "ref_area_m2": 0.002,
+            "yPlus": {
+              "mean": 4.378151268711709,
+              "max": 24.942649
+            },
+            "speed_m_s": 3.0,
+            "coefficients": {
+              "CD": 1.5301273532668882,
+              "CL": -0.22814598560354374,
+              "CS": 0.00037501818014027316,
+              "A_ref_m2": 0.002,
+              "L_ref_m": 1.0000002000000001,
+              "lift_N": -0.0024721899,
+              "side_force_N": 4.063697e-06,
+              "A_ref_source": "projected frontal area",
+              "Cm": 0.07194991178203683,
+              "Cl": 0.0028516619435103576,
+              "Cn": 0.0010656188344952806
+            },
+            "convergence": {
+              "converged": true,
+              "iterations": 511,
+              "residuals_converged": false,
+              "outputs_stable": true
+            }
+          },
+          "Cf_total_drag": 0.003063861203396087,
+          "Cf_total_drag_exact": 0.0030602547065337765,
+          "Cf_viscous": 0.002929889996308601,
+          "Cf_viscous_error_pct": -1.8558842262115247,
+          "Cf_total_drag_error_pct": 2.511013244094861
+        },
+        {
+          "preset": "medium",
+          "before": {
+            "size_preview_text": "Walls 15.6 mm, near the body 62.5 mm, sharp edges 2.6 mm, far away 2.08 m, growing by 1.25 from the walls. Finer where: Thin parts (5.2 mm), Thin parts (13 mm), Thin parts (13 mm), Thin parts (13 mm), Box round the body, Sharp edges. The curvature of the faces and narrow gaps are decided by the mesher and not drawn.",
+            "estimate_text": "About 240,000 cells (130,000 to 340,000), about 950 MB of memory (range 760 MB to 1.3 GB).",
+            "estimate_detail": "Making the mesh needs about 920 MB; running the simulation on it about 950 MB (from earlier runs). The estimate is for the tetrahedral mesh, before the wall layers."
+          },
+          "cells": 170174,
+          "nodes": 33904,
+          "mesh_text": "170,174 cells \u00b7 33,904 nodes \u00b7 near-wall 15.625 mm, bulk 62.5 mm quality: min 0.10, mean 0.81, 0 poor cells",
+          "after": {
+            "verdict": "\u26a0 Acceptable: no cell below 0.1, the worst is 0.1",
+            "advisor": "Off: the old sizing is used. Body 1000 mm long along the flow, 500 mm across, thinnest part 4 mm. The recipe: wall cells 11.1 mm, near field 33.3 mm, wake 55.6 mm, growth 1.2 (about 426k cells in these zones). Mesh score 0.70 \u00b7 7 checks ok, 0 to look at, 3 failed \u2713 Wall cells : 8.8 mm = 0.9 % of the length (target: at most 1.5 % of the length) \u2717 Cells across the thinnest part : 1.0 (target: at least 4) Give the thin faces a finer Part sizing. \u2713 Near field (within 0.3 lengths of the body) : cells up to 47.5 mm = 4.7 % of the length (target: at most 5 % of the length) \u2717 Wake (0.2 to 2 lengths behind the body) : cells up to 222.6 mm = 22.3 % of the length (target: at most 8 % of the length) The wake carries the drag: refine it (smart sizing does) or add a refinement box behind the body. \u2713 Change of cell size between neighbours (99 % of cells) : 1.44 (target: at most 1.6) \u2713 Distance to the domain walls (in body lengths) : upstream 8, sides 8, downstream 16 (target: at least 8, 8 and 15) \u2713 Wall layers : 12 layers on 96 % of the wall (target: at least 95 % of the wall) \u2717 Largest non-orthogonality : 78\u00b0 (target: at most 65\u00b0) Above 75\u00b0 OpenFOAM may be unstable. \u2713 Largest skewness : 2.22 (target: at most 3) \u2713 Poorest cell (shape quality, 1 is ideal) : 0.10 (0 below 0.1) (target: no cell below 0.1) \u2022 Cells : 170,174",
+            "advisor_score": "Mesh score 0.70 \u00b7 7 checks ok, 0 to look at, 3 failed",
+            "advisor_table": "",
+            "stats": "170,174 cells \u00b7 33,904 nodes \u00b7 near-wall 15.625 mm, bulk 62.5 mm quality: min 0.10, mean 0.81, 0 poor cells",
+            "log_tail": "\u2139  [Geometry] Geometry: 1 region(s), 14 faces\n\u2139  [Setup] No rotors: forces, moments and coefficients of the body are computed\n\u2139  [Mesh] Mesh: 170,174 cells\n\u26a0 Check  [Mesh] Max non-orthogonality 78\u00b0 (>75\u00b0 can make OpenFOAM unstable)\n04:25:28  Geometry: Geometry ready\n04:26:12  Mesh: Reading the layered mesh\n04:27:53  Solver: Loading results\n04:28:43  Mesh: Reading the layered mesh",
+            "layers_summary": "12 layers, growing by 1.2: the first is 0.3691 mm (automatic), all together 14.611 mm. The boundary layer is about 11.24 mm thick: 10.7 of the layers lie inside it (a laminar boundary layer needs about ten). \u26a0 The thinnest part is 4 mm and a layer grows from each side of it: 4 layers of this growth fit, more run into each other and are removed."
+          },
+          "solve_seconds": 112.3,
+          "drag_N_card": 0.0173,
+          "cda_card_text": "DRAG AREA CDA 32 cm\u00b2 Cd 1.600, on the projected frontal area",
+          "Cd_card": 1.6,
+          "lift_N_card": -0.0026,
+          "force_bars": [
+            "",
+            "",
+            ""
+          ],
+          "walls_verdict": "\u26a0 79 % of the wall has y+ below 5: a laminar run wants the first cell inside the viscous sub-layer",
+          "walls_0_text": "Layers: 6.01 of 12 layers, first 0.369 mm, 10.2 mm in all, 70 % of the planned thickness y+ mean 3, 95 % of the wall below 11, highest 23",
+          "convergence": "\u2713 Converged after 506 iterations. Key outputs stable: total force changed by 0.0000 N, moment by 0.00000 N\u00b7m and friction force by 0.00000 N (limit 0.00017 N) between the last two 100-iteration windows; both below the tolerance (0.2 % of the total load).",
+          "summary": {
+            "drag_N": 0.017332847,
+            "pressure_force_N": [
+              -0.0006554039,
+              1.4127502e-05,
+              -0.0026042664
+            ],
+            "viscous_force_N": [
+              -0.016677444,
+              -4.5879091e-06,
+              4.6809228e-06
+            ],
+            "aero_force_N": [
+              -0.017332847,
+              9.5395926e-06,
+              -0.0025995855
+            ],
+            "Cd_ref_projected_area": 1.5995613695090438,
+            "ref_area_m2": 0.002,
+            "yPlus": {
+              "mean": 5.585268787657286,
+              "max": 23.185859
+            },
+            "speed_m_s": 3.0,
+            "coefficients": {
+              "CD": 1.5995613695090438,
+              "CL": -0.23990268549280175,
+              "CS": -0.0008803610741971207,
+              "A_ref_m2": 0.002,
+              "L_ref_m": 1.0000002000000001,
+              "lift_N": -0.0025995855,
+              "side_force_N": -9.5395926e-06,
+              "A_ref_source": "projected frontal area",
+              "Cm": 0.0738977694581722,
+              "Cl": 0.007615435077134468,
+              "Cn": -0.0012326661432785098
+            },
+            "convergence": {
+              "converged": true,
+              "iterations": 506,
+              "residuals_converged": false,
+              "outputs_stable": true
+            }
+          },
+          "Cf_total_drag": 0.0031930601698043556,
+          "Cf_total_drag_exact": 0.0031991227390180876,
+          "Cf_viscous": 0.00307815503875969,
+          "Cf_viscous_error_pct": 3.1106303903299577,
+          "Cf_total_drag_error_pct": 7.162751116366472
+        }
+      ]
+    },
+    "cylinder": {
+      "40": {
+        "box": "std",
+        "reference_Cd": 1.522,
+        "Re": 40,
+        "U_m_s": 0.06064,
+        "runs": [
+          {
+            "preset": "quick",
+            "U_m_s": 0.06064,
+            "before": {
+              "size_preview_text": "Walls 0.25 mm, near the body 0.75 mm, far away 50 mm, growing by 1.3 from the walls. Finer where: Near field, Wake. The curvature of the faces and narrow gaps are decided by the mesher and not drawn.",
+              "estimate_text": "About 1.1 million cells (490,000 to 1.6 million), about 4.1 GB of memory (range 1.9 GB to 6.4 GB).",
+              "estimate_detail": "Making the mesh needs about 1.3 GB; running the simulation on it about 4.1 GB (from earlier runs). The estimate is for the tetrahedral mesh, before the wall layers.",
+              "budget_mb": 5000.0,
+              "budget_state": null,
+              "budget_changes": null
+            },
+            "cells": 586027,
+            "nodes": 120494,
+            "mesh_text": "586,027 cells \u00b7 120,494 nodes \u00b7 near-wall 0.25 mm, bulk 0.75 mm quality: min 0.35, mean 0.81, 0 poor cells",
+            "after": {
+              "verdict": "\u2713 Good: no poor cells",
+              "advisor": "Body 10 mm long along the flow, 100 mm across, thinnest part 9.85 mm. The recipe: wall cells 0.25 mm, near field 0.75 mm, wake 1.25 mm, growth 1.3 (about 761k cells in these zones). Mesh score 0.60 \u00b7 5 checks ok, 2 to look at, 3 failed \u26a0 Wall cells : 0.3 mm = 2.8 % of the length (target: at most 1.5 % of the length) Use a finer preset, or smart sizing, which sizes the wall from the length along the flow. \u2713 Cells across the thinnest part : 35.6 (target: at least 4) \u2717 Near field (within 0.3 lengths of the body) : cells up to 1.1 mm = 10.5 % of the length (target: at most 5 % of the length) Smart sizing refines a box round the body. \u2717 Wake (0.2 to 2 lengths behind the body) : cells up to 1.8 mm = 18.1 % of the length (target: at most 8 % of the length) The wake carries the drag: refine it (smart sizing does) or add a refinement box behind the body. \u2713 Change of cell size between neighbours (99 % of cells) : 1.43 (target: at most 1.6) \u2717 Distance to the domain walls (in body lengths) : upstream 19, sides 0, downstream 19 (target: at least 8, 8 and 15) The walls of the domain are too near the body: the flow feels them. Enlarge the air volume. \u26a0 Wall layers : not made: No wall layers are asked for (the number of layers is 0) (target: made) \u2713 Largest non-orthogonality : 54\u00b0 (target: at most 65\u00b0) \u2713 Largest skewness : 0.91 (target: at most 3) \u2713 Poorest cell (shape quality, 1 is ideal) : 0.35 (0 below 0.1) (target: no cell below 0.1) \u2022 Cells : 586,027",
+              "advisor_score": "Mesh score 0.60 \u00b7 5 checks ok, 2 to look at, 3 failed",
+              "advisor_table": "",
+              "stats": "586,027 cells \u00b7 120,494 nodes \u00b7 near-wall 0.25 mm, bulk 0.75 mm quality: min 0.35, mean 0.81, 0 poor cells",
+              "log_tail": "\u2139  [Geometry] Geometry: 1 region(s), 9 faces\n\u2139  [Setup] No rotors: forces, moments and coefficients of the body are computed\n\u2139  [Mesh] Mesh: 586,027 cells\n04:34:20  Geometry: Geometry ready\n04:34:25  Geometry: Geometry ready\n04:35:46  Mesh: Adding the wall layers",
+              "layers_summary": "No layers: the cells next to the walls are as big as the surface cells."
+            },
+            "solve_seconds": 234.2,
+            "drag_N_card": 3.63e-06,
+            "cda_card_text": "DRAG AREA CDA 16.4 cm\u00b2 Cd 1.641, on the projected frontal area",
+            "Cd_card": 1.641,
+            "lift_N_card": -5.29e-09,
+            "force_bars": [
+              "",
+              "",
+              ""
+            ],
+            "walls_verdict": "\u2713 100 % of the wall has y+ below 5",
+            "walls_0_text": "Layers: not known for this mesh y+ mean 0, 95 % of the wall below 0, highest 1",
+            "convergence": "\u2713 Converged after 503 iterations. Key outputs stable: total force changed by 0.0000 N, moment by 0.00000 N\u00b7m and friction force by 0.00000 N (limit 0.00000 N) between the last two 100-iteration windows; both below the tolerance (0.2 % of the total load).",
+            "summary": {
+              "drag_N": 3.6262117e-06,
+              "pressure_force_N": [
+                -2.2962522e-06,
+                -1.7264908e-11,
+                -3.7807956e-09
+              ],
+              "viscous_force_N": [
+                -1.3299595e-06,
+                -5.4867786e-10,
+                -1.5048762e-09
+              ],
+              "aero_force_N": [
+                -3.6262117e-06,
+                -5.6594277e-10,
+                -5.2856718e-09
+              ],
+              "Cd_ref_projected_area": 1.64117499618269,
+              "ref_area_m2": 0.00099812144482,
+              "yPlus": {
+                "mean": 0.09092212522794081,
+                "max": 0.84113517
+              },
+              "speed_m_s": 0.06064,
+              "coefficients": {
+                "CD": 1.64117499618269,
+                "CL": -0.0023922244793893174,
+                "CS": 0.00025613814091283505,
+                "A_ref_m2": 0.00099812144482,
+                "L_ref_m": 0.10000020000000001,
+                "lift_N": -5.2856718e-09,
+                "side_force_N": 5.6594277e-10,
+                "A_ref_source": "projected frontal area",
+                "Cm": -5.977015221606375e-06,
+                "Cl": 0.00012903463002984466,
+                "Cn": -0.00026966255160600425
+              },
+              "convergence": {
+                "converged": true,
+                "iterations": 503,
+                "residuals_converged": false,
+                "outputs_stable": true
+              }
+            },
+            "Cd": 1.6380919583923246,
+            "Cd_error_pct": 7.627592535632362,
+            "reference_Cd": 1.522,
+            "q_Pa": 0.0022136801792,
+            "A_ref_m2": 0.001,
+            "Re": 40.0
+          },
+          {
+            "preset": "medium",
+            "U_m_s": 0.06064,
+            "before": {
+              "size_preview_text": "Walls 0.211 mm, near the body 0.634 mm, far away 50 mm, growing by 1.2 from the walls. Finer where: Near field, Wake. The curvature of the faces and narrow gaps are decided by the mesher and not drawn.",
+              "estimate_text": "With the budget: about 1.2 million cells (590,000 to 1.9 million), about 4.9 GB of memory (range 2.3 GB to 7.5 GB).",
+              "estimate_detail": "Making the mesh needs about 1.4 GB; running the simulation on it about 4.9 GB (from earlier runs). The estimate is for the tetrahedral mesh, before the wall layers.",
+              "budget_mb": 8000.0,
+              "budget_state": "\u2713 Budget on: the bulk is coarsened. Coarsened the far field from 50 mm to 87.8 mm, the near field from 0.632 mm to 0.988 mm, the wake from 1.05 mm to 1.65 mm and the growth from 1.20 to 1.30 to fit 4.9 GB: about 1.2 million cells, about 4.9 GB. The cells at the walls, thin parts, part sizings, sharp edges and the regions you drew keep their sizes.",
+              "budget_changes": "Far field: 50 mm \u2192 87.8 mm Near field: 0.632 mm \u2192 0.988 mm Wake: 1.05 mm \u2192 1.65 mm Growth: 1.20 \u2192 1.30"
+            },
+            "cells": 1155323,
+            "nodes": 225605,
+            "mesh_text": "1,155,323 cells \u00b7 225,605 nodes \u00b7 near-wall 0.211 mm, bulk 0.634 mm quality: min 0.34, mean 0.83, 0 poor cells",
+            "after": {
+              "verdict": "\u2713 Good: no poor cells",
+              "advisor": "Body 10 mm long along the flow, 100 mm across, thinnest part 9.85 mm. The recipe: wall cells 0.21 mm, near field 0.63 mm, wake 1.05 mm, growth 1.2 (about 1,398k cells in these zones). Coarsened to fit the free memory. Mesh score 0.60 \u00b7 5 checks ok, 2 to look at, 3 failed \u26a0 Wall cells : 0.2 mm = 2.4 % of the length (target: at most 1.5 % of the length) Use a finer preset, or smart sizing, which sizes the wall from the length along the flow. \u2713 Cells across the thinnest part : 41.7 (target: at least 4) \u2717 Near field (within 0.3 lengths of the body) : cells up to 0.9 mm = 8.7 % of the length (target: at most 5 % of the length) Smart sizing refines a box round the body. \u2717 Wake (0.2 to 2 lengths behind the body) : cells up to 1.5 mm = 15.3 % of the length (target: at most 8 % of the length) The wake carries the drag: refine it (smart sizing does) or add a refinement box behind the body. \u2713 Change of cell size between neighbours (99 % of cells) : 1.37 (target: at most 1.6) \u2717 Distance to the domain walls (in body lengths) : upstream 19, sides 0, downstream 19 (target: at least 8, 8 and 15) The walls of the domain are too near the body: the flow feels them. Enlarge the air volume. \u26a0 Wall layers : not made: No wall layers are asked for (the number of layers is 0) (target: made) \u2713 Largest non-orthogonality : 56\u00b0 (target: at most 65\u00b0) \u2713 Largest skewness : 0.88 (target: at most 3) \u2713 Poorest cell (shape quality, 1 is ideal) : 0.34 (0 below 0.1) (target: no cell below 0.1) \u2022 Cells : 1,155,323",
+              "advisor_score": "Mesh score 0.60 \u00b7 5 checks ok, 2 to look at, 3 failed",
+              "advisor_table": "",
+              "stats": "1,155,323 cells \u00b7 225,605 nodes \u00b7 near-wall 0.211 mm, bulk 0.634 mm quality: min 0.34, mean 0.83, 0 poor cells",
+              "log_tail": "\u2139  [Geometry] Geometry: 1 region(s), 9 faces\n\u2139  [Setup] No rotors: forces, moments and coefficients of the body are computed\n\u2139  [Mesh] Mesh: 1,155,323 cells\n04:34:20  Geometry: Geometry ready\n04:34:25  Geometry: Geometry ready\n04:35:46  Mesh: Adding the wall layers\n04:40:05  Solver: Loading results\n04:48:44  Mesh: Adding the wall layers"
+            },
+            "solve_seconds": 469.3,
+            "drag_N_card": 3.59e-06,
+            "cda_card_text": "DRAG AREA CDA 16.2 cm\u00b2 Cd 1.625, on the projected frontal area",
+            "Cd_card": 1.625,
+            "lift_N_card": -5.96e-10,
+            "force_bars": [
+              "",
+              "",
+              ""
+            ],
+            "walls_verdict": "\u2713 100 % of the wall has y+ below 5",
+            "walls_0_text": "Layers: not known for this mesh y+ mean 0, 95 % of the wall below 0, highest 1",
+            "convergence": "\u2713 Converged after 501 iterations. Key outputs stable: total force changed by 0.0000 N, moment by 0.00000 N\u00b7m and friction force by 0.00000 N (limit 0.00000 N) between the last two 100-iteration windows; both below the tolerance (0.2 % of the total load).",
+            "summary": {
+              "drag_N": 3.589721e-06,
+              "pressure_force_N": [
+                -2.275866e-06,
+                -3.035882e-12,
+                -8.7397662e-11
+              ],
+              "viscous_force_N": [
+                -1.313855e-06,
+                -7.7535089e-11,
+                -5.0870929e-10
+              ],
+              "aero_force_N": [
+                -3.589721e-06,
+                -8.0570971e-11,
+                -5.9610696e-10
+              ],
+              "Cd_ref_projected_area": 1.624659792607233,
+              "ref_area_m2": 0.00099812144482,
+              "yPlus": {
+                "mean": 0.07398463142500605,
+                "max": 0.68046519
+              },
+              "speed_m_s": 0.06064,
+              "coefficients": {
+                "CD": 1.624659792607233,
+                "CL": -0.00026979005053744516,
+                "CS": 3.646534564525304e-05,
+                "A_ref_m2": 0.00099812144482,
+                "L_ref_m": 0.10000020000000001,
+                "lift_N": -5.9610696e-10,
+                "side_force_N": 8.0570971e-11,
+                "A_ref_source": "projected frontal area",
+                "Cm": 1.6980127718641307e-05,
+                "Cl": -2.711084136992325e-05,
+                "Cn": 0.0001325714020454584
+              },
+              "convergence": {
+                "converged": true,
+                "iterations": 501,
+                "residuals_converged": false,
+                "outputs_stable": true
+              }
+            },
+            "Cd": 1.6216077795380932,
+            "Cd_error_pct": 6.544532164132273,
+            "reference_Cd": 1.522,
+            "q_Pa": 0.0022136801792,
+            "A_ref_m2": 0.001,
+            "Re": 40.0
+          }
+        ]
+      },
+      "20": {
+        "box": "std",
+        "reference_Cd": 2.045,
+        "Re": 20,
+        "U_m_s": 0.03032,
+        "runs": [
+          {
+            "preset": "quick",
+            "U_m_s": 0.03032,
+            "before": {
+              "size_preview_text": "Walls 0.25 mm, near the body 0.75 mm, far away 50 mm, growing by 1.3 from the walls. Finer where: Near field, Wake. The curvature of the faces and narrow gaps are decided by the mesher and not drawn.",
+              "estimate_text": "About 1.1 million cells (490,000 to 1.6 million), about 4.1 GB of memory (range 1.9 GB to 6.4 GB).",
+              "estimate_detail": "Making the mesh needs about 1.3 GB; running the simulation on it about 4.1 GB (from earlier runs). The estimate is for the tetrahedral mesh, before the wall layers.",
+              "budget_mb": 5000.0,
+              "budget_state": null,
+              "budget_changes": null
+            },
+            "cells": 587666,
+            "nodes": 120732,
+            "mesh_text": "587,666 cells \u00b7 120,732 nodes \u00b7 near-wall 0.25 mm, bulk 0.75 mm quality: min 0.32, mean 0.81, 0 poor cells",
+            "after": {
+              "verdict": "\u2713 Good: no poor cells",
+              "advisor": "Body 10 mm long along the flow, 100 mm across, thinnest part 9.85 mm. The recipe: wall cells 0.25 mm, near field 0.75 mm, wake 1.25 mm, growth 1.3 (about 761k cells in these zones). Mesh score 0.60 \u00b7 5 checks ok, 2 to look at, 3 failed \u26a0 Wall cells : 0.3 mm = 2.8 % of the length (target: at most 1.5 % of the length) Use a finer preset, or smart sizing, which sizes the wall from the length along the flow. \u2713 Cells across the thinnest part : 35.6 (target: at least 4) \u2717 Near field (within 0.3 lengths of the body) : cells up to 1.1 mm = 10.5 % of the length (target: at most 5 % of the length) Smart sizing refines a box round the body. \u2717 Wake (0.2 to 2 lengths behind the body) : cells up to 1.8 mm = 18.2 % of the length (target: at most 8 % of the length) The wake carries the drag: refine it (smart sizing does) or add a refinement box behind the body. \u2713 Change of cell size between neighbours (99 % of cells) : 1.44 (target: at most 1.6) \u2717 Distance to the domain walls (in body lengths) : upstream 19, sides 0, downstream 19 (target: at least 8, 8 and 15) The walls of the domain are too near the body: the flow feels them. Enlarge the air volume. \u26a0 Wall layers : not made: No wall layers are asked for (the number of layers is 0) (target: made) \u2713 Largest non-orthogonality : 57\u00b0 (target: at most 65\u00b0) \u2713 Largest skewness : 0.86 (target: at most 3) \u2713 Poorest cell (shape quality, 1 is ideal) : 0.32 (0 below 0.1) (target: no cell below 0.1) \u2022 Cells : 587,666",
+              "advisor_score": "Mesh score 0.60 \u00b7 5 checks ok, 2 to look at, 3 failed",
+              "advisor_table": "",
+              "stats": "587,666 cells \u00b7 120,732 nodes \u00b7 near-wall 0.25 mm, bulk 0.75 mm quality: min 0.32, mean 0.81, 0 poor cells",
+              "log_tail": "\u2139  [Geometry] Geometry: 1 region(s), 9 faces\n\u2139  [Setup] No rotors: forces, moments and coefficients of the body are computed\n\u2139  [Mesh] Mesh: 587,666 cells\n05:00:50  Geometry: Geometry ready\n05:00:56  Geometry: Geometry ready\n05:02:19  Mesh: Adding the wall layers",
+              "layers_summary": "No layers: the cells next to the walls are as big as the surface cells."
+            },
+            "solve_seconds": 242.8,
+            "drag_N_card": 1.21e-06,
+            "cda_card_text": "DRAG AREA CDA 21.9 cm\u00b2 Cd 2.192, on the projected frontal area",
+            "Cd_card": 2.192,
+            "lift_N_card": -3.05e-09,
+            "force_bars": [
+              "",
+              "",
+              ""
+            ],
+            "walls_verdict": "\u2713 100 % of the wall has y+ below 5",
+            "walls_0_text": "Layers: not known for this mesh y+ mean 0, 95 % of the wall below 0, highest 1",
+            "convergence": "\u2713 Converged after 501 iterations. Key outputs stable: total force changed by 0.0000 N, moment by 0.00000 N\u00b7m and friction force by 0.00000 N (limit 0.00000 N) between the last two 100-iteration windows; both below the tolerance (0.2 % of the total load).",
+            "summary": {
+              "drag_N": 1.2109228e-06,
+              "pressure_force_N": [
+                -7.0377491e-07,
+                -5.6950597e-13,
+                -2.4988591e-09
+              ],
+              "viscous_force_N": [
+                -5.071479e-07,
+                3.5166443e-10,
+                -5.5206648e-10
+              ],
+              "aero_force_N": [
+                -1.2109228e-06,
+                3.5109492e-10,
+                -3.0509256e-09
+              ],
+              "Cd_ref_projected_area": 2.1921899614052123,
+              "ref_area_m2": 0.00099812144482,
+              "yPlus": {
+                "mean": 0.055070339824789726,
+                "max": 0.67386587
+              },
+              "speed_m_s": 0.03032,
+              "coefficients": {
+                "CD": 2.1921899614052123,
+                "CL": -0.005523232755477206,
+                "CS": -0.000635603491093211,
+                "A_ref_m2": 0.00099812144482,
+                "L_ref_m": 0.10000020000000001,
+                "lift_N": -3.0509256e-09,
+                "side_force_N": -3.5109492e-10,
+                "A_ref_source": "projected frontal area",
+                "Cm": -3.828883164001052e-05,
+                "Cl": -0.000565364678203272,
+                "Cn": 8.66489904405465e-05
+              },
+              "convergence": {
+                "converged": true,
+                "iterations": 501,
+                "residuals_converged": false,
+                "outputs_stable": true
+              }
+            },
+            "Cd": 2.1880718115976707,
+            "Cd_error_pct": 6.996176606243071,
+            "reference_Cd": 2.045,
+            "q_Pa": 0.0005534200448,
+            "A_ref_m2": 0.001,
+            "Re": 20.0
+          },
+          {
+            "preset": "medium",
+            "U_m_s": 0.03032,
+            "before": {
+              "estimate_text": "About 27,000 cells (14,000 to 41,000), about 810 MB of memory (range 710 MB to 920 MB).",
+              "estimate_detail": "Making the mesh needs about 810 MB; running the simulation on it about 110 MB (from earlier runs). The estimate is for the tetrahedral mesh, before the wall layers.",
+              "budget_mb": 8000.0,
+              "budget_state": null,
+              "budget_changes": null
+            },
+            "cells": 1148428,
+            "nodes": 224373,
+            "mesh_text": "1,148,428 cells \u00b7 224,373 nodes \u00b7 near-wall 0.212 mm, bulk 0.636 mm quality: min 0.30, mean 0.83, 0 poor cells",
+            "after": {
+              "verdict": "\u2713 Good: no poor cells",
+              "advisor": "Body 10 mm long along the flow, 100 mm across, thinnest part 9.85 mm. The recipe: wall cells 0.21 mm, near field 0.63 mm, wake 1.05 mm, growth 1.2 (about 1,401k cells in these zones). Coarsened to fit the free memory. Mesh score 0.60 \u00b7 5 checks ok, 2 to look at, 3 failed \u26a0 Wall cells : 0.2 mm = 2.4 % of the length (target: at most 1.5 % of the length) Use a finer preset, or smart sizing, which sizes the wall from the length along the flow. \u2713 Cells across the thinnest part : 41.6 (target: at least 4) \u2717 Near field (within 0.3 lengths of the body) : cells up to 0.9 mm = 8.7 % of the length (target: at most 5 % of the length) Smart sizing refines a box round the body. \u2717 Wake (0.2 to 2 lengths behind the body) : cells up to 1.5 mm = 15.4 % of the length (target: at most 8 % of the length) The wake carries the drag: refine it (smart sizing does) or add a refinement box behind the body. \u2713 Change of cell size between neighbours (99 % of cells) : 1.37 (target: at most 1.6) \u2717 Distance to the domain walls (in body lengths) : upstream 19, sides 0, downstream 19 (target: at least 8, 8 and 15) The walls of the domain are too near the body: the flow feels them. Enlarge the air volume. \u26a0 Wall layers : not made: No wall layers are asked for (the number of layers is 0) (target: made) \u2713 Largest non-orthogonality : 56\u00b0 (target: at most 65\u00b0) \u2713 Largest skewness : 1.07 (target: at most 3) \u2713 Poorest cell (shape quality, 1 is ideal) : 0.30 (0 below 0.1) (target: no cell below 0.1) \u2022 Cells : 1,148,428",
+              "advisor_score": "Mesh score 0.60 \u00b7 5 checks ok, 2 to look at, 3 failed",
+              "advisor_table": "",
+              "stats": "1,148,428 cells \u00b7 224,373 nodes \u00b7 near-wall 0.212 mm, bulk 0.636 mm quality: min 0.30, mean 0.83, 0 poor cells",
+              "log_tail": "\u2139  [Geometry] Geometry: 1 region(s), 9 faces\n\u2139  [Setup] No rotors: forces, moments and coefficients of the body are computed\n\u2139  [Mesh] Mesh: 1,148,428 cells\n05:09:00  Geometry: Geometry ready\n05:09:05  Geometry: Geometry ready\n05:10:42  Mesh: Adding the wall layers",
+              "layers_summary": "No layers: the cells next to the walls are as big as the surface cells."
+            },
+            "solve_seconds": 408.3,
+            "drag_N_card": 1.21e-06,
+            "cda_card_text": "DRAG AREA CDA 21.9 cm\u00b2 Cd 2.192, on the projected frontal area",
+            "Cd_card": 2.192,
+            "lift_N_card": -6.48e-09,
+            "force_bars": [
+              "",
+              "",
+              ""
+            ],
+            "walls_verdict": "\u2713 100 % of the wall has y+ below 5",
+            "walls_0_text": "Layers: not known for this mesh y+ mean 0, 95 % of the wall below 0, highest 0",
+            "convergence": "\u2713 Converged after 501 iterations. Key outputs stable: total force changed by 0.0000 N, moment by 0.00000 N\u00b7m and friction force by 0.00000 N (limit 0.00000 N) between the last two 100-iteration windows; both below the tolerance (0.2 % of the total load).",
+            "summary": {
+              "drag_N": 1.2105813e-06,
+              "pressure_force_N": [
+                -7.0285743e-07,
+                -8.0047228e-12,
+                -2.9850459e-09
+              ],
+              "viscous_force_N": [
+                -5.0772386e-07,
+                -2.3418564e-10,
+                -3.4995982e-09
+              ],
+              "aero_force_N": [
+                -1.2105813e-06,
+                -2.4219036e-10,
+                -6.4846441e-09
+              ],
+              "Cd_ref_projected_area": 2.1915717280448197,
+              "ref_area_m2": 0.00099812144482,
+              "yPlus": {
+                "mean": 0.04532498112737513,
+                "max": 0.41128239
+              },
+              "speed_m_s": 0.03032,
+              "coefficients": {
+                "CD": 2.1915717280448197,
+                "CL": -0.011739453332041924,
+                "CS": 0.0004384484922912629,
+                "A_ref_m2": 0.00099812144482,
+                "L_ref_m": 0.10000020000000001,
+                "lift_N": -6.4846441e-09,
+                "side_force_N": 2.4219036e-10,
+                "A_ref_source": "projected frontal area",
+                "Cm": -0.0001601747648709538,
+                "Cl": 3.704847696511357e-05,
+                "Cn": 1.3189385131863502e-05
+              },
+              "convergence": {
+                "converged": true,
+                "iterations": 501,
+                "residuals_converged": false,
+                "outputs_stable": true
+              }
+            },
+            "Cd": 2.1874547396227597,
+            "Cd_error_pct": 6.966001937543266,
+            "reference_Cd": 2.045,
+            "q_Pa": 0.0005534200448,
+            "A_ref_m2": 0.001,
+            "Re": 20.0
+          }
+        ]
+      },
+      "40_bigbox": {
+        "box": "big",
+        "reference_Cd": 1.522,
+        "Re": 40,
+        "U_m_s": 0.06064,
+        "runs": [
+          {
+            "preset": "quick",
+            "U_m_s": 0.06064,
+            "before": {
+              "size_preview_text": "Walls 0.25 mm, near the body 0.75 mm, far away 100 mm, growing by 1.3 from the walls. Finer where: Near field, Wake. The curvature of the faces and narrow gaps are decided by the mesher and not drawn.",
+              "estimate_text": "About 1.1 million cells (490,000 to 1.6 million), about 4.1 GB of memory (range 1.9 GB to 6.4 GB).",
+              "estimate_detail": "Making the mesh needs about 1.3 GB; running the simulation on it about 4.1 GB (from earlier runs). The estimate is for the tetrahedral mesh, before the wall layers.",
+              "budget_mb": 8000.0,
+              "budget_state": null,
+              "budget_changes": null
+            },
+            "cells": 587109,
+            "nodes": 120706,
+            "mesh_text": "587,109 cells \u00b7 120,706 nodes \u00b7 near-wall 0.25 mm, bulk 0.75 mm quality: min 0.30, mean 0.81, 0 poor cells",
+            "after": {
+              "verdict": "\u2713 Good: no poor cells",
+              "advisor": "Body 10 mm long along the flow, 100 mm across, thinnest part 9.85 mm. The recipe: wall cells 0.25 mm, near field 0.75 mm, wake 1.25 mm, growth 1.3 (about 761k cells in these zones). Mesh score 0.60 \u00b7 5 checks ok, 2 to look at, 3 failed \u26a0 Wall cells : 0.3 mm = 2.8 % of the length (target: at most 1.5 % of the length) Use a finer preset, or smart sizing, which sizes the wall from the length along the flow. \u2713 Cells across the thinnest part : 35.6 (target: at least 4) \u2717 Near field (within 0.3 lengths of the body) : cells up to 1.1 mm = 10.5 % of the length (target: at most 5 % of the length) Smart sizing refines a box round the body. \u2717 Wake (0.2 to 2 lengths behind the body) : cells up to 1.8 mm = 18.2 % of the length (target: at most 8 % of the length) The wake carries the drag: refine it (smart sizing does) or add a refinement box behind the body. \u2713 Change of cell size between neighbours (99 % of cells) : 1.44 (target: at most 1.6) \u2717 Distance to the domain walls (in body lengths) : upstream 39, sides 0, downstream 39 (target: at least 8, 8 and 15) The walls of the domain are too near the body: the flow feels them. Enlarge the air volume. \u2022 Size of the domain : 120 body lengths (target: 10 to 60) \u26a0 Wall layers : not made: No wall layers are asked for (the number of layers is 0) (target: made) \u2713 Largest non-orthogonality : 60\u00b0 (target: at most 65\u00b0) \u2713 Largest skewness : 0.96 (target: at most 3) \u2713 Poorest cell (shape quality, 1 is ideal) : 0.30 (0 below 0.1) (target: no cell below 0.1) \u2022 Cells : 587,109",
+              "advisor_score": "Mesh score 0.60 \u00b7 5 checks ok, 2 to look at, 3 failed",
+              "advisor_table": "",
+              "stats": "587,109 cells \u00b7 120,706 nodes \u00b7 near-wall 0.25 mm, bulk 0.75 mm quality: min 0.30, mean 0.81, 0 poor cells",
+              "log_tail": "\u2139  [Geometry] Geometry: 1 region(s), 9 faces\n\u2139  [Setup] No rotors: forces, moments and coefficients of the body are computed\n\u2139  [Mesh] Mesh: 587,109 cells\n05:25:01  Geometry: Geometry ready\n05:25:06  Geometry: Geometry ready\n05:25:27  Geometry: Geometry ready\n05:26:33  Mesh: Adding the wall layers",
+              "layers_summary": "No layers: the cells next to the walls are as big as the surface cells."
+            },
+            "solve_seconds": 236.2,
+            "drag_N_card": 3.64e-06,
+            "cda_card_text": "DRAG AREA CDA 16.4 cm\u00b2 Cd 1.647, on the projected frontal area",
+            "Cd_card": 1.647,
+            "lift_N_card": -3.42e-09,
+            "force_bars": [
+              "",
+              "",
+              ""
+            ],
+            "walls_verdict": "\u2713 100 % of the wall has y+ below 5",
+            "walls_0_text": "Layers: not known for this mesh y+ mean 0, 95 % of the wall below 0, highest 1",
+            "convergence": "\u2713 Converged after 502 iterations. Key outputs stable: total force changed by 0.0000 N, moment by 0.00000 N\u00b7m and friction force by 0.00000 N (limit 0.00000 N) between the last two 100-iteration windows; both below the tolerance (0.2 % of the total load).",
+            "summary": {
+              "drag_N": 3.6388022e-06,
+              "pressure_force_N": [
+                -2.3052835e-06,
+                3.1248153e-11,
+                -3.1377487e-09
+              ],
+              "viscous_force_N": [
+                -1.3335187e-06,
+                -8.1026821e-10,
+                -2.8151778e-10
+              ],
+              "aero_force_N": [
+                -3.6388022e-06,
+                -7.7902006e-10,
+                -3.4192665e-09
+              ],
+              "Cd_ref_projected_area": 1.6468732883671862,
+              "ref_area_m2": 0.00099812144482,
+              "yPlus": {
+                "mean": 0.09134672867494358,
+                "max": 0.82123489
+              },
+              "speed_m_s": 0.06064,
+              "coefficients": {
+                "CD": 1.6468732883671862,
+                "CL": -0.0015475143619124883,
+                "CS": 0.0003525740772378896,
+                "A_ref_m2": 0.00099812144482,
+                "L_ref_m": 0.10000020000000001,
+                "lift_N": -3.4192665e-09,
+                "side_force_N": 7.7902006e-10,
+                "A_ref_source": "projected frontal area",
+                "Cm": -4.750646351316765e-05,
+                "Cl": 8.134766627094856e-05,
+                "Cn": -0.00012149734401780965
+              },
+              "convergence": {
+                "converged": true,
+                "iterations": 502,
+                "residuals_converged": false,
+                "outputs_stable": true
+              }
+            },
+            "Cd": 1.6437795460205205,
+            "Cd_error_pct": 8.001284232622893,
+            "reference_Cd": 1.522,
+            "q_Pa": 0.0022136801792,
+            "A_ref_m2": 0.001,
+            "Re": 40.0
+          }
+        ],
+        "bcs_after_enlarging": [
+          {
+            "name": "Slip wall (frictionless)",
+            "faces": [
+              2,
+              4
+            ]
+          },
+          {
+            "name": "Slip wall (frictionless) 2",
+            "faces": [
+              8,
+              9
+            ]
+          }
+        ],
+        "domain_after_enlarging": {
+          "shape": "box",
+          "flow_axis": 0,
+          "flow_sign": -1,
+          "center": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fitted": false,
+          "min": [
+            -0.6,
+            -0.0525,
+            -0.4
+          ],
+          "max": [
+            0.6,
+            0.0525,
+            0.4
+          ],
+          "bbox_min": [
+            -0.6,
+            -0.0525,
+            -0.4
+          ],
+          "bbox_max": [
+            0.6,
+            0.0525,
+            0.4
+          ]
+        }
+      }
+    }
+  }
+}

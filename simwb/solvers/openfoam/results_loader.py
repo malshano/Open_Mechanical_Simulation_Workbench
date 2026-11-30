@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 from pathlib import Path
 
@@ -310,7 +311,7 @@ def _cht_whole_device(summary: dict, planes: list):
             summary[key] = summary[key] * k
     if isinstance(summary.get("thermal_resistance_K_per_W"), (int, float)):
         summary["thermal_resistance_K_per_W"] = summary["thermal_resistance_K_per_W"] / k
-    summary["symmetry"] = {"planes": len(planes), "copies": k,
+    summary["symmetry"] = {"planes": len(planes), "copies": k, "definition": [dict(p) for p in planes],
                            "note": f"Heat flows, the air flow rate and the thermal resistance are those of the whole "
                                    f"device ({k} copies of the solved part); temperatures and speeds are local values. "
                                    "The heat of a part listed under Parts is that of its kept part."}
@@ -416,6 +417,7 @@ def _read_frames(case, meta, names):
             lf = open(out / f"worker{i}.log", "w")
             procs.append((subprocess.Popen([sys.executable, "-u", "-m", "simwb.solvers.openfoam.frame_worker", str(case),
                                             str(out), *share], cwd=root, stdout=lf, stderr=subprocess.STDOUT,
+                                           env={**os.environ, "SIMWB_PARENT_PID": str(os.getpid())},
                                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)), lf))
         for pr, lf in procs:
             pr.wait()
@@ -588,6 +590,8 @@ def _load_cht(case, project, meta):
                 pT[p["name"]] = {"T_mean": float((v * A).sum() / A.sum()), "area_m2": float(A.sum())}
         summary["solids"][r]["interfaces"] = pT
     pm, tt, cf, pv = raw["air"]
+    for r, sol in summary["solids"].items():               # heat each part gives to the air through its surface (W; negative: it takes heat from the air)
+        sol["heat_to_air_W"] = heat_to_air(pm, pv, meta.get("fluid_region", "air"), r)
 
     def patch_avg(field, names):
         tot = a_tot = 0.0
@@ -839,6 +843,12 @@ def _natural_summary(rs, summary, raw, meta, project, case, phi, pm, cf, pv, fl,
     return rs, summary
 
 
+def heat_to_air(pm, pv, fluid, reg):
+    """Heat a part gives to the air through its surface (W; negative: it takes heat from the air), the integral of the solver's wallHeatFlux over the patch
+    '<fluid>_to_<part>' (wallHeatFlux: + = from the wall into the air). None when the field was not written."""
+    return _patch_integral(pm, pv, "wallHeatFlux", [f"{fluid}_to_{reg}"])
+
+
 def _surface_heat(air, fluid, reg):
     """Heat crossing the air side of a part's surface from the solver's wallHeatFlux field (W, or None)."""
     if not air:
@@ -940,7 +950,7 @@ def whole_body(planes: list, F, meta: dict, V: float, up) -> tuple:
             F["history"] = (T_h, sym.expand_force(planes, Ft_h), sym.expand_force(planes, Fp_h),
                             sym.expand_force(planes, Fv_h),
                             None if M_h is None else sym.expand_force_moment(planes, Ft_h, M_h, cofr)[1])
-    note = {"planes": len(planes), "copies": sym.mass_factor(planes),
+    note = {"planes": len(planes), "copies": sym.mass_factor(planes), "definition": [dict(p) for p in planes],     # (the planes the run used: the Results step mirrors across these)
             "note": "Forces, moments, rotor thrust and the reference area are those of the whole body: the solved "
                     f"part and its {sym.mass_factor(planes) - 1} mirror image(s)."}
     return F, meta, note

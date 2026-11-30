@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
 
 from ... import materials
 from .. import bcs as bcmarks
-from .. import materialsui, mode, theme
+from .. import benchmarkui, materialsui, mode, theme
 from .. import rotors as rotmod
 from .. import symmetry as symmod
 from ..forms import ParamForm, fmt_num
@@ -23,7 +23,7 @@ from .common import ClickLabel, Section, _h, _muted, _Panel, clear_layout
 
 ADD_TEXT = "＋ Add boundary condition…"
 SETTINGS_HEADING = {"external_aero": "Flow condition", "vibration_modal": "Modes and vibration source", "aeroelastic_flutter": "Air flow and modes",
-                    "static_structural": "Loads", "heat_conduction": "Solver settings"}
+                    "static_structural": "Loads", "topology_optimization": "What to keep", "heat_conduction": "Solver settings"}
 
 
 def fmt_time(t: float) -> str:
@@ -81,6 +81,7 @@ class SetupPanel(_Panel):
         self.draw_marks()
 
     def left(self):
+        self.rot.stop_preview()
         self.view.set_pick_mode(None)
         self.view.set_selection([])
         self.view.set_face_tints({})
@@ -142,9 +143,10 @@ class SetupPanel(_Panel):
             a["color"] = a.get("color") or t["ink"]
         for la in labels:
             la["color"] = la.get("color") or t["muted"]
-        self.view.set_face_tints(tints)
+        self.view.set_face_tints({**self.rot.part_tints(), **tints})          # (the parts in a zone, under the conditions' own tints)
         self.view.set_labels(labels)
         self.view.set_arrows(arrows)
+        self.rot.draw_zones()
         if self.active:
             bc = next((b for b in st.get("bcs") or [] if b["id"] == self.active), None)
             self.view.set_selection(bc.get("faces", []) if bc else [])
@@ -157,8 +159,8 @@ class SetupPanel(_Panel):
         busy = self.engine.project().busy()
         sig = json.dumps([st["study"], st.get("bcs"), [(b["id"], b["name"], b.get("material"), b.get("material_is_default"), b.get("heat_W"))
                           for b in st["body_list"]], st.get("settings"), st.get("checks"), self.active, theme.effective(), hidden,
-                          st.get("symmetry"), st.get("rotors"), st.get("moving_zones"), (st.get("domain") or {}).get("enclosure_mode"),
-                          st["geometry"].get("updated"), busy, self.sym.draft, self.sym.picking, self.axis_pick, self.rot.oblique, materials.VERSION],
+                          st.get("symmetry"), st.get("rotors"), (st.get("benchmark") or {}).get("example"), st.get("moving_zones"), (st.get("domain") or {}).get("enclosure_mode"),
+                          st["geometry"].get("updated"), busy, self.sym.draft, self.sym.picking, self.axis_pick, self.rot.oblique, self.rot.handle_zone, materials.VERSION],
                          default=str, sort_keys=True) + str(mode.simple())
         if sig == self._sig:
             self.draw_marks()
@@ -167,6 +169,8 @@ class SetupPanel(_Panel):
         clear_layout(self.holder)
         spec = st["study_spec"]
         self._about(st, spec)
+        if st.get("benchmark"):                           # a literature benchmark example: the problem, the published value, what to press next
+            self.holder.addWidget(benchmarkui.note_section(st["benchmark"]))
         if busy:
             self.holder.addWidget(wid(_muted("⏳ A job is running for this study: changes apply to the next run; the geometry tools wait for it."),
                                       "setup.busy"))
@@ -287,7 +291,7 @@ class SetupPanel(_Panel):
                     v.addWidget(ok, 0, Qt.AlignLeft)
                 params = spec.get("body_params") or []
                 if params:
-                    f = ParamForm(params, {"heat_W": b.get("heat_W", 0.0)}, f"setup.body.{b['id']}.param")
+                    f = ParamForm(params, {"heat_W": b.get("heat_W", 0.0), "optimise": b.get("optimise", "yes")}, f"setup.body.{b['id']}.param")
                     f.changed.connect(lambda k, val, bid=b["id"]: self._body_param(bid, k, val))
                     v.addWidget(f)
             self.holder.addWidget(card)
@@ -518,6 +522,7 @@ class SetupPanel(_Panel):
             self.view.set_selection(bc.get("faces", []) if bc else [])
         else:
             self.view.set_selection([])
+            self.last_selection = []          # (picking is over: a condition added next must not take the faces the last one was given)
         self.engine.changed.emit()
 
     def set_bc_faces(self, bid, ids):
@@ -547,7 +552,7 @@ class SetupPanel(_Panel):
         if adv and not mode.simple():          # (Simple mode: the essentials only; Expert: shown open, as the web version lists them)
             s = Section("Advanced settings", "setup.advanced", expanded=True)
             s.body.addWidget(_muted("Expert settings: the defaults suit a first run" +
-                                    (" (the solver program, the flow model, numerics)." if st["study"] != "static_structural" else " (the solver program).")))
+                                    (" (the solver program, the flow model, numerics)." if st["study"] not in ("static_structural", "topology_optimization") else (" (limits of the run)." if st["study"] == "topology_optimization" else " (the solver program)."))))
             f = ParamForm(adv, vals, "setup.setting")
             f.changed.connect(self._setting)
             s.body.addWidget(f)
