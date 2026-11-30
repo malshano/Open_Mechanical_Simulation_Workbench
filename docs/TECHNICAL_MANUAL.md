@@ -973,7 +973,6 @@ a part-depth away); the probe point's Z box does not match the clicked z; the Vi
 **Pitfall found while building the driver.** Waiting with `QTest.qWait` spins the event loop and, in Python, starves the solver / mesher threads of the interpreter lock: a solve of one second ran for minutes.
 `UI.wait_ms` therefore processes events in short slices with real `time.sleep` between them. Anything that drives the real window from a script in the same process has to do the same.
 
-<<<<<<< HEAD
 ## Literature benchmarks: heat conduction and topology optimisation
 
 Two more modules of issue #64, run through the window only with the same driver (`benchmarks/ui/driver.py`, `helpers.py`; see the structural section above for how the driver works). The full write-ups are
@@ -1045,7 +1044,7 @@ and the profiles are not compared.
 **Defects found and fixed** (`tests/test_cht_air_body.py`, `tests/test_qt_flow_results.py`): choosing "a body is the air" went back to the air box when no body encloses the others (`Project.set_domain`); a study with no heat-generating part was refused by the Setup check and by `write_cht` even with walls at two
 temperatures (`studies.cht_has_heat_source`); every case with two or more cooled walls was refused by the case-file check because of the order in `("air_to_.*" wallA wallB)` (`cases.wall_heat_flux_function`); the steady stop test (hottest part's temperature only) did not wait for the flow when walls are held at a temperature: the largest air speed (a `fieldMinMax air_U` record) has to settle as well (`runner._speed_stable`). The
 size of that effect in the first run was an unrecorded observation and is not claimed. Not changed: the convergence line still says "hottest part changed by 0.000 K". The driver's retries and engine reads are disclosed in the module documents ("Notes on the driver").
-=======
+
 
 ## Literature benchmarks: external aerodynamics
 
@@ -1065,4 +1064,3 @@ with the run flagged converged; (2) open, trigger not found: Smart sizing with w
 doubling the cells changed it by -1 % (Re 40) and 0 % (Re 20); the mesh advisor fails the near-field and wake checks on every cylinder mesh and the 78 degree non-orthogonality warning appears on both plate meshes (the doc says what those could do); (4) the plate scatters about 1.5 points between rebuilds of the same
 mesh settings, the error changes sign between the two meshes, and the finer mesh kept fewer wall layers in the runs where that was recorded; (5) the cell estimate of the Mesh step was 37 to 88 % above the real count in these runs, except after the memory budget coarsened the mesh (+4 %).
 `tests/test_benchmark_aero_images.py` checks that every picture file of this benchmark is described in the document and that every named picture exists.
->>>>>>> feature/ui-benchmarks-aero
