@@ -16,6 +16,8 @@ The sixth test version. The literature benchmarks are now the examples, and flut
 - The mesh is still a step of its own: an example does not mesh for you. The 150 x 50 topology example takes about 25 minutes; the cylinder meshes 600,000 cells.
 - No benchmark exists yet for flutter, rotating zones, the symmetry mirror of results and the wall-layer view. The reference values of the heated cavity and several book details were recalled and not checked (see `REFERENCES.md`).
 - The result card compares with the original problem: it is not meaningful after you change the problem.
+- Unexplained deviations from the literature are written down, not hidden: heated cavity Nusselt number +8 % at Ra 1e5 and the largest speed -10 to -13 % at Ra 1e3; cylinder drag +6.5 to +8 %; topology optimisation about 5 % against the like-for-like reference. Grader scores are in `docs/benchmarks/index.html`.
+- Tests: the full test suite passes except one intermittent test, `tests/test_qt_edges.py::test_a_count_over_the_cap_is_flagged_and_the_cap_that_was_applied_is_named`. It builds a real mesh and failed once in three runs; it passes on its own. Gmsh's threaded mesher sometimes leaves a bad face and succeeds on a second try, which is the likely cause, but it was not proved. The test windows now close without waiting for a "close anyway?" answer (this had made `test_qt_round3.py` hang).
 
 # Version 0.4.0 beta 5
 
