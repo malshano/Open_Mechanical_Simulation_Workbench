@@ -976,18 +976,19 @@ a part-depth away); the probe point's Z box does not match the clicked z; the Vi
 
 ## Literature benchmarks: external aerodynamics
 
-Issue #64. Full write-up with every picture described, the steps, tables and limits: `docs/benchmarks/external_aero.md`; the numbers: `benchmarks/results/ui_external_aero.json`; the runs: `benchmarks/ui/run_external_aero.py`
-(plate and cylinder; it uses the driver of the section on static structural and vibration, and takes `C:\Github\simwb_solver.lock` around each solve). Version 0.4.0b5 plus the low-speed fix below.
+Issue #64. Full write-up with every picture described, the steps, tables, warnings and limits: `docs/benchmarks/external_aero.md`; the numbers: `benchmarks/results/ui_external_aero.json`; the runs: `benchmarks/ui/run_external_aero.py`
+(plate and cylinder; it uses the driver of the section on static structural and vibration, and takes `C:\Github\simwb_solver.lock` around each solve). Version 0.4.0b5 plus the low-speed fix below. The agreement is loose and is not claimed as a pass.
 
 | benchmark | reference | measured | error |
 |---|---|---|---|
-| laminar flat plate, Re_L = 1.98e5 (1 m x 0.5 m, sharp), friction force, coarse / medium mesh | Cf = 1.328 / sqrt(Re_L) = 0.002985 (Blasius) | 0.002911 / 0.003087 | -2.5 % / +3.4 % (drag card incl. wedge pressure: +2.0 % / +7.5 %) |
-| circular cylinder, steady Re = 40, two meshes | Cd = 1.522 (Dennis and Chang 1970) | 1.637 / 1.639 | +7.6 % / +7.7 % |
-| circular cylinder, steady Re = 20, two meshes | Cd = 2.045 (Dennis and Chang 1970) | 2.186 / 2.187 | +6.9 % / +6.9 % |
-| NACA 0012, low angle of attack | Abbott and von Doenhoff; Ladson | not run (needs Re of 3e6, wall layers that crash the solver on the slab models, time) | |
+| laminar flat plate, Re_L = 1.98e5 (1 m x 0.5 m, sharp), friction force, coarse / medium mesh (0.10 M / 0.17 M cells) | Cf = 1.328 / sqrt(Re_L) = 0.002985 (Blasius) | 0.002930 / 0.003078 | -1.9 % / +3.1 % (drag card incl. wedge pressure: +2.5 % / +7.2 %) |
+| circular cylinder, steady Re = 40, 0.59 M / 1.16 M cells | Cd = 1.522 (Dennis and Chang 1970) | 1.638 / 1.622 | +7.6 % / +6.5 % |
+| circular cylinder, steady Re = 20, 0.59 M / 1.15 M cells | Cd = 2.045 (Dennis and Chang 1970) | 2.188 / 2.188 | +7.0 % / +7.0 % |
+| cylinder Re = 40 in an air box twice as large, 0.59 M cells | 1.522 | 1.644 | +8.0 % (box size is not the cause) |
+| NACA 0012, low angle of attack | Abbott and von Doenhoff; Ladson | not run (needs Re of 3e6, wall layers crash the solver on the slab models, time) | |
 
 Findings: (1) **fixed**, `tests/test_aero_low_speed.py`: below 1 m/s a body without rotors got the hover boundary (open, ambient pressure) instead of the free stream, so the flow decayed and the drag was 60 times too small
-with the run flagged converged; (2) open: Smart sizing with wall layers on the cylinder slab gives a mesh that passes checkMesh and stops `simpleFoam` in the first iteration; (3) the cylinder reads 7 % high at both Reynolds numbers with no mesh
-dependence (blockage 2.5 % and the far-field distance are the likely cause, untested); the "two meshes" are the same size class (the memory budget coarsened the bulk) and are not a convergence study; (4) the plate scatters about 1.5 % between rebuilds of the same
-mesh settings and the finer mesh keeps fewer wall layers; (5) the cell estimate of the Mesh step was 38 to 88 % above the real count in these runs. `tests/test_benchmark_aero_images.py` checks that every picture file of this benchmark is described in the document and that every named picture exists.
-
+with the run flagged converged; (2) open, trigger not found: Smart sizing with wall layers on the cylinder slab gives a mesh that passes checkMesh and stops `simpleFoam` in the first iteration; (3) the cylinder reads 6.5 to 8 % high at both Reynolds numbers; doubling the air box did not change it,
+doubling the cells changed it by -1 % (Re 40) and 0 % (Re 20); the mesh advisor fails the near-field and wake checks on every cylinder mesh and the 78 degree non-orthogonality warning appears on both plate meshes (the doc says what those could do); (4) the plate scatters about 1.5 points between rebuilds of the same
+mesh settings, the error changes sign between the two meshes, and the finer mesh kept fewer wall layers in the runs where that was recorded; (5) the cell estimate of the Mesh step was 37 to 88 % above the real count in these runs, except after the memory budget coarsened the mesh (+4 %).
+`tests/test_benchmark_aero_images.py` checks that every picture file of this benchmark is described in the document and that every named picture exists.

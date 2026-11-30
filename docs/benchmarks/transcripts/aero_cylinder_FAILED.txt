@@ -1,0 +1,72 @@
+1. Start the Simulation Workbench window
+2. click 'New study… (home.new.external_aero)'
+3. type Cylinder Re 40 into 'Name (newstudy.name)'
+4. click 'Create study (newstudy.create)'
+5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-aero\benchmarks\ui\cad\cylinder_d10_span100.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. click '✦ Claude (chrome.claude)'
+9. click the menu 'View'
+10. press Escape
+11. click the step tab 'Geometry'
+12. type -600 into '0 (geometry.air.size.min.0)'
+13. type 600 into '0 (geometry.air.size.max.0)'
+14. type -52.5 into '1 (geometry.air.size.min.1)'
+15. type 52.5 into '1 (geometry.air.size.max.1)'
+16. type -400 into '2 (geometry.air.size.min.2)'
+17. type 400 into '2 (geometry.air.size.max.2)'
+18. click 'Apply (geometry.air.apply)'
+19. click 'Iso (viewbar.iso)'
+20. click 'Air box (view.air_box)' to turn it on
+21. click 'Show all (geometry.air.showall)'
+22. (picture of the window saved: aero_cylinder_re40_bigbox_1_geometry_air.jpg)
+23. click the step tab 'Setup'
+24. choose 'laminar' in the box 'Flow model (setup.setting.turbulence)'
+25. type 0.06064 into 'Flow speed [m/s] (setup.setting.speed)'
+26. type 1500 into 'Max iterations (setup.setting.iterations)'
+27. type 0.1 into 'Free-stream turbulence [%] (setup.setting.turbulence_intensity)'
+28. type 0 into 'CPU cores (setup.setting.n_procs)'
+29. click the step tab 'Setup'
+30. click 'Iso (viewbar.iso)'
+31. click the side face y = -52.5 mm of the air box in the 3D view
+32. click the view button 'Iso' to turn the model
+33. click the view button 'X' to turn the model
+34. click the view button 'X' to turn the model
+35. click the view button 'Y' to turn the model
+36. click the side face y = +52.5 mm of the air box in the 3D view with Ctrl held
+37. choose 'Slip wall (frictionless)' in the box 'Add (setup.bc.add)'
+38. click 'Air box (view.air_box)' to turn it off
+39. click 'Y (viewbar.y)'
+40. turn the mouse wheel +25 over the 3D view
+41. click the view button 'Iso' to turn the model
+42. click the view button 'X' to turn the model
+43. click the view button 'X' to turn the model
+44. click the view button 'Y' to turn the model
+45. click the view button 'Y' to turn the model
+46. click the view button 'Z' to turn the model
+47. click the view button 'Z' to turn the model
+48. turn the mouse wheel +2 over the 3D view
+49. turn the mouse wheel +2 over the 3D view
+50. turn the mouse wheel +2 over the 3D view
+51. turn the mouse wheel +2 over the 3D view
+52. click the view button 'Iso'
+53. turn the model: drag the mouse in the 3D view by (-160, 0) pixels
+54. click the view button 'Iso'
+55. turn the model: drag the mouse in the 3D view by (-320, 0) pixels
+56. click the view button 'Iso'
+57. turn the model: drag the mouse in the 3D view by (160, 0) pixels
+58. click the view button 'Iso'
+59. turn the model: drag the mouse in the 3D view by (320, 0) pixels
+60. click the view button 'Iso'
+61. turn the model: drag the mouse in the 3D view by (0, -120) pixels
+62. click the view button 'Iso'
+63. turn the model: drag the mouse in the 3D view by (0, 120) pixels
+64. click the view button 'Iso'
+65. turn the model: drag the mouse in the 3D view by (-200, -100) pixels
+66. click the view button 'Iso'
+67. turn the model: drag the mouse in the 3D view by (200, -100) pixels
+68. click the view button 'Iso'
+69. turn the model: drag the mouse in the 3D view by (-200, 100) pixels
+70. click the view button 'Iso'
+71. turn the model: drag the mouse in the 3D view by (200, 100) pixels
+72. click the view button 'Iso'

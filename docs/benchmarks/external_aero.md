@@ -1,161 +1,212 @@
 # Literature benchmark: external aerodynamics
 
-Run on version 0.4.0b5 plus the fix of section 5 (2026-11-29), **only through the window**: real mouse clicks and typed text (see `benchmarks/ui/driver.py`; nothing calls the engine or the control layer to set
-anything up). Rerun: `python benchmarks/ui/run_external_aero.py plate` and `... cylinder --re 40,20` (a display with OpenGL and OpenFOAM are needed; about 15 and 45 minutes; the script takes
-`C:\Github\simwb_solver.lock` around each solve). The numbers are in `benchmarks/results/ui_external_aero.json`, the numbered actions in `docs/benchmarks/transcripts/aero_plate.txt` and
-`aero_cylinder.txt`, the STEP files are written by `benchmarks/ui/cad_make_aero.py` and imported through File > Import 3D model (the native file window is answered with Win32 messages; everything else is Qt events).
+Run on version 0.4.0b5 plus the fix of section 6 (2026-11-29 and 30), **through the window**: real mouse clicks and typed text (see `benchmarks/ui/driver.py`). Nothing calls the engine or the control layer to *set anything up*. What the
+scripts do read from the program to aim the clicks: the face list and face centres (`flows.face_where`, `driver.face_screen_point`, `click_face`) to find where in the 3D view a face is, widget positions and texts, and (read only, after a run)
+the project's solve summary for the friction/pressure split, the cell counts and the advisor texts that are written to the JSON. `retry()` in `run_external_aero.py` re-runs a step when the panel redrew itself under it (a widget was deleted or covered),
+and the transcripts leave out the failed attempts, so they list each action once. The native Windows file window cannot receive Qt events: the driver answers it with Win32 messages (File > Import 3D model; the mesh-report save window, see section 7).
 
-Reading numbers: the Summary cards of the Results step show the drag force with 3 digits and the drag coefficient with 3 decimals. The split of the drag into friction and pressure is not on a card, so the
-script reads the project's own summary (read only, after the run) for it; both are written in the tables. Air as the program has it: density 1.204 kg/m3, viscosity 1.825e-5 Pa s (nu = 1.516e-5 m2/s).
+Rerun: `python benchmarks/ui/run_external_aero.py plate`, `... cylinder --re 40,20` and `... cylinder --re 40 --meshes quick --box big --budgets 8000` (a display with OpenGL and OpenFOAM are needed; the script takes
+`C:\Github\simwb_solver.lock` around each solve). Numbers: `benchmarks/results/ui_external_aero.json`; numbered actions: `docs/benchmarks/transcripts/aero_plate.txt` and `aero_cylinder.txt` (the record of the last
+invocation of each case; the cylinder was run in several invocations, one per Reynolds number and mesh, so the transcript holds the last of them); STEP files: `benchmarks/ui/cad_make_aero.py`. Air as the program has it: density 1.204 kg/m3, viscosity 1.825e-5 Pa s (nu = 1.516e-5 m2/s).
+The Results cards show the drag force with 3 digits and Cd with 3 decimals; the split into friction and pressure is not on a card.
 
-Summary:
+**Summary.** The agreement is loose and is not claimed as a pass.
 
-| case | reference | measured, finest mesh | error |
+| case | reference | measured | error |
 |---|---|---|---|
-| laminar flat plate, Re_L = 1.98e5, mean friction coefficient | Cf = 1.328 / sqrt(Re_L) = 0.002985 (Blasius) | 0.003087 (friction force only) | +3.4 % (coarse mesh: -2.5 %) |
-| same, drag card (friction + pressure on the wedge ends) | 0.002985 | 0.003208 | +7.5 % (coarse: +2.0 %) |
-| circular cylinder, steady Re = 40 | Cd = 1.522 (Dennis and Chang 1970) | 1.639 | +7.7 % |
-| circular cylinder, steady Re = 20 | Cd = 2.045 (Dennis and Chang 1970) | 2.187 | +6.9 % |
-| NACA 0012 at low angle of attack | Abbott and von Doenhoff; Ladson | **not run**, see section 3 | |
+| laminar flat plate, Re_L = 1.98e5, friction force, coarse / medium mesh | Cf = 1.328 / sqrt(Re_L) = 0.002985 (Blasius) | 0.002930 / 0.003078 | -1.9 % / +3.1 % |
+| same, from the drag card (friction + wedge pressure) | 0.002985 | 0.003060 / 0.003199 | +2.5 % / +7.2 % |
+| circular cylinder, steady Re = 40, 0.59 M / 1.16 M cells | Cd = 1.522 (Dennis and Chang 1970) | 1.638 / 1.622 | +7.6 % / +6.5 % |
+| circular cylinder, steady Re = 20, 0.59 M / 1.15 M cells | Cd = 2.045 (Dennis and Chang 1970) | 2.188 / 2.188 | +7.0 % / +7.0 % |
+| cylinder Re = 40, air box twice as large (60 d up and down, 40 d to the sides), 0.59 M cells | 1.522 | 1.644 | +8.0 % (the same mesh size in the small box: +7.6 %) |
+| NACA 0012 at low angle of attack | Abbott and von Doenhoff; Ladson | **not run**, see section 4 | |
 
-The agreement is loose: a few percent for the plate (and not improving with the finer mesh), a consistent 7 % high for the cylinder. Section 4 says what is known about why and what is not.
+The cylinder reads 6.5 to 8 % high in every run. That is an error bar of this setup, not a pass. Section 3 and 5 say what was tested (box size: no effect; mesh: small effect) and what was not.
 
 ## 1. Laminar flat plate: Blasius friction
 
-**Reference.** Mean skin-friction coefficient of a flat plate of length L in laminar flow, `Cf = 1.328 / sqrt(Re_L)` (Blasius 1908; H. Schlichting and K. Gersten, *Boundary-Layer Theory*, laminar plate), with the
-friction force on both faces `F = Cf * q * 2 L B`. Plate: L = 1 m, B = 0.5 m, a 4 mm thick sharp plate (wedges of half-angle 2.3 degrees at both ends, so the leading edge is sharp and the law applies), air at 3 m/s:
-Re_L = 1.979e5, q = 5.418 Pa, `Cf` = 0.0029853, friction force 0.016174 N. The plate has a finite width of 0.5 m, so the side edges and the pressure drag of the wedges are not in the law.
+**Reference.** Mean skin-friction coefficient of a flat plate of length L in laminar flow, `Cf = 1.328 / sqrt(Re_L)` (Blasius 1908; H. Schlichting and K. Gersten, *Boundary-Layer Theory*), with the friction force on both faces
+`F = Cf * q * 2 L B`. Plate: L = 1 m, B = 0.5 m, 4 mm thick with 50 mm wedges at both ends (half-angle 2.3 degrees), air at 3 m/s: Re_L = 1.979e5, q = 5.418 Pa, Cf = 0.0029853, friction force 0.016174 N. The plate has a finite width, so its side
+edges and the pressure drag of the wedge ends are not in the law.
 
-**Steps a person takes (from `transcripts/aero_plate.txt`).** New study **External aerodynamics**; File > Import the STEP; Geometry (the air box is shown with *Air box* and *Show all*); Setup: *Flow model* = laminar, *Flow speed* = 3, *Max iterations* 1500;
+**Steps a person takes (from `transcripts/aero_plate.txt`).** New study **External aerodynamics**; File > Import the STEP; Geometry (**Air box** and **Show all** show the air volume); Setup: *Flow model* = laminar, *Flow speed* = 3, *Max iterations* 1500;
 Mesh: preset button, *Smart sizing* off, *Wall layers*: 12 layers growing by 1.2, *Edge refinement*: *Refine sharp edges*, factor 6; *Advanced sizes*: *Show the planned cell sizes*; *Memory budget*: MB, 6000;
-*Generate mesh*; cut through the mesh coloured by cell size and by quality; *Make the layers* view; Solve > *Run the simulation*; Results > Summary: drag card, wall layers and y+ block, *Show y+ on the walls*.
+*Generate mesh*; the cut through the mesh coloured by cell size and by quality; the layers drawn on the plate; Solve > *Run the simulation*; Results > Summary: drag card, wall layers and y+ block, *Show y+ on the walls*.
 
-| mesh | cells | wall layers made | Cf from friction force | error | Cf from drag card (friction + wedge pressure) | error | y+ mean / 95 % below | solve |
+| mesh | cells | wall layers made (layer step) | Cf from friction force | error | Cf from drag card | error | y+ (mean, 95 % below, highest, share below 5) | solve |
 |---|---|---|---|---|---|---|---|---|
-| coarse | 101,324 | 8.16 of 12 (83 % of planned thickness) | 0.0029114 | -2.47 % | 0.0030450 (drag 0.0165 N) | +2.0 % | 2 / 8 | 70 s, 510 iterations |
-| medium | 170,064 | 5.88 of 12 (70 %) | 0.0030866 | +3.39 % | 0.0032084 (drag 0.0174 N) | +7.5 % | 3 / 11 | 97 s, 510 iterations |
+| coarse | 101,975 | 8.03 of 12 (83 % of planned thickness) | 0.0029299 | -1.86 % | 0.003060 (0.0166 N) | +2.5 % | 2, 9, 25, 90 % | 86 s, 511 iterations |
+| medium | 170,174 | 6.01 of 12 (70 %) | 0.0030782 | +3.11 % | 0.003199 (0.0173 N) | +7.2 % | 3, 11, 23, 79 % | 112 s, 506 iterations |
 
-Both runs stopped by the app's stopping rule ("Stop when forces settle", default 0.2 %), flagged converged by it, residuals not below their targets. The friction error changes sign between the meshes, so it is not
-converging from one side: it is within about 3.5 % either way. Earlier runs of the same coarse settings (same script, mesh rebuilt each time) gave -3.2 %, -2.2 %, -1.8 % and -2.5 % and the medium mesh +3.0 % and +3.4 %, so the
-scatter of the rebuilt mesh alone is about 1.5 %. The finer mesh lost more of its wall layers (5.9 of 12), which fits with it reading high; that link is not proven.
+Both runs stopped by the app's stopping rule ("Stop when forces settle", default 0.2 %); they are flagged converged by it, the residuals are not below their targets. **The friction error changes sign between the meshes**, so it is not converging from one side.
+Seven runs of the coarse settings (the mesh is rebuilt each time) gave -3.2, -2.2, -1.8, -2.5, -2.7, -1.5 and -1.9 %, four runs of the medium settings +3.0, +3.4, +1.4 and +3.1 %: the scatter of the rebuilt mesh is about 1.5 percentage points, and the
+two meshes differ by much more than that. The medium mesh kept fewer of its 12 layers than the coarse one in the runs where it was recorded (5.9, 8.4 and 6.0 of 12 in three runs); the run with 8.4 layers was the one with +1.4 %. That is a pattern in three runs, not a proof.
+
+**Warnings the program gave on these meshes, and what they could do to the result.**
+- *Maximum non-orthogonality 78 degrees on both meshes* (the Mesh step shows the warning triangle and the message "can make OpenFOAM unstable"; the layer panel says "the solver may need more correctors"). The meshes ran and the solver converged by its rule, but cells of 78 degrees degrade the accuracy of the gradients and of the pressure and viscous fluxes, mainly in the tetrahedra
+  around the leading edge where the wedge meets the layers. It could bias the friction in either direction by an amount that was not measured here; it is a plausible part of the 1.5-point scatter between rebuilds.
+- *Mesh advisor* (the card that scores the mesh against rules of thumb; Smart sizing was off, so it grades the old sizing): score 0.65 (coarse) and 0.70 (medium) with 3 checks failed each, among them *cells across the thinnest part* 0.9 and 1.0 (target at least 4: the 4 mm plate is one cell thick in the air-box mesh; the program says to size the thin faces) and *wake* cells 24.6 % and 22.3 % of the plate length (target at most 8 %). A coarse wake mostly affects pressure and form drag, so it matters little for the friction force used in the table and more for the drag-card figures.
+- *Layer step*: "only 96 % of the wall got layers ... 4 layers of this growth fit across the 4 mm part" and, in the y+ block, only 79 % of the medium wall below y+ 5 ("a laminar run wants the first cell inside the viscous sub-layer"). A first cell above y+ 5 over a fifth of the wall under-resolves the laminar boundary layer; that is consistent with the medium mesh differing from the coarse one but is not isolated.
 
 Pictures (each is a window picture; read the step tab and the panel on the left):
 
-![Geometry step: the flat plate imported from the STEP file, 14 faces and one body, with the move and turn gizmo around it and the Edges box ticked.](img/aero_plate_1_geometry.jpg)
+![Geometry step: the flat plate imported from the STEP file, 14 faces and one body, with the move and turn gizmo (three rings and arrows) around it, and the plate itself lying flat with its two 50 mm wedge ends.](img/aero_plate_1_geometry.jpg)
 
-![Geometry step with the Air box switch on and Show all pressed: the translucent air volume, 25 m by 16 m by 16 m with the default spans, around the 1 m plate seen as a thin line in the middle.](img/aero_plate_1b_air_volume.jpg)
+![Geometry step with Air box ticked and Show all pressed: the translucent air volume (x from -16000 to 9000 mm, y from -8250 to 8250 mm, z from -8002 to 8002 mm in the boxes of the panel) with the 1 m plate as a small grey sliver at its middle.](img/aero_plate_1b_air_volume.jpg)
 
-![Setup step: the outline lists the plate, Air as the material and the default conditions; the labels on the air box say Free stream in 3 m/s, Free stream out and Far field.](img/aero_plate_2_setup.jpg)
+![Setup step: the Flow speed box reads 3 and Forward axis +x, the blue arrow and the label Air 3 m/s, pitch 0, sideslip 0 sit beside the plate in the 3D view; the Flow model box (laminar) is scrolled out of the panel in this picture.](img/aero_plate_2_setup.jpg)
 
-![Mesh step, coarse: Show the planned cell sizes is ticked and the plate is coloured by its planned cell size before any mesh exists; the line of words in the panel gives walls 25 mm, sharp edges 4.17 mm, far away 2.08 m.](img/aero_plate_coarse_3a_size_preview.jpg)
+![Mesh step, coarse, before meshing: Show the planned cell sizes is ticked and the plate is coloured by planned cell size (scale 4.17 to 25 mm), small at the edges of the plate and 25 mm on its faces; the panel gives the estimate of about 140,000 cells and 870 MB with the memory budget off.](img/aero_plate_coarse_3a_size_preview.jpg)
 
-![Mesh step, coarse: the Memory budget set to MB 6000 and the estimate under it, about 140,000 cells and 870 MB, with the line that the mesh fits the budget (the real mesh had 101,324 cells).](img/aero_plate_coarse_3b_budget.jpg)
+![Mesh step, coarse: the memory budget set to MB 6000 and the estimate under it, about 140,000 cells and 870 MB, with the green line that the mesh fits the budget of 5.9 GB (the real mesh had 101,975 cells, 27 % fewer than the estimate).](img/aero_plate_coarse_3b_budget.jpg)
 
-![Mesh step, coarse, after Generate mesh (101,324 cells): a cut through the mesh at y = 0 coloured by cell size, with the histogram of the cell sizes under the cut buttons; the cells are smallest at the plate and grow outward.](img/aero_plate_coarse_4_mesh_cut_size.jpg)
+![Mesh step, coarse, after Generate mesh (101,975 cells): a cut at y = 0 (looking along the plate) coloured by cell size, 5.45 to 2,190 mm, with its histogram in the panel; the plate is the small dense spot, and the warning triangle on the Mesh tab and the message in the output panel say maximum non-orthogonality 78 degrees.](img/aero_plate_coarse_4_mesh_cut_size.jpg)
 
-![Mesh step, coarse: the wall layers drawn on the plate (Show the layers in the 3D view); the layer summary reads 12 layers growing by 1.2, first layer 0.369 mm, with a warning that only 4 layers fit across the 4 mm thickness.](img/aero_plate_coarse_4c_layers.jpg)
+![Mesh step, coarse: the same cut coloured by cell quality (0 to 1) with the quality histogram: most cells are between 0.6 and 1, with a thin tail of poor cells; the warning about 78 degrees non-orthogonality is still in the output panel.](img/aero_plate_coarse_4b_mesh_cut_quality.jpg)
 
-![Results step, coarse: Summary tab with the drag card 0.0165 N and the line of coefficients, Cd 1.52 on the projected frontal area of 20 cm2 (the Cd card is based on the frontal area of the 4 mm edge, not on the wetted area).](img/aero_plate_5_results_coarse.jpg)
+![Mesh step, coarse: wall layers drawn on a cut at x = 500 mm through the plate, seen end-on; the legend lists Tetrahedra and Layer 1 to Layer 9 and further, the prism layers wrap the 4 mm plate, and the panel warns that the largest non-orthogonality is 78 degrees and the solver may need more correctors.](img/aero_plate_coarse_4c_layers.jpg)
 
-![Results step, coarse: Wall layers and y+ block: 91 % of the wall has y+ below 5, layers 8.16 of 12, y+ mean 2, highest 20; Show y+ on the walls was pressed.](img/aero_plate_6_yplus_coarse.jpg)
+![Results step, coarse: Summary tab, residual history, the drag force card 0.0166 N and the Drag area card 30.6 cm2 with Cd 1.530 on the projected frontal area (a Cd on the 20 cm2 edge area, not on the wetted area; it is not comparable with Cf).](img/aero_plate_5_results_coarse.jpg)
 
-![Mesh step, medium: the planned cell sizes drawn before meshing; walls 15.6 mm, sharp edges 2.6 mm, finer than the coarse picture.](img/aero_plate_medium_3a_size_preview.jpg)
+![Results step, coarse: Wall layers and y+ block: 90 % of the wall has y+ below 5, layers 8.03 of 12 (83 % of the planned thickness), y+ mean 2, 95 % of the wall below 9, highest 25; Show y+ on the walls was pressed (the wall is a thin line at this scale, the bars are the readable result).](img/aero_plate_6_yplus_coarse.jpg)
 
-![Mesh step, medium (170,064 cells): the cut through the mesh coloured by cell size; compare with the coarse cut, the cells at the plate are smaller.](img/aero_plate_medium_4_mesh_cut_size.jpg)
+![Mesh step, medium, before meshing: the planned cell sizes drawn on the plate (scale 2.6 to 15.6 mm) and the budget panel (6000 MB, about 240,000 cells, 950 MB, fits); the outline still lists the coarse mesh as out of date because the preset was changed.](img/aero_plate_medium_3a_size_preview.jpg)
 
-![Mesh step, medium: the layers drawn on the plate; the layer table says 5.88 of 12 layers were kept on average, fewer than on the coarse mesh.](img/aero_plate_medium_4c_layers.jpg)
+![Mesh step, medium, after Generate mesh (170,174 cells): the cut at y = 0 coloured by cell size, 3.5 to 1,880 mm, with its histogram; compare with the coarse cut: the dense spot at the plate is larger.](img/aero_plate_medium_4_mesh_cut_size.jpg)
 
-![Results step, medium: Summary tab with the drag card 0.0174 N; the drag is 7.5 % above Blasius when divided by q times the wetted area 1 m2 (friction alone 3.4 % above).](img/aero_plate_5_results_medium.jpg)
+![Mesh step, medium: the same cut coloured by cell quality with the quality histogram, similar to the coarse mesh; the warning about 78 degrees non-orthogonality is in the output panel.](img/aero_plate_medium_4b_mesh_cut_quality.jpg)
 
-![Results step, medium: Wall layers and y+ block: only 78 % of the wall has y+ below 5 (the program warns that a laminar run wants the first cell inside the viscous sub-layer), y+ highest 23.](img/aero_plate_6_yplus_medium.jpg)
+![Mesh step, medium: wall layers on the cut at x = 500 mm; the panel says 12 layers made on 95.9 % of the wall faces, 6 of 12 on average (70 % of the planned thickness), with the warning that a layer from each side of the 4 mm part runs into the other, and the 78 degree warning; the layers are visibly thinner than on the coarse mesh.](img/aero_plate_medium_4c_layers.jpg)
+
+![Results step, medium: Summary tab, drag force card 0.0173 N and Drag area card 32 cm2 with Cd 1.600 on the projected frontal area; the residual history and the line that the forces stopped changing are above.](img/aero_plate_5_results_medium.jpg)
+
+![Results step, medium: Wall layers and y+ block with the warning that only 79 % of the wall has y+ below 5 (a laminar run wants the first cell inside the viscous sub-layer), layers 6.01 of 12 (70 %), y+ mean 3, 95 % below 11, highest 23.](img/aero_plate_6_yplus_medium.jpg)
 
 ## 2. Circular cylinder, steady flow at Re = 20 and 40
 
-**Reference.** Drag coefficient of a circular cylinder in steady laminar flow, `Cd = D / (q d)` with the total drag per length: Dennis and Chang, J. Fluid Mech. 42 (1970) 471: Cd = 2.045 at Re = 20 and 1.522 at
-Re = 40 (numerical, unbounded flow). Wind and water tunnel measurements (Tritton, J. Fluid Mech. 6 (1959) 547) lie about 2 to 5 % above these (about 1.5 to 1.6 at Re = 40). Re = U d / nu with d = 10 mm: U = 0.03032 m/s
-(Re = 20) and 0.06064 m/s (Re = 40). The program can only mesh a body inside an air box that encloses it, so "two-dimensional" is made as follows: a cylinder 100 mm long (10 d) in an air box 105 mm wide (the box
-must leave 2 % of the largest size on each side); the two side faces of the box and the two end faces of the cylinder get the condition **Slip wall (frictionless)** (so there is no friction on them and the 2.5 mm gap
-between the cylinder end and the wall carries no flow); the other box faces are the free stream: 20 d upstream, 40 d downstream, 20 d to each side (blockage 1/40 = 2.5 %). Drag area = d times 100 mm.
+**Reference.** Drag coefficient of a circular cylinder in steady laminar flow, `Cd = D / (q d)` with the total drag per length: Dennis and Chang, J. Fluid Mech. 42 (1970) 471: Cd = 2.045 at Re = 20 and 1.522 at Re = 40
+(numerical, unbounded flow). Wind- and water-tunnel measurements (Tritton, J. Fluid Mech. 6 (1959) 547) are quoted in the literature a few percent above these, about 1.5 to 1.6 at Re = 40 (the paper was not re-read for this note).
+Re = U d / nu with d = 10 mm: U = 0.03032 m/s (Re = 20) and 0.06064 m/s (Re = 40).
+
+**How "two-dimensional" is made, and what that costs.** The program meshes a body only inside an air box that encloses it with 2 % of its largest size to spare, so an endless cylinder cannot be set up. The slice used: a cylinder 100 mm long (10 d) in an air box 105 mm wide;
+the two side faces of the box and the two end faces of the cylinder get **Slip wall (frictionless)** (so there is no friction on them). The 2.5 mm gap between each cylinder end and the box wall is a small bypass, slip on both sides, that is not part of the idealised 2D flow and may let a little air past the cylinder ends.
+The other box faces are the free stream: 20 d upstream, 40 d downstream, 20 d to each side (blockage 1/40 = 2.5 %). The drag area is d times 100 mm (the card's projected frontal area, 10 cm2).
 
 **Steps (from `transcripts/aero_cylinder.txt`).** New External aerodynamics study; import the cylinder; Geometry: type the six box sizes in the boxes of *Air volume*, **Apply**, *Air box* and *Show all*; Setup: *Flow model* laminar, *Flow speed*, *Free-stream turbulence* 0.1;
-click the two side faces of the box (Ctrl for the second) and choose *Slip wall (frictionless)* in the *Add boundary condition* box; hide the air box and click the two end faces of the cylinder and do the same; Mesh: preset, *Smart sizing* on,
-*Show the planned cell sizes*, *Memory budget* MB 5000; Generate; cut; Solve; Results: Summary cards, y+ block, Display > Velocity.
+click the two side faces of the box (Ctrl for the second) and choose *Slip wall (frictionless)* in the *Add boundary condition* box; hide the air box, *Fit*, click the two end faces of the cylinder and do the same; Mesh: preset, *Smart sizing* on, no wall layers (see section 6),
+*Show the planned cell sizes*, *Memory budget* MB (5000 for the quick mesh, 8000 for the medium one); Generate; cut; Solve; Results: Summary cards, y+ block, Display > Velocity.
 
-| Re | mesh | cells | wall / near-field size | Cd from the card | Cd from the force | reference | error | pressure share of the drag | solve |
+| Re | mesh (preset) | cells | wall / near-field cell size | Cd from the card | Cd from the force | reference | error | pressure share of the drag | solve |
 |---|---|---|---|---|---|---|---|---|---|
-| 40 | quick | 586,114 | 0.25 / 0.75 mm | 1.640 | 1.6372 | 1.522 | +7.6 % | 63 % | 233 s |
-| 40 | medium (budget coarsened the bulk) | 534,319 | 0.214 / 0.98 mm | 1.642 | 1.6393 | 1.522 | +7.7 % | 63 % | 194 s |
-| 20 | quick | 586,117 | 0.25 / 0.75 mm | 2.190 | 2.1863 | 2.045 | +6.9 % | 58 % | 205 s |
-| 20 | medium | 550,038 | 0.211 / 0.99 mm | 2.191 | 2.1871 | 2.045 | +6.9 % | 58 % | 198 s |
+| 40 | quick | 586,027 | 0.25 / 0.75 mm | 1.641 | 1.6381 | 1.522 | +7.6 % | 63 % | 234 s |
+| 40 | medium | 1,155,323 | 0.211 / 0.63 mm | 1.625 | 1.6216 | 1.522 | +6.5 % | 63 % | 469 s |
+| 20 | quick | 587,666 | 0.25 / 0.75 mm | 2.192 | 2.1881 | 2.045 | +7.0 % | 58 % | 243 s |
+| 20 | medium | 1,148,428 | 0.212 / 0.64 mm | 2.192 | 2.1875 | 2.045 | +7.0 % | 58 % | 408 s |
+| 40, box twice as large | quick | 587,109 | 0.25 / 0.75 mm | 1.647 | 1.6438 | 1.522 | +8.0 % | 63 % | 236 s |
 
-**These two meshes are not a convergence study.** Both are about half a million cells because the 105 mm span of the slab sets the cell count: the "medium" preset asked for about 1.2 million cells, the memory budget (5000 MB) coarsened
-the far field, near field and wake until it fit (the panel says so: far field 50 to 85.9 mm, near field 0.637 to 0.979 mm, wake 1.06 to 1.63 mm, growth 1.2 to 1.3) and only the wall cells (0.25 to 0.214 mm) got finer.
-Cd differs by 0.1 % between them. What the table shows is that Cd does not depend on the wall resolution in this range; it does not show a discretisation error.
+All runs stopped near 500 iterations by the stopping rule (flagged converged; residuals not below their targets; the residual curves are still falling slowly in the pictures). The wall y+ is below 1 everywhere (no wall layers; the first cell is the 0.2 mm surface cell).
 
-Pictures:
+**The two resolutions are a genuine pair this time.** (At a first attempt a 5000 MB budget coarsened the bulk of the medium mesh until both meshes were about half a million cells; that pair is not used.) Doubling the cells changes Cd by -1.0 % at Re = 40 and by 0.0 % at Re = 20; that is
+too few points to extrapolate, and the change at Re = 40 is smaller than the 6.5 % offset from the reference.
 
-![Geometry step (Re 40): the cylinder, shown tiny at the middle, inside the translucent air box 600 mm by 105 mm by 400 mm that was typed into the Air volume boxes and applied.](img/aero_cylinder_re40_1_geometry_air.jpg)
+**Warnings the program gave on the cylinder meshes, and what they could do.** The Mesh advisor scores every one of these meshes 0.60 (5 checks ok, 2 to look at, 3 failed): *wall cells* 0.3 mm = 2.8 % of the body length (medium 0.2 mm = 2.4 %; target at most 1.5 %: warning); *near field* cells up to 1.1 mm = 10.5 % of the length (medium 8.7 %; target at most 5 %: failed);
+*wake* cells up to 1.8 mm = 18 % of the length (medium 15 %; target at most 8 %: failed); *distance to the domain walls* upstream 19, sides 0, downstream 19 body lengths (target 8, 8, 15; "sides 0" is the 105 mm slab by construction: failed). The advisor says "the wake carries the drag", and 63 % of this drag is pressure drag: a wake and a near
+field coarser than the program's own targets are a plausible reason for part of the 6 to 8 % excess. The medium meshes are finer in the near field (0.9 mm instead of 1.1 mm) and the wake (1.5 instead of 1.8 mm) but still fail the targets, so the test of this explanation has not been done. The largest non-orthogonality of the quick mesh was 54 degrees; the quality verdict was "good: no poor cells".
 
-![Setup step (Re 40): the conditions list shows two Slip wall (frictionless) cards of 2 faces each; the labels on the box read Air 0.06064 m/s, Free stream in and out, and Slip wall.](img/aero_cylinder_re40_2_setup.jpg)
+Pictures (Re = 40 first, then Re = 20; the larger-box run's pictures are not kept):
 
-![Mesh step (Re 40, quick): the planned cell sizes before meshing; walls 0.25 mm, near the body 0.75 mm, far away 50 mm, growing by 1.3 (the estimate said about 1.1 million cells, the mesh had 586,114).](img/aero_cylinder_re40_quick_3a_size_preview.jpg)
+![Geometry step (Re 40): the cylinder, a small rod at the middle, inside the translucent air box 600 mm by 105 mm by 400 mm whose six sizes are typed in the boxes of the Air volume panel (x -200 to 400, y -52.5 to 52.5, z -200 to 200).](img/aero_cylinder_re40_1_geometry_air.jpg)
 
-![Mesh step (Re 40, quick): the memory budget of 5000 MB is on; the estimate is 4.1 GB and the program says the mesh fits the budget, so nothing was coarsened.](img/aero_cylinder_re40_quick_3b_budget.jpg)
+![Setup step (Re 40): the two Slip wall (frictionless) condition cards, 2 faces each (the side faces of the box and the end faces of the cylinder), are legible in the panel; the labels drawn in the 3D view (Air 0.06064 m/s, Free stream in/out, Slip wall) overlap each other and are not legible here.](img/aero_cylinder_re40_2_setup.jpg)
 
-![Mesh step (Re 40, medium, 534,319 cells): a cut through the mesh coloured by cell size with its histogram; the report cards in the panel say good quality with no poor cells.](img/aero_cylinder_re40_medium_4_mesh_cut_size.jpg)
+![Mesh step (Re 40, quick) before meshing: the cylinder coloured by planned cell size (scale 0.25 to 0.252 mm, so uniform 0.25 mm on the wall); the panel gives the estimate of about 1.1 million cells and 4.1 GB with the memory budget off, and the line walls 0.25 mm, near the body 0.75 mm, far away 50 mm, growth 1.3.](img/aero_cylinder_re40_quick_3a_size_preview.jpg)
 
-![Results step (Re 40, medium): Summary tab, drag card 3.63e-06 N and the Cd 1.642 line on the projected frontal area of 10 cm2, converged after 505 iterations.](img/aero_cylinder_re40_5_results_medium.jpg)
+![Mesh step (Re 40, quick): memory budget MB 5000, estimate about 1.1 million cells and 4.1 GB, green line that the mesh fits the budget of 4.9 GB (the real mesh had 586,027 cells, about half the estimate); the 3D view is zoomed on the cylinder inside the air box.](img/aero_cylinder_re40_quick_3b_budget.jpg)
 
-![Results step (Re 40, medium): wall block: 100 % of the wall has y+ below 5 on every patch (y+ mean 0.08); no wall layers were made, the first cell is the surface cell, 0.21 mm.](img/aero_cylinder_re40_6_yplus_medium.jpg)
+![Mesh step (Re 40, quick, 586,027 cells): a cut at y = 0 coloured by cell size, 0.256 to 5.24 mm, with its histogram (0.165 to 78.8 mm); the cylinder is the small dense spot right of the middle and the cells grow outward to the walls of the box.](img/aero_cylinder_re40_quick_4_mesh_cut_size.jpg)
 
-![Results step (Re 40, medium): Display tab with Velocity coloured on the section, 0 to 0.07 m/s; the wake behind the cylinder (blue and green, flow going from right to left) is the slow region downstream of it.](img/aero_cylinder_re40_7_velocity_medium.jpg)
+![Mesh step (Re 40, quick): the same cut coloured by cell quality (0 to 1) with the quality histogram, which has most cells above 0.6 and a short low tail.](img/aero_cylinder_re40_quick_4b_mesh_cut_quality.jpg)
 
-![Geometry step (Re 20): the same air box and cylinder as Re 40, in a new study named Cylinder Re 20.](img/aero_cylinder_re20_1_geometry_air.jpg)
+![Results step (Re 40, quick): Summary tab, drag force card 3.63e-06 N at 0.06064 m/s and the Drag area card 16.4 cm2 with Cd 1.641 on the projected frontal area, over the velocity field with the wake behind the cylinder; the line above the cards says the mesh is quick-look quality.](img/aero_cylinder_re40_5_results_quick.jpg)
 
-![Setup step (Re 20): the two slip wall conditions and the flow speed 0.03032 m/s on the box labels.](img/aero_cylinder_re20_2_setup.jpg)
+![Results step (Re 40, quick): the Wall layers and y+ block scrolled to the last patches: every patch (slip walls and the cylinder body, 31.4 cm2) is 100 % below y+ 5 and the numbers read y+ mean 0, highest 0 (rounded; the true mean is 0.09); the 3D view still shows the velocity field, the wall colouring is not readable at this scale.](img/aero_cylinder_re40_6_yplus_quick.jpg)
 
-![Mesh step (Re 20, quick): the planned cell sizes before meshing; same sizes as Re 40 because they follow the geometry, not the speed.](img/aero_cylinder_re20_quick_3a_size_preview.jpg)
+![Mesh step (Re 40, medium) before meshing: the planned cell sizes (0.211 to 0.22 mm on the cylinder) and, in the panel, the advisor card of the previous mesh with Mesh score 0.60, wall cells 2.8 % of the length (warning), near field and wake failed (10.5 % and 18.1 % against 5 and 8 %), distance to the domain walls failed.](img/aero_cylinder_re40_medium_3a_size_preview.jpg)
 
-![Mesh step (Re 20, quick): the memory budget panel with the estimate of 4.1 GB and the line that the mesh fits the budget of 4.9 GB.](img/aero_cylinder_re20_quick_3b_budget.jpg)
+![Mesh step (Re 40, medium): memory budget MB 8000; the line says Budget on: the bulk is coarsened (far field 50 to 87.8 mm, near field 0.632 to 0.988 mm, wake 1.05 to 1.65 mm, growth 1.2 to 1.3) to fit 4.9 GB, about 1.2 million cells (the real mesh had 1,155,323 cells).](img/aero_cylinder_re40_medium_3b_budget.jpg)
 
-![Mesh step (Re 20, medium, 550,038 cells): the cut through the mesh coloured by cell size with its histogram.](img/aero_cylinder_re20_medium_4_mesh_cut_size.jpg)
+![Mesh step (Re 40, medium, 1,155,323 cells): the cut at y = 0 coloured by cell size, 0.22 to 5.04 mm, around the dense spot of the cylinder; the panel is scrolled to the end of the quality report (cells: 1,155,323). The advisor score of this mesh, 0.60 with 3 checks failed, is in the JSON, not in this picture.](img/aero_cylinder_re40_medium_4_mesh_cut_size.jpg)
 
-![Results step (Re 20, medium): Summary tab, drag card 1.21e-06 N and Cd 2.191 on the projected frontal area.](img/aero_cylinder_re20_5_results_medium.jpg)
+![Mesh step (Re 40, medium): the same cut coloured by cell quality (0 to 1), most cells blue to green.](img/aero_cylinder_re40_medium_4b_mesh_cut_quality.jpg)
 
-![Results step (Re 20, medium): wall block, 100 % of the wall below y+ 5, y+ mean 0.05.](img/aero_cylinder_re20_6_yplus_medium.jpg)
+![Results step (Re 40, medium): Summary tab, drag force card 3.59e-06 N and the Drag area card 16.2 cm2 with Cd 1.625 on the projected frontal area, residual history above; the velocity field behind the cylinder shows the wake.](img/aero_cylinder_re40_5_results_medium.jpg)
 
-![Results step (Re 20, medium): Display tab, Velocity on the section; the colour scale is 0 to about 0.035 m/s (half the Re 40 speed), with the slow wake behind the cylinder.](img/aero_cylinder_re20_7_velocity_medium.jpg)
+![Results step (Re 40, medium): wall block scrolled to the end: 100 % below y+ 5 on every patch, y+ mean shown as 0 (true value 0.07); the 3D view is the velocity field, the wall y+ colouring is not distinguishable here.](img/aero_cylinder_re40_6_yplus_medium.jpg)
 
-Strouhal number (Re = 100): **not attempted**; it needs the transient solver with vortex shedding on a mesh of this size (half a million cells), many hours here.
+![Results step (Re 40, medium): Display tab with Field = Velocity, range 0 to 0.0702 m/s: the slow wake (blue and green) lies behind the cylinder to the upper left, the free stream (orange) is about 0.06 m/s.](img/aero_cylinder_re40_7_velocity_medium.jpg)
 
-## 3. NACA 0012 at low angle of attack: not run
+![Geometry step (Re 20): the same air box and cylinder as Re 40 in a study named Cylinder Re 20, sizes typed in the Air volume boxes.](img/aero_cylinder_re20_1_geometry_air.jpg)
 
-Not run, for three reasons that are results of this work. (1) The published data (Abbott and von Doenhoff 1959; Ladson, NASA TM-4074) are at chord Reynolds numbers 3e6 and up; with the program's limit of 100 m/s that needs a 1 m chord and
-an air box with the wall layers of a turbulent boundary layer, and a "two-dimensional" slice as in section 2 would be a few hundred thousand cells at least; the cylinder slice already needs 0.5 million cells and 4 GB of memory. (2) The wall layers could
-not be used on the slab models: the cylinder with Smart sizing and 10 layers made a mesh that passed `checkMesh` and then killed `simpleFoam` in the first iteration (twice parallel, once serial, 12 minutes); without layers it ran. The cause was not found
-(the log has no message, the exit code is 3). Without layers the first cell would be far from the wall for a Reynolds number of 3e6. (3) The time left. The STEP file (`naca0012_c1000_span50.step`) and the plan (angle of attack typed as a negative pitch angle) are in the repository,
-nothing more.
+![Setup step (Re 20): the two slip wall condition cards (2 faces each) are legible; the labels in the 3D view (Air 0.03032 m/s, Free stream in) overlap and are not legible.](img/aero_cylinder_re20_2_setup.jpg)
 
-## 4. What is unproven, what is loose
+![Mesh step (Re 20, quick) before meshing: the cylinder coloured by planned cell size (0.25 to 0.252 mm), estimate about 1.1 million cells, 4.1 GB, budget off; the sizes follow the geometry and are the same as for Re 40.](img/aero_cylinder_re20_quick_3a_size_preview.jpg)
 
-- **Cylinder 7 % high at both Reynolds numbers, independent of the mesh.** Probably the blockage (2.5 %) and the finite distance of the far field (20 d upstream, 20 d sideways, 40 d downstream) with the free-stream condition; confined cylinders at Re = 40 read several percent high.
-  Not tested: a larger air box was not run (the cell count grows with it). Also not tested: the steady solver's slow pseudo-time convergence (the app stopped at 501 to 505 iterations by its stopping rule, residuals above the targets).
-- **Plate: scatter of 1.5 % between rebuilds of the same mesh, error between -3.5 % and +3.4 %, and the finer mesh is not better.** The layer step keeps fewer layers on the finer mesh (5.9 of 12). The 12 layers were typed; the 12-layer data of the mesh benchmarks of 2026-11-27 (-5.7 % to -3.7 %) were of the same kind.
-  The drag-card number includes the pressure drag of the wedge ends (4 %), the Blasius law does not: use the friction figure.
-- **The y+ view**: "Show y+ on the walls" changes the colouring of the walls in the 3D view, but at the picture scale the wall is a thin line; the bars in the panel are the readable result.
-- **Estimate against the real mesh** (the new estimate line and the memory budget): the estimate was 140,000 cells for the coarse plate (real 101,324, +38 %), 240,000 for the medium plate (real 170,064, +41 %), 1.1 million for the quick cylinder (real 586,114, +88 %); the memory use of the runs was not measured against the estimate.
-  The cell estimate is an upper range here, not a prediction. The budget did what it says (coarsened the bulk to fit 4.9 GB) and kept the wall sizes.
-- **One mesh per size, each solve once**: the scatter between rebuilt meshes was measured only on the plate.
+![Mesh step (Re 20, quick): memory budget MB 5000, estimate about 1.1 million cells and 4.1 GB, line that the mesh fits the budget of 4.9 GB.](img/aero_cylinder_re20_quick_3b_budget.jpg)
 
-## 5. Product defects found
+![Mesh step (Re 20, quick, 587,666 cells): the cut at y = 0 coloured by cell size, 0.256 to 5.23 mm, with its histogram (0.172 to 85 mm).](img/aero_cylinder_re20_quick_4_mesh_cut_size.jpg)
 
-1. **Fixed (commit "External aero: a body without rotors in a slow stream (< 1 m/s) ...", test `tests/test_aero_low_speed.py`).** Below 1 m/s the case writer used the open boundary at ambient total pressure
-   meant for a hovering rotor craft, even with no rotor: nothing drove the flow, the stream decayed in the air box and the cylinder's drag came out 60 times too small (Cd 0.024 instead of 1.6) with the run flagged converged and no warning. The fix keeps the hover boundary only when there are rotors.
-2. **Not fixed, cause unknown:** a mesh with Smart sizing and wall layers on the cylinder slab makes `simpleFoam` exit in the first iteration (see section 3). The app reports only "OpenFOAM run failed".
-3. **Not fixed:** the air box must enclose the part by 2 % of its largest size, so a true two-dimensional (span-wise periodic or fully spanning) body cannot be set up; the slip-wall slice of section 2 is the workaround.
-4. Driver: a check box only takes a click on its box or its text, not on the empty width to the right; `benchmarks/ui/driver.py` now clicks on the box (a limit of the driver, not of the program).
+![Mesh step (Re 20, quick): the cut coloured by cell quality (0 to 1) with its histogram, most cells above 0.6.](img/aero_cylinder_re20_quick_4b_mesh_cut_quality.jpg)
 
-## 6. Mesh features used through the window
+![Results step (Re 20, quick): drag force card 1.21e-06 N at 0.03032 m/s, Drag area card 21.9 cm2 with Cd 2.192 on the projected frontal area; the velocity range is 0 to 0.034 m/s.](img/aero_cylinder_re20_5_results_quick.jpg)
 
-Size preview (*Show the planned cell sizes*), edge refinement (*Refine sharp edges*, plate), wall layers (plate), memory budget (*MB*), the cut with the cell-size histogram, the quality verdict, the mesh report (*Mesh report (HTML)* through the save window, 212 to 300 KB; saved to the temporary folder, not kept in the repository),
-the wall layers and y+ block with *Show y+ on the walls*. Not exercised: the quality histogram picture (the quality view is reached by *Quality* in the colour buttons; its picture was not kept), the NACA case.
+![Results step (Re 20, quick): wall block at the last patches: 100 % below y+ 5, y+ shown as 0 (true mean 0.055).](img/aero_cylinder_re20_6_yplus_quick.jpg)
+
+![Results step (Re 20, quick): Display tab, Field = Velocity, range 0 to 0.0346 m/s, the slow wake behind the cylinder.](img/aero_cylinder_re20_7_velocity_quick.jpg)
+
+![Mesh step (Re 20, medium) before meshing: the planned cell sizes on the cylinder, 0.212 to 0.221 mm; this picture was taken in an earlier attempt of the same step at the same settings (the final run skipped the preview because the toggle could not be clicked, see section 7), and the panel is collapsed to its first button.](img/aero_cylinder_re20_medium_3a_size_preview.jpg)
+
+![Mesh step (Re 20, medium): the Resolution button Medium is selected with Smart sizing on (wall 0.213 mm, near field 0.638 mm, about 1,344k cells in these zones, coarsened to fit the free memory); the air box with the cylinder is shown, the memory budget is below the visible part.](img/aero_cylinder_re20_medium_3b_budget.jpg)
+
+![Mesh step (Re 20, medium, 1,148,428 cells): the cut at y = 0 coloured by cell size, 0.221 to 5.05 mm; the budget panel reads MB 8000, about 1.8 million cells and 6.9 GB estimated, fits the budget of 7.8 GB (the real mesh had 1,148,428 cells).](img/aero_cylinder_re20_medium_4_mesh_cut_size.jpg)
+
+![Mesh step (Re 20, medium): the cut coloured by cell quality with the quality histogram; the colour buttons (Quality, Cell size, Region, Aspect ratio, Size jump, Cell volume) are in the panel.](img/aero_cylinder_re20_medium_4b_mesh_cut_quality.jpg)
+
+![Results step (Re 20, medium): drag force card 1.21e-06 N, Drag area card 21.9 cm2 with Cd 2.192, the residual history and the green line that the forces stopped changing.](img/aero_cylinder_re20_5_results_medium.jpg)
+
+![Results step (Re 20, medium): wall block, Show y+ on the walls highlighted (pressed): every patch 100 % below y+ 5, y+ mean shown as 0; the 3D view is the velocity field.](img/aero_cylinder_re20_6_yplus_medium.jpg)
+
+![Results step (Re 20, medium): Display tab, Field = Velocity, range 0 to 0.0349 m/s, the slow wake behind the cylinder.](img/aero_cylinder_re20_7_velocity_medium.jpg)
+
+## 3. The test of the +7 % (air box size)
+
+One run at Re = 40 with the quick preset in an air box twice as large in x and z (x -600 to 600 mm = 60 d each way, z -400 to 400 mm = 40 d to each side, blockage 1.25 %), through the window (Geometry > typed sizes > Apply; the two slip conditions had been set on the standard box first, because the end faces of the cylinder are too
+small to click in the big box; the conditions kept their faces 2, 4 and 8, 9 after the box was enlarged, read from the project after the step). Result: Cd = 1.6438 (+8.0 %) against 1.6381 (+7.6 %) in the standard box with the same cell size. **The size of the air box is not the cause of the offset** (it moves Cd by +0.35 %, the wrong way, and that is within the 1.5-point rebuild scatter seen on the plate).
+The remaining candidates were not isolated: the resolution of the near field and wake (section 2: the advisor fails both; doubling the cell count moved Cd by -1 %), the 2.5 mm bypass gap at the cylinder ends, the 100 mm span with slip ends, the stop rule ending a still-converging steady run at about 500 iterations, and the free-stream far-field condition on the box.
+
+## 4. NACA 0012 at low angle of attack: not run
+
+Not run, for reasons that are results of this work. (1) The published data (Abbott and von Doenhoff 1959; Ladson, NASA TM-4074) are at chord Reynolds numbers 3e6 and up; with the program's limit of 100 m/s that needs a 1 m chord and a
+two-dimensional slice like section 2 at wall-resolving (y+ near 1) cell sizes, which would be several million cells; the cylinder slice already needs 0.6 to 1.2 million cells and 4 to 7 GB. (2) Wall layers could not be used on the slab models (section 6, defect 2), and wall functions at Re = 3e6 are not what the data are for.
+(3) The time left. The STEP file (`benchmarks/ui/cad/naca0012_c1000_span50.step`, made by `cad_make_aero.py`) exists; there is no runner code for it.
+
+## 5. What is unproven, what is loose
+
+- **Cylinder: +6.5 to +8.0 % in every run.** Tested: the air box size (no effect, section 3); the mesh (two cell counts per Reynolds number; -1.0 % and 0.0 %). Not tested: a near-field and wake refinement that passes the advisor's targets (needs several million cells), the end-gap bypass, the stop rule, the far-field condition. Dennis and Chang's value is for unbounded flow; measured values are a few percent higher, and ours is still above those.
+- **Plate: friction error -1.9 % (coarse) and +3.1 % (medium)**, scatter between rebuilds of one setting about 1.5 points, sign change between the meshes, 78 degree non-orthogonality on both. The drag-card figure includes the wedge pressure drag (4 % of the total) and is not comparable with Blasius.
+- **The y+ view**: "Show y+ on the walls" changes the colouring of the walls in the 3D view, but at these picture scales the wall is a thin line or a small rod and the colouring cannot be read; the bars in the panel are the readable result. On the cylinder the panel prints y+ rounded to whole numbers (0).
+- **Estimate against the real mesh** (the estimate line and the memory budget): coarse plate estimated 140,000 cells (real 101,975, +37 %), medium plate 240,000 (170,174, +41 %), quick cylinder 1.1 million (586,027, +88 %), medium cylinder at Re 40 (budget-coarsened) 1.2 million (1,155,323, +4 %), Re 20 medium 1.8 million (1,148,428, +57 %). The estimate is an upper range for these meshes, accurate only after the budget coarsened the bulk. The memory use of the runs was not measured against the estimate. The budget did what it says (coarsened far field, near field, wake and growth to fit) and kept the wall sizes.
+- **Each setting was solved once** except the plate coarse and medium (the repeats listed in section 1); the cylinder scatter between rebuilds was not measured.
+
+## 6. Product defects
+
+1. **Fixed (commit "External aero: a body without rotors in a slow stream (< 1 m/s) ...", test `tests/test_aero_low_speed.py`, fails without the fix at 0.06 and 0.5 m/s).** Below 1 m/s the case writer used the open boundary at ambient total pressure meant for a hovering rotor craft, even with no rotor: nothing drove the flow, the stream decayed in the air box and the cylinder drag came out 60 times too small (Cd 0.024 instead of 1.6) with the run flagged converged and no warning. The fix keeps the hover boundary only when there are rotors.
+2. **Not fixed, trigger not found:** a mesh made with Smart sizing and 10 wall layers on the cylinder slab passes `checkMesh` and then `simpleFoam` exits in the first iteration, right after the velocity equations of iteration 1, with exit code 3 and no message (four times in parallel with 8 processes at 0.18 to 0.52 million cells, once serial at 0.52 million cells after a 12-minute wait); in the first case the layer step added only 33 cells to a mesh of 471,268 cells, so the layers were almost entirely not made. The same case without layers solves. Layers on the flat plate work. Not investigated further in this round (what differs: curved wall, slip walls and a 2.5 mm gap next to the wall, very small cells); the app reports only "OpenFOAM run failed". A direct run of `simpleFoam` on the failed case to read its error was not possible (it was refused by the permission system).
+3. **Not fixed:** the air box must enclose the part by 2 % of its largest size, so a true two-dimensional (spanning or periodic) body cannot be set up; the slip-wall slice of section 2 is the workaround, and in a large box the end faces of the part cannot be clicked in the 3D view (they are about 10 pixels).
+4. **Not fixed:** the native save window of *Mesh report (HTML)* stayed open twice (for hours) while the helper that answers it with Win32 messages ran; the export worked in earlier runs (reports of 212 to 300 KB) and the final runs left it out (section 7).
+5. Driver, not the program: a check box only takes a click on its box or its text, not on the empty width to the right; `benchmarks/ui/driver.py` now clicks on the box.
+
+## 7. Mesh features used through the window, and what was not
+
+Used: size preview (*Show the planned cell sizes*; in the final Re 20 medium run the toggle could not be clicked ("nothing is under the pointer", twice in a row), so that preview picture is from an earlier attempt), edge refinement (*Refine sharp edges*, plate), wall layers (plate; the cylinder runs had none), memory budget (*MB*),
+the cut with the cell-size histogram, the quality cut and histogram, the advisor card, the wall layers and y+ block with *Show y+ on the walls*. **The mesh report (HTML) export** worked in earlier runs of these cases (212 to 300 KB, saved to the temporary folder) but not in the final runs: the save window did not accept the helper's answer twice and the final runs were made without the export
+(`AERO_NO_REPORT=1`); no report is kept in the repository. Not exercised: NACA 0012.

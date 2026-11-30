@@ -1263,5 +1263,5 @@ The benchmarks of the External aerodynamics study (laminar flat plate against Bl
 5. **Solve.** Step **Solve**, **Run the simulation**.
 6. **Read the result.** Results > **Summary**: the **Drag force** card and the line under **Drag area** (Cd on the reference area; set another **Reference area** in Setup to get Cd on, for example, the wetted area), the **Wall layers and y+** block and **Show y+ on the walls**. **Display** > **Field** > Velocity for the wake.
 
-Compare your number with the published one and write down the error. Read the limits first: the drag card is friction plus pressure; a Cd 7 % above the textbook value with a small air box is the box, not necessarily the mesh.
+Compare your number with the published one and write down the error. Read the limits first: the drag card is friction plus pressure; a Cd 7 % above the textbook value with a modest air box is probably the air box (blockage and far-field distance), not the mesh: that is a likely cause that has been only partly tested (see the module document).
 

@@ -121,7 +121,7 @@ def mesh_options(ui, preset=None, smart=None, layers=None, edge=None):
         retry(edge_block)
 
 
-def retry(fn, tries=6):
+def retry(fn, tries=10):
     """A panel that draws itself again deletes the control a step was about to use: look it up again and redo the step."""
     for i in range(tries):
         try:
@@ -129,7 +129,7 @@ def retry(fn, tries=6):
         except (RuntimeError, UIError) as e:
             if i == tries - 1 or not ("already deleted" in str(e) or "nothing is under" in str(e) or "covered" in str(e)):
                 raise
-            ui_wait(1.5)
+            ui_wait(2.5)
 
 
 def ui_wait(sec):
@@ -148,13 +148,14 @@ def plain(ui, target):
 def mesh_tour_before(ui, key, shots_to, budget_mb=None):
     """The mesh features that need no mesh: the planned cell sizes drawn in the 3D view (size preview), the estimate of the cells and the memory, the memory budget."""
     out = {}
-    retry(lambda: open_section(ui, "mesh.sizes.toggle", "mesh.sizes.show"))
-    retry(lambda: ui.toggle("mesh.sizes.show", True))
-    ui.wait_ms(2500)
-    out["size_preview_text"] = plain(ui, "mesh.sizes.text")
-    ui.click("viewbar.fit")
-    ui.shot(f"aero_{key}_3a_size_preview", folder=shots_to)
-    retry(lambda: ui.toggle("mesh.sizes.show", False))
+    if os.environ.get("AERO_NO_PREVIEW") != "1":
+        retry(lambda: open_section(ui, "mesh.sizes.toggle", "mesh.sizes.show"))
+        retry(lambda: ui.toggle("mesh.sizes.show", True))
+        ui.wait_ms(2500)
+        out["size_preview_text"] = plain(ui, "mesh.sizes.text")
+        ui.click("viewbar.fit")
+        ui.shot(f"aero_{key}_3a_size_preview", folder=shots_to)
+        retry(lambda: ui.toggle("mesh.sizes.show", False))
     out["estimate_text"] = plain(ui, "mesh.estimate")
     out["estimate_detail"] = plain(ui, "mesh.estimate.detail")
     if budget_mb:
@@ -169,35 +170,63 @@ def mesh_tour_before(ui, key, shots_to, budget_mb=None):
 
 
 def mesh_tour_after(ui, key, shots_to, report_dir=None, cut="y"):
-    """After the mesh: the cut through it coloured by cell size and by quality, the histogram of a quality measure, the wall layers, the mesh report."""
+    """After the mesh: the cut through it coloured by cell size (with its histogram) and by quality, the advisor's score card, the wall layers drawn on the part
+    (with the cut switched off), the mesh report."""
     out = {}
     retry(lambda: ui.click("viewbar.fit"))
     retry(lambda: ui.click(f"mesh.cut.{cut}"))
+    retry(lambda: ui.drag_slider("mesh.cut_position", 0.5))          # (the cut stays where the last one was left: put it back through the middle of the air box)
     retry(lambda: ui.click("mesh.color.size"))
     ui.wait_ms(600)
     ui.shot(f"aero_{key}_4_mesh_cut_size", folder=shots_to)
     retry(lambda: ui.click("mesh.color.quality"))
     ui.wait_ms(600)
-    if ui.exists("mesh.hist", patience=1.0):
-        ui.find("mesh.hist")
-        ui.shot(f"aero_{key}_4b_quality_histogram", folder=shots_to)
-        out["hist_marks"] = plain(ui, "mesh.hist.marks")
+    ui.shot(f"aero_{key}_4b_mesh_cut_quality", folder=shots_to)
     out["verdict"] = plain(ui, "mesh.verdict")
+    for name in ("mesh.advisor", "mesh.check.verdict", "mesh.check.table", "mesh.advisor.score", "mesh.advisor.table", "mesh.stats"):
+        if ui.exists(name, patience=0.3):
+            w = ui.find(name)
+            out[name.replace("mesh.", "").replace(".", "_")] = plain(ui, name) if name in ("mesh.advisor.score", "mesh.check.verdict", "mesh.stats") else " ".join(flows.label_text(w).split())
+    out["log_tail"] = ui.find("log.messages", patience=0.5).toPlainText()[-900:]
     if ui.exists("mesh.layers.summary", patience=0.5):
         out["layers_summary"] = plain(ui, "mesh.layers.summary")
     if ui.exists("mesh.layers.show", patience=0.5) and ui.find("mesh.layers.show").isEnabled():
+        retry(lambda: ui.click("mesh.cut.off"))
         retry(lambda: ui.toggle("mesh.layers.show", True))
-        ui.wait_ms(1200)
+        if ui.exists("mesh.layers.zoom", patience=0.5):
+            retry(lambda: ui.click("mesh.layers.zoom"))
+        ui.wait_ms(1500)
         ui.shot(f"aero_{key}_4c_layers", folder=shots_to)
         retry(lambda: ui.toggle("mesh.layers.show", False))
-    if report_dir and ui.exists("mesh.export.html", patience=0.5):
+    if report_dir and os.environ.get("AERO_NO_REPORT") != "1" and ui.exists("mesh.export.html", patience=0.5):
         from benchmarks.ui.helpers import click_and_save_as
         path = Path(report_dir) / f"aero_{key}_mesh_report.html"
-        click_and_save_as(ui, "mesh.export.html", path)
+        save_report(ui, path)
         out["mesh_report"] = str(path) if path.exists() else None
         out["mesh_report_kb"] = round(path.stat().st_size / 1024) if path.exists() else None
     retry(lambda: ui.click("mesh.cut.off"))
     return out
+
+
+def save_report(ui, path):
+    """Mesh > Mesh report (HTML): the save window is answered by the driver's helper thread; a second helper starts 40 s later in case the first one missed the
+    window (it happened twice that the window stayed open for hours)."""
+    import threading
+    from benchmarks.ui import helpers
+    stop = threading.Event()
+
+    def second():
+        if not stop.wait(40):
+            try:
+                helpers._answer_save_dialog(str(Path(path).resolve()), os.getpid(), stop, 300)
+            except Exception:  # noqa: BLE001
+                pass
+    th = threading.Thread(target=second, daemon=True)
+    th.start()
+    try:
+        helpers.click_and_save_as(ui, "mesh.export.html", path, timeout=180)
+    finally:
+        stop.set()
 
 
 def run_solve_locked(ui, timeout=7200):
@@ -226,6 +255,9 @@ def read_aero(ui, key, shots_to, tag, wall_view=True):
         if ui.exists(name, patience=0.4):
             out[name.replace("results.", "").replace(".", "_")] = plain(ui, name)
     ui.click("viewbar.fit")
+    ui.click("results.tab.summary")
+    ui._scroll_into_view(ui.find("results.kpi.drag_force"))          # (the panel is scrolled so that the cards are in the picture)
+    ui.wait_ms(400)
     ui.shot(f"aero_{key}_5_results_{tag}", folder=shots_to)
     if wall_view and ui.exists("results.walls.show", patience=0.5):
         ui.click("results.walls.show")
@@ -291,16 +323,24 @@ def run_plate(ui, presets):
     return {"reference": refs, "runs": runs}
 
 
-def run_cylinder(ui, res, presets):
+CFG = {"box": "std", "budgets": [5000, 8000], "tag": ""}
+BOXES = {"std": {"min.0": -200, "max.0": 400, "min.1": -52.5, "max.1": 52.5, "min.2": -200, "max.2": 200},
+         "big": {"min.0": -600, "max.0": 600, "min.1": -52.5, "max.1": 52.5, "min.2": -400, "max.2": 400}}
+
+
+def run_cylinder(ui, res, presets, out=None):
     """Circular cylinder D = 10 mm, steady laminar flow at Re = res. A 100 mm long cylinder in an air box 105 mm wide (the box must enclose the part with a
     gap of 2 % of its largest size): slip walls on the two sides of the box and on the two ends of the cylinder make it a slice of an endless cylinder."""
     D, span = 0.010, 0.100
-    out = {}
+    out = {} if out is None else out                      # (filled as the runs finish: a later failure keeps the earlier numbers)
     refs = {20: 2.045, 40: 1.522}
     for re_ in res:
         U = re_ * NU / D
-        key = f"cylinder_re{re_}"
+        key = f"cylinder_re{re_}{CFG['tag']}"
+        keep = CFG["tag"] == ""                              # (the pictures of the larger box are not kept, only its numbers)
+        shots = IMG if keep else TMP
         runs = []
+        out[str(re_) + CFG["tag"]] = {"box": CFG["box"], "reference_Cd": refs[re_], "Re": re_, "U_m_s": U, "runs": runs}
         started = False
         for i, preset in enumerate(presets):
             last = i == len(presets) - 1
@@ -308,36 +348,41 @@ def run_cylinder(ui, res, presets):
                 flows.new_study(ui, "external_aero", f"Cylinder Re {re_}")
                 flows.import_model(ui, CAD / "cylinder_d10_span100.step")
                 flows.hide_side_panels(ui)
-                set_air_volume(ui, {"min.0": -200, "max.0": 400, "min.1": -52.5, "max.1": 52.5, "min.2": -200, "max.2": 200})
+                big = CFG["box"] != "std"
+                set_air_volume(ui, BOXES["std"])
                 ui.click("viewbar.iso")
                 ui.toggle("view.air_box", True)
                 ui.click("geometry.air.showall")
-                ui.shot(f"aero_{key}_1_geometry_air", folder=IMG)
+                ui.shot(f"aero_{key}_1_geometry_air", folder=shots)
                 set_settings(ui, turbulence="laminar", speed=round(U, 6), iterations=1500, turbulence_intensity=0.1, n_procs=int(os.environ.get('AERO_BENCH_PROCS', '0')))
-                slip_walls(ui, key)
+                slip_walls(ui, key, keep)
+                if big:                                  # (the end faces of a cylinder are too small to click in a big box: the conditions are set first and the box is made bigger after)
+                    set_air_volume(ui, BOXES[CFG["box"]])
+                    pr = ui.engine.project()
+                    out[str(re_) + CFG["tag"]]["bcs_after_enlarging"] = [{"name": b.get("name"), "faces": b.get("faces")} for b in pr.data["bcs"]]
+                    out[str(re_) + CFG["tag"]]["domain_after_enlarging"] = (pr.data["geometry"].get("info") or {}).get("domain", {}).get("spec")
                 started = True
             mode = os.environ.get('AERO_BENCH_PLAIN', '2')     # '' smart + layers (crashes the solver here, see the doc), '1' neither, '2' smart without layers
             mesh_options(ui, preset=preset, smart=mode != '1', layers=None if mode else (10, 1.2))
             r = {"preset": preset, "U_m_s": U}
-            r["before"] = mesh_tour_before(ui, f"{key}_{preset}", IMG if i == 0 else TMP, budget_mb=5000)
+            r["before"] = mesh_tour_before(ui, f"{key}_{preset}", IMG if keep else TMP, budget_mb=CFG["budgets"][min(i, len(CFG["budgets"]) - 1)])
             st = flows.generate_mesh(ui, timeout=3600)
             r.update(cells=st["cells"], nodes=st["nodes"], mesh_text=st["text"])
-            r["after"] = mesh_tour_after(ui, f"{key}_{preset}", IMG if last else TMP, report_dir=TMP if last else None)
+            r["after"] = mesh_tour_after(ui, f"{key}_{preset}", IMG if keep else TMP, report_dir=TMP if last else None)
             r["solve_seconds"] = run_solve_locked(ui)
-            r.update(read_aero(ui, key, IMG if last else TMP, preset))
+            r.update(read_aero(ui, key, IMG if keep else TMP, preset))
             q = 0.5 * RHO * U * U
             A = D * span
             cd = r["summary"]["drag_N"] / (q * A)
             r.update(Cd=cd, Cd_error_pct=pct(cd, refs[re_]), reference_Cd=refs[re_], q_Pa=q, A_ref_m2=A, Re=U * D / NU)
-            if last:
+            if last and keep:
                 flow_picture(ui, key, IMG, preset, "Velocity", "viewbar.y")
             runs.append(r)
             print(key, preset, {k: v for k, v in r.items() if k in ("cells", "Cd", "Cd_error_pct", "Cd_card", "solve_seconds")}, flush=True)
-        out[str(re_)] = {"reference_Cd": refs[re_], "Re": re_, "U_m_s": U, "runs": runs}
     return out
 
 
-def slip_walls(ui, key):
+def slip_walls(ui, key, keep=True):
     """Setup: the two side faces of the air box and the two end faces of the cylinder get the condition 'Slip wall (frictionless)' (click the faces in the 3D view)."""
     ui.click_step("Setup")
     ui.toggle("view.air_box", True)
@@ -345,11 +390,13 @@ def slip_walls(ui, key):
     sides = [flows.face_where(ui, 1, -0.0525, tol=1e-4), flows.face_where(ui, 1, 0.0525, tol=1e-4)]
     flows.add_condition(ui, sides, "Slip wall", face_names=["side face y = -52.5 mm of the air box", "side face y = +52.5 mm of the air box"])
     ui.toggle("view.air_box", False)
+    ui.click("viewbar.fit")                          # (with the air box hidden the view fits the cylinder: its end faces are big enough to click)
     caps = [flows.face_where(ui, 1, -0.0500, tol=1e-4), flows.face_where(ui, 1, 0.0500, tol=1e-4)]
     flows.add_condition(ui, caps, "Slip wall", face_names=["end face y = -50 mm of the cylinder", "end face y = +50 mm of the cylinder"])
     ui.toggle("view.air_box", True)
-    ui.click("viewbar.iso")
-    ui.shot(f"aero_{key}_2_setup", folder=IMG)
+    ui.click("viewbar.y")
+    ui.click("viewbar.fit")
+    ui.shot(f"aero_{key}_2_setup", folder=IMG if keep else TMP)
 
 
 def main(argv):
@@ -359,14 +406,17 @@ def main(argv):
     ap.add_argument("--meshes", default=None, help="comma separated mesh presets (quick, coarse, medium, fine)")
     ap.add_argument("--re", default="40,20")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--box", default="std", help="cylinder air box: std (20 d upstream, 40 d downstream, 20 d sides) or big (twice as large)")
+    ap.add_argument("--budgets", default="5000,8000", help="memory budget (MB) typed for each mesh of the cylinder")
     a = ap.parse_args(argv)
+    CFG.update(box=a.box, budgets=[float(x) for x in a.budgets.split(",")], tag="" if a.box == "std" else "_" + a.box + "box")
     work = Path(a.out) if a.out else TMP / "simwb_bench_aero"
     import shutil
     if a.case == "all":
         import subprocess
         rc = 0
         for c in ("plate", "cylinder", "naca0012"):
-            rc |= subprocess.call([sys.executable, __file__, c] + (["--meshes", a.meshes] if a.meshes else []) + ["--re", a.re] + (["--out", a.out] if a.out else []))
+            rc |= subprocess.call([sys.executable, __file__, c] + (["--meshes", a.meshes] if a.meshes else []) + ["--re", a.re, "--box", a.box, "--budgets", a.budgets] + (["--out", a.out] if a.out else []))
         sys.exit(rc)
     shutil.rmtree(work / a.case, ignore_errors=True)
     results = {}
@@ -380,7 +430,16 @@ def main(argv):
         if a.case == "plate":
             results["plate"] = run_plate(ui, meshes)
         elif a.case == "cylinder":
-            results["cylinder"] = run_cylinder(ui, [int(x) for x in a.re.split(",")], meshes)
+            new = {}
+            try:
+                run_cylinder(ui, [int(x) for x in a.re.split(",")], meshes, new)
+            finally:                                         # (a rerun of one mesh replaces that mesh's run and keeps the others; a failure keeps what finished)
+                for k, v in new.items():
+                    old = results.setdefault("cylinder", {}).get(k)
+                    if old and old.get("box") == v.get("box"):
+                        kept = [r for r in old["runs"] if r["preset"] not in {n["preset"] for n in v["runs"]}]
+                        v["runs"] = sorted(kept + v["runs"], key=lambda r: r["cells"])
+                    results["cylinder"][k] = v
         else:
             raise SystemExit("naca0012: not implemented yet")
         ui.save_transcript(TRANS / f"aero_{a.case}.txt")
