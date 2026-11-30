@@ -124,3 +124,12 @@ def test_the_switcher_shows_the_whole_name_of_a_long_study_in_its_tip(ctl):
     ctl.do("study.new", {"name": name, "study": "heat_conduction"})
     box = ctl.win.project_box
     assert box.toolTip() == name and box.itemData(box.currentIndex(), 3) == name          # 3 = Qt.ToolTipRole
+
+
+def test_the_switcher_tip_is_generic_on_the_start_screen_and_the_name_for_every_study(ctl):
+    """Item 0 of the switcher is the start screen: it keeps the generic tip; a study at any other index (including the first study) shows its name."""
+    box = ctl.win.project_box
+    ctl.do("study.new", {"name": "First study with a long name", "study": "heat_conduction"})
+    assert box.currentIndex() == 1 and box.toolTip() == "First study with a long name"
+    ctl.widget_do("chrome.project", "set", "(start screen)")
+    assert box.currentIndex() == 0 and box.toolTip() == "Switch to another study"

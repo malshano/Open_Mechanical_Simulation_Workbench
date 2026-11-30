@@ -84,7 +84,7 @@ def topopt_caption(stem, d):
     if kind == "mesh":
         return f"{who}. Mesh step after Generate mesh. In the picture: the mesh on the beam and 'Mesh - {_cells(d)} cells' in the outline; the typed largest and smallest cell are {d.get('cell_mm', 1.0):g} mm."
     if kind == "solve":
-        return f"{who}. Solve step at the end of the optimisation. In the picture: the solve panel (the run's progress); the state text read from the window was '{d.get('solve_state_text', 'Done')}'."
+        return f"{who}. Solve step at the end of the optimisation. In the picture: the optimised density shape in the 3D view, 'Done. The results are ready.' and the progress chart (stiffness kept, mass, sharpness against the iteration); the state text read from the window was '{d.get('solve_state_text', 'Done')}'."
     if kind == "results":
         return (f"{who}. Results, Summary. In the picture: the tiles Mass kept, Stiffness kept, Smallest feature and Iterations. From the run's json (the compliance text is lower in the panel): "
                 f"compliance {d.get('window_compliance_J')} J for the shape and {d.get('window_solid_compliance_J')} J for the solid part, i.e. {d.get('compliance_dimensionless')} and {d.get('solid_dimensionless')} dimensionless (twice the window's number).")
@@ -106,8 +106,8 @@ def cht_caption(stem, d):
     if kind == "geometry":
         return f"{who}. Geometry step. In the picture: the three touching bodies (plate, air, plate) in the 3D view and the outline with the body named Air after choosing 'A body in the STEP is the air'."
     if kind == "setup":
-        return (f"{who}. Setup step. In the picture: the outline with the copper plates and the three conditions (two 'Wall at fixed temperature' and the slip walls). Typed values (transcript): "
-                f"{d.get('T_hot_C')} and {d.get('T_cold_C')} C, i.e. dT = {d.get('dT_K')} K for Ra = {ra}.")
+        return (f"{who}. Setup step. In the picture: the outline with Body 1 and Body 3 as Copper and the Air at its default, and, labelled in the 3D view, 'Wall at fixed temperature' and 'Wall at fixed temperature 2' with their temperatures, "
+                f"'Open side / symmetry (slip, adiabatic)', 'Walls (no-slip, adiabatic)' and the gravity arrow. Typed values (transcript): {d.get('T_hot_C')} and {d.get('T_cold_C')} C, i.e. dT = {d.get('dT_K')} K for Ra = {ra}.")
     if kind == "mesh":
         return f"{who}. Mesh step after Generate mesh. In the picture: the mesh in the 3D view and 'Mesh - {_cells(d)} cells' in the outline. From the run's json: {_quality(d)}."
     if kind == "solve":

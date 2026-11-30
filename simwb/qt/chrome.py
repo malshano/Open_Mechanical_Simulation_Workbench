@@ -125,7 +125,7 @@ def _studies(win):
         if p["id"] == win.engine.pid:
             cur = box.count() - 1
     box.setCurrentIndex(cur)
-    box.setToolTip(box.itemText(cur) if cur else "Switch to another study")
+    box.setToolTip(box.itemText(cur) if box.itemData(cur) is not None else "Switch to another study")   # (item 0 is the start screen)
     box.blockSignals(False)
 
 

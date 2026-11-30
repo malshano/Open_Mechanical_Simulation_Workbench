@@ -63,7 +63,7 @@ Runs: the transcripts are `transcripts/cht_cavity_Ra*_*mm*.txt`; each run used M
 
 * **Summary, two separate statements.** *Nusselt number:* within about 4 % of the paper for Ra up to 1e4 (+1.4, +0.9 and +0.4 % at 1e3 on three meshes; +0.1 and -4.3 % at 1e4), but +8 % at 1e5 (+7.4 to +8.6 %) and +9 % at 2e5. *Largest speed:* -5 % (Ra 1e4), -10 to -12 % (Ra 1e3), +2.5 to +5 % (1e5), +6.7 % (2e5). The speed is **not** within 4 % anywhere below 1e5 and is only a rough check.
 * **The error grows with Ra at fixed geometry.** Same L = 78 mm, depth 20 mm and 2 mm cells, only dT changed: dT = 1.0418 K (Ra 5e4): +5.6 % (against the interpolated reference); 2.0836 K (Ra 1e5): +8.0 %; 4.1672 K (Ra 2e5): +9.4 % (interpolated). In this series Ra and dT change together, so it cannot say whether the growth is a numerical error that grows with Ra or a non-Boussinesq effect that grows with dT. The test at constant Ra bounds the second: L = 98 mm, dT = 1.05 K (half the density variation), 2.5 mm cells: +7.36 % against +8.04 % (it differs in L, depth and mesh as well, so it is only an indication that the dT effect is below 1 %). Mesh: 3 mm +8.63 %, 2 mm +8.04 % (converged to about 0.5 %). Depth 10 mm instead of 20 (2D-ness): +8.21 %. The cause of the +8 % remains unexplained; not tested: a Boussinesq run (the study has no such option), the discretisation (second-order upwind on tetrahedra), and whether my recalled value of the paper's Nu(1e5) = 4.519 is right (I could not check it here).
-* **Ra 1e4 is not monotone**: the coarse mesh is +0.1 % and the finer one -4.3 %. The finer run's plates differ by 1.2 % in heat, so it is probably not fully settled although the window calls it converged (the stop test uses 1 % of the air speed over 300 iterations). Treat 4 % as the uncertainty of the 1e4 figure; I did not run it longer.
+* **Ra 1e4 is not monotone**: the coarse mesh is +0.1 % and the finer one -4.3 %. The finer run's plates differ by 1.2 % in heat, so the fine run may not be fully settled although the window reports it as converged (the stop test uses 1 % of the air speed over 300 iterations; 'converged' here means only that). Treat 4 % as the uncertainty of the 1e4 figure; I did not run it longer.
 * **Largest speed at Ra 1e3** (-12.0 % on the 1.7 mm mesh, -10.4 % on the 1.2 mm mesh): the finer mesh is closer to the paper. A third, finer mesh (0.9 mm, 42,443 cells) settles it the other way: Nu +0.36 % but the speed 3.23 (-12.7 %), so the speed does not approach the paper with refinement: 3.25, 3.31, 3.23 on 9k, 22k and 42k cells is a persistent -10 to -13 % offset with +-2 % scatter, and it is not a mesh or line-sampling effect (the line has 160 samples, 0.1 mm apart). It remains unexplained (the reference value of Vmax at Ra 1e3 was recalled, not checked).
 * **Not compared**: the largest horizontal speed on the vertical mid plane, the velocity profiles, the Nusselt number along the wall, and the positions of the maxima (no Probe on the air, see above).
 * The 1.5 mm Ra 1e4 case (+0.1 %) would look like a pass on its own; with the finer mesh at -4.3 % and Ra 1e5 at +8 % it is not one.
@@ -95,7 +95,7 @@ Every picture of this module, in the order of the steps of a run. The values in 
 `cht_cavity_Ra1e3_0.9mm_1_geometry.jpg`: heated cavity Ra 1e3, 0.9 mm cells (L = 17 mm, depth 4 mm). Geometry step. In the picture: the three touching bodies (plate, air, plate) in the 3D view and the outline with the body named Air after choosing 'A body in the STEP is the air'.
 
 ![cht_cavity_Ra1e3_0.9mm_2_setup](img/cht_cavity_Ra1e3_0.9mm_2_setup.jpg)  
-`cht_cavity_Ra1e3_0.9mm_2_setup.jpg`: heated cavity Ra 1e3, 0.9 mm cells (L = 17 mm, depth 4 mm). Setup step. In the picture: the outline with the copper plates and the three conditions (two 'Wall at fixed temperature' and the slip walls). Typed values (transcript): 21.0063 and 18.9937 C, i.e. dT = 2.0126 K for Ra = 1e3.
+`cht_cavity_Ra1e3_0.9mm_2_setup.jpg`: heated cavity Ra 1e3, 0.9 mm cells (L = 17 mm, depth 4 mm). Setup step. In the picture: the outline with Body 1 and Body 3 as Copper and the Air at its default, and, labelled in the 3D view, 'Wall at fixed temperature' and 'Wall at fixed temperature 2' with their temperatures, 'Open side / symmetry (slip, adiabatic)', 'Walls (no-slip, adiabatic)' and the gravity arrow. Typed values (transcript): 21.0063 and 18.9937 C, i.e. dT = 2.0126 K for Ra = 1e3.
 
 ![cht_cavity_Ra1e3_0.9mm_3_mesh](img/cht_cavity_Ra1e3_0.9mm_3_mesh.jpg)  
 `cht_cavity_Ra1e3_0.9mm_3_mesh.jpg`: heated cavity Ra 1e3, 0.9 mm cells (L = 17 mm, depth 4 mm). Mesh step after Generate mesh. In the picture: the mesh in the 3D view and 'Mesh - 42,443 cells' in the outline. From the run's json: min 0.35, mean 0.81, 0 poor cells.
@@ -113,7 +113,7 @@ Every picture of this module, in the order of the steps of a run. The values in 
 `cht_cavity_Ra1e3_1.2mm_1_geometry.jpg`: heated cavity Ra 1e3, 1.2 mm cells (L = 17 mm, depth 4 mm). Geometry step. In the picture: the three touching bodies (plate, air, plate) in the 3D view and the outline with the body named Air after choosing 'A body in the STEP is the air'.
 
 ![cht_cavity_Ra1e3_1.2mm_2_setup](img/cht_cavity_Ra1e3_1.2mm_2_setup.jpg)  
-`cht_cavity_Ra1e3_1.2mm_2_setup.jpg`: heated cavity Ra 1e3, 1.2 mm cells (L = 17 mm, depth 4 mm). Setup step. In the picture: the outline with the copper plates and the three conditions (two 'Wall at fixed temperature' and the slip walls). Typed values (transcript): 21.0063 and 18.9937 C, i.e. dT = 2.0126 K for Ra = 1e3.
+`cht_cavity_Ra1e3_1.2mm_2_setup.jpg`: heated cavity Ra 1e3, 1.2 mm cells (L = 17 mm, depth 4 mm). Setup step. In the picture: the outline with Body 1 and Body 3 as Copper and the Air at its default, and, labelled in the 3D view, 'Wall at fixed temperature' and 'Wall at fixed temperature 2' with their temperatures, 'Open side / symmetry (slip, adiabatic)', 'Walls (no-slip, adiabatic)' and the gravity arrow. Typed values (transcript): 21.0063 and 18.9937 C, i.e. dT = 2.0126 K for Ra = 1e3.
 
 ![cht_cavity_Ra1e3_1.2mm_3_mesh](img/cht_cavity_Ra1e3_1.2mm_3_mesh.jpg)  
 `cht_cavity_Ra1e3_1.2mm_3_mesh.jpg`: heated cavity Ra 1e3, 1.2 mm cells (L = 17 mm, depth 4 mm). Mesh step after Generate mesh. In the picture: the mesh in the 3D view and 'Mesh - 21,992 cells' in the outline. From the run's json: min 0.32, mean 0.79, 0 poor cells.
@@ -131,7 +131,7 @@ Every picture of this module, in the order of the steps of a run. The values in 
 `cht_cavity_Ra1e3_1.7mm_1_geometry.jpg`: heated cavity Ra 1e3, 1.7 mm cells (L = 17 mm, depth 4 mm). Geometry step. In the picture: the three touching bodies (plate, air, plate) in the 3D view and the outline with the body named Air after choosing 'A body in the STEP is the air'.
 
 ![cht_cavity_Ra1e3_1.7mm_2_setup](img/cht_cavity_Ra1e3_1.7mm_2_setup.jpg)  
-`cht_cavity_Ra1e3_1.7mm_2_setup.jpg`: heated cavity Ra 1e3, 1.7 mm cells (L = 17 mm, depth 4 mm). Setup step. In the picture: the outline with the copper plates and the three conditions (two 'Wall at fixed temperature' and the slip walls). Typed values (transcript): 21.0063 and 18.9937 C, i.e. dT = 2.0126 K for Ra = 1e3.
+`cht_cavity_Ra1e3_1.7mm_2_setup.jpg`: heated cavity Ra 1e3, 1.7 mm cells (L = 17 mm, depth 4 mm). Setup step. In the picture: the outline with Body 1 and Body 3 as Copper and the Air at its default, and, labelled in the 3D view, 'Wall at fixed temperature' and 'Wall at fixed temperature 2' with their temperatures, 'Open side / symmetry (slip, adiabatic)', 'Walls (no-slip, adiabatic)' and the gravity arrow. Typed values (transcript): 21.0063 and 18.9937 C, i.e. dT = 2.0126 K for Ra = 1e3.
 
 ![cht_cavity_Ra1e3_1.7mm_3_mesh](img/cht_cavity_Ra1e3_1.7mm_3_mesh.jpg)  
 `cht_cavity_Ra1e3_1.7mm_3_mesh.jpg`: heated cavity Ra 1e3, 1.7 mm cells (L = 17 mm, depth 4 mm). Mesh step after Generate mesh. In the picture: the mesh in the 3D view and 'Mesh - 9,445 cells' in the outline. From the run's json: min 0.30, mean 0.77, 0 poor cells.
@@ -149,7 +149,7 @@ Every picture of this module, in the order of the steps of a run. The values in 
 `cht_cavity_Ra1e4_1.0mm_1_geometry.jpg`: heated cavity Ra 1e4, 1.0 mm cells (L = 36 mm, depth 9 mm). Geometry step. In the picture: the three touching bodies (plate, air, plate) in the 3D view and the outline with the body named Air after choosing 'A body in the STEP is the air'.
 
 ![cht_cavity_Ra1e4_1.0mm_2_setup](img/cht_cavity_Ra1e4_1.0mm_2_setup.jpg)  
-`cht_cavity_Ra1e4_1.0mm_2_setup.jpg`: heated cavity Ra 1e4, 1.0 mm cells (L = 36 mm, depth 9 mm). Setup step. In the picture: the outline with the copper plates and the three conditions (two 'Wall at fixed temperature' and the slip walls). Typed values (transcript): 21.05965 and 18.94035 C, i.e. dT = 2.1193 K for Ra = 1e4.
+`cht_cavity_Ra1e4_1.0mm_2_setup.jpg`: heated cavity Ra 1e4, 1.0 mm cells (L = 36 mm, depth 9 mm). Setup step. In the picture: the outline with Body 1 and Body 3 as Copper and the Air at its default, and, labelled in the 3D view, 'Wall at fixed temperature' and 'Wall at fixed temperature 2' with their temperatures, 'Open side / symmetry (slip, adiabatic)', 'Walls (no-slip, adiabatic)' and the gravity arrow. Typed values (transcript): 21.05965 and 18.94035 C, i.e. dT = 2.1193 K for Ra = 1e4.
 
 ![cht_cavity_Ra1e4_1.0mm_3_mesh](img/cht_cavity_Ra1e4_1.0mm_3_mesh.jpg)  
 `cht_cavity_Ra1e4_1.0mm_3_mesh.jpg`: heated cavity Ra 1e4, 1.0 mm cells (L = 36 mm, depth 9 mm). Mesh step after Generate mesh. In the picture: the mesh in the 3D view and 'Mesh - 194,634 cells' in the outline. From the run's json: min 0.38, mean 0.82, 0 poor cells.
@@ -167,7 +167,7 @@ Every picture of this module, in the order of the steps of a run. The values in 
 `cht_cavity_Ra1e4_1.5mm_1_geometry.jpg`: heated cavity Ra 1e4, 1.5 mm cells (L = 36 mm, depth 9 mm). Geometry step. In the picture: the three touching bodies (plate, air, plate) in the 3D view and the outline with the body named Air after choosing 'A body in the STEP is the air'.
 
 ![cht_cavity_Ra1e4_1.5mm_2_setup](img/cht_cavity_Ra1e4_1.5mm_2_setup.jpg)  
-`cht_cavity_Ra1e4_1.5mm_2_setup.jpg`: heated cavity Ra 1e4, 1.5 mm cells (L = 36 mm, depth 9 mm). Setup step. In the picture: the outline with the copper plates and the three conditions (two 'Wall at fixed temperature' and the slip walls). Typed values (transcript): 21.05965 and 18.94035 C, i.e. dT = 2.1193 K for Ra = 1e4.
+`cht_cavity_Ra1e4_1.5mm_2_setup.jpg`: heated cavity Ra 1e4, 1.5 mm cells (L = 36 mm, depth 9 mm). Setup step. In the picture: the outline with Body 1 and Body 3 as Copper and the Air at its default, and, labelled in the 3D view, 'Wall at fixed temperature' and 'Wall at fixed temperature 2' with their temperatures, 'Open side / symmetry (slip, adiabatic)', 'Walls (no-slip, adiabatic)' and the gravity arrow. Typed values (transcript): 21.05965 and 18.94035 C, i.e. dT = 2.1193 K for Ra = 1e4.
 
 ![cht_cavity_Ra1e4_1.5mm_3_mesh](img/cht_cavity_Ra1e4_1.5mm_3_mesh.jpg)  
 `cht_cavity_Ra1e4_1.5mm_3_mesh.jpg`: heated cavity Ra 1e4, 1.5 mm cells (L = 36 mm, depth 9 mm). Mesh step after Generate mesh. In the picture: the mesh in the 3D view and 'Mesh - 67,388 cells' in the outline. From the run's json: min 0.34, mean 0.81, 0 poor cells.
@@ -185,7 +185,7 @@ Every picture of this module, in the order of the steps of a run. The values in 
 `cht_cavity_Ra1e5_2.0mm_1_geometry.jpg`: heated cavity Ra 1e5, 2.0 mm cells (L = 78 mm, depth 20 mm). Geometry step. In the picture: the three touching bodies (plate, air, plate) in the 3D view and the outline with the body named Air after choosing 'A body in the STEP is the air'.
 
 ![cht_cavity_Ra1e5_2.0mm_2_setup](img/cht_cavity_Ra1e5_2.0mm_2_setup.jpg)  
-`cht_cavity_Ra1e5_2.0mm_2_setup.jpg`: heated cavity Ra 1e5, 2.0 mm cells (L = 78 mm, depth 20 mm). Setup step. In the picture: the outline with the copper plates and the three conditions (two 'Wall at fixed temperature' and the slip walls). Typed values (transcript): 21.0418 and 18.9582 C, i.e. dT = 2.0836 K for Ra = 1e5.
+`cht_cavity_Ra1e5_2.0mm_2_setup.jpg`: heated cavity Ra 1e5, 2.0 mm cells (L = 78 mm, depth 20 mm). Setup step. In the picture: the outline with Body 1 and Body 3 as Copper and the Air at its default, and, labelled in the 3D view, 'Wall at fixed temperature' and 'Wall at fixed temperature 2' with their temperatures, 'Open side / symmetry (slip, adiabatic)', 'Walls (no-slip, adiabatic)' and the gravity arrow. Typed values (transcript): 21.0418 and 18.9582 C, i.e. dT = 2.0836 K for Ra = 1e5.
 
 ![cht_cavity_Ra1e5_2.0mm_3_mesh](img/cht_cavity_Ra1e5_2.0mm_3_mesh.jpg)  
 `cht_cavity_Ra1e5_2.0mm_3_mesh.jpg`: heated cavity Ra 1e5, 2.0 mm cells (L = 78 mm, depth 20 mm). Mesh step after Generate mesh. In the picture: the mesh in the 3D view and 'Mesh - 214,457 cells' in the outline. From the run's json: min 0.37, mean 0.82, 0 poor cells.
@@ -203,7 +203,7 @@ Every picture of this module, in the order of the steps of a run. The values in 
 `cht_cavity_Ra1e5_2.0mm_L78d10_1_geometry.jpg`: heated cavity Ra 1e5, 2.0 mm cells, variant L78d10. Geometry step. In the picture: the three touching bodies (plate, air, plate) in the 3D view and the outline with the body named Air after choosing 'A body in the STEP is the air'.
 
 ![cht_cavity_Ra1e5_2.0mm_L78d10_2_setup](img/cht_cavity_Ra1e5_2.0mm_L78d10_2_setup.jpg)  
-`cht_cavity_Ra1e5_2.0mm_L78d10_2_setup.jpg`: heated cavity Ra 1e5, 2.0 mm cells, variant L78d10. Setup step. In the picture: the outline with the copper plates and the three conditions (two 'Wall at fixed temperature' and the slip walls). Typed values (transcript): 21.0418 and 18.9582 C, i.e. dT = 2.0836 K for Ra = 1e5.
+`cht_cavity_Ra1e5_2.0mm_L78d10_2_setup.jpg`: heated cavity Ra 1e5, 2.0 mm cells, variant L78d10. Setup step. In the picture: the outline with Body 1 and Body 3 as Copper and the Air at its default, and, labelled in the 3D view, 'Wall at fixed temperature' and 'Wall at fixed temperature 2' with their temperatures, 'Open side / symmetry (slip, adiabatic)', 'Walls (no-slip, adiabatic)' and the gravity arrow. Typed values (transcript): 21.0418 and 18.9582 C, i.e. dT = 2.0836 K for Ra = 1e5.
 
 ![cht_cavity_Ra1e5_2.0mm_L78d10_3_mesh](img/cht_cavity_Ra1e5_2.0mm_L78d10_3_mesh.jpg)  
 `cht_cavity_Ra1e5_2.0mm_L78d10_3_mesh.jpg`: heated cavity Ra 1e5, 2.0 mm cells, variant L78d10. Mesh step after Generate mesh. In the picture: the mesh in the 3D view and 'Mesh - 115,097 cells' in the outline. From the run's json: min 0.23, mean 0.81, 0 poor cells.
@@ -221,7 +221,7 @@ Every picture of this module, in the order of the steps of a run. The values in 
 `cht_cavity_Ra1e5_2.5mm_L98d25_1_geometry.jpg`: heated cavity Ra 1e5, 2.5 mm cells, variant L98d25. Geometry step. In the picture: the three touching bodies (plate, air, plate) in the 3D view and the outline with the body named Air after choosing 'A body in the STEP is the air'.
 
 ![cht_cavity_Ra1e5_2.5mm_L98d25_2_setup](img/cht_cavity_Ra1e5_2.5mm_L98d25_2_setup.jpg)  
-`cht_cavity_Ra1e5_2.5mm_L98d25_2_setup.jpg`: heated cavity Ra 1e5, 2.5 mm cells, variant L98d25. Setup step. In the picture: the outline with the copper plates and the three conditions (two 'Wall at fixed temperature' and the slip walls). Typed values (transcript): 20.5253 and 19.4747 C, i.e. dT = 1.0506 K for Ra = 1e5.
+`cht_cavity_Ra1e5_2.5mm_L98d25_2_setup.jpg`: heated cavity Ra 1e5, 2.5 mm cells, variant L98d25. Setup step. In the picture: the outline with Body 1 and Body 3 as Copper and the Air at its default, and, labelled in the 3D view, 'Wall at fixed temperature' and 'Wall at fixed temperature 2' with their temperatures, 'Open side / symmetry (slip, adiabatic)', 'Walls (no-slip, adiabatic)' and the gravity arrow. Typed values (transcript): 20.5253 and 19.4747 C, i.e. dT = 1.0506 K for Ra = 1e5.
 
 ![cht_cavity_Ra1e5_2.5mm_L98d25_3_mesh](img/cht_cavity_Ra1e5_2.5mm_L98d25_3_mesh.jpg)  
 `cht_cavity_Ra1e5_2.5mm_L98d25_3_mesh.jpg`: heated cavity Ra 1e5, 2.5 mm cells, variant L98d25. Mesh step after Generate mesh. In the picture: the mesh in the 3D view and 'Mesh - 208,810 cells' in the outline. From the run's json: min 0.35, mean 0.82, 0 poor cells.
@@ -239,7 +239,7 @@ Every picture of this module, in the order of the steps of a run. The values in 
 `cht_cavity_Ra1e5_3.0mm_1_geometry.jpg`: heated cavity Ra 1e5, 3.0 mm cells (L = 78 mm, depth 20 mm). Geometry step. In the picture: the three touching bodies (plate, air, plate) in the 3D view and the outline with the body named Air after choosing 'A body in the STEP is the air'.
 
 ![cht_cavity_Ra1e5_3.0mm_2_setup](img/cht_cavity_Ra1e5_3.0mm_2_setup.jpg)  
-`cht_cavity_Ra1e5_3.0mm_2_setup.jpg`: heated cavity Ra 1e5, 3.0 mm cells (L = 78 mm, depth 20 mm). Setup step. In the picture: the outline with the copper plates and the three conditions (two 'Wall at fixed temperature' and the slip walls). Typed values (transcript): 21.0418 and 18.9582 C, i.e. dT = 2.0836 K for Ra = 1e5.
+`cht_cavity_Ra1e5_3.0mm_2_setup.jpg`: heated cavity Ra 1e5, 3.0 mm cells (L = 78 mm, depth 20 mm). Setup step. In the picture: the outline with Body 1 and Body 3 as Copper and the Air at its default, and, labelled in the 3D view, 'Wall at fixed temperature' and 'Wall at fixed temperature 2' with their temperatures, 'Open side / symmetry (slip, adiabatic)', 'Walls (no-slip, adiabatic)' and the gravity arrow. Typed values (transcript): 21.0418 and 18.9582 C, i.e. dT = 2.0836 K for Ra = 1e5.
 
 ![cht_cavity_Ra1e5_3.0mm_3_mesh](img/cht_cavity_Ra1e5_3.0mm_3_mesh.jpg)  
 `cht_cavity_Ra1e5_3.0mm_3_mesh.jpg`: heated cavity Ra 1e5, 3.0 mm cells (L = 78 mm, depth 20 mm). Mesh step after Generate mesh. In the picture: the mesh in the 3D view and 'Mesh - 72,579 cells' in the outline. From the run's json: min 0.31, mean 0.81, 0 poor cells.
@@ -257,7 +257,7 @@ Every picture of this module, in the order of the steps of a run. The values in 
 `cht_cavity_Ra2e5_2.0mm_L78d20_dT4.1672_1_geometry.jpg`: heated cavity Ra 2e5, 2.0 mm cells, variant L78d20_dT4.1672. Geometry step. In the picture: the three touching bodies (plate, air, plate) in the 3D view and the outline with the body named Air after choosing 'A body in the STEP is the air'.
 
 ![cht_cavity_Ra2e5_2.0mm_L78d20_dT4.1672_2_setup](img/cht_cavity_Ra2e5_2.0mm_L78d20_dT4.1672_2_setup.jpg)  
-`cht_cavity_Ra2e5_2.0mm_L78d20_dT4.1672_2_setup.jpg`: heated cavity Ra 2e5, 2.0 mm cells, variant L78d20_dT4.1672. Setup step. In the picture: the outline with the copper plates and the three conditions (two 'Wall at fixed temperature' and the slip walls). Typed values (transcript): 22.0836 and 17.9164 C, i.e. dT = 4.1672 K for Ra = 2e5.
+`cht_cavity_Ra2e5_2.0mm_L78d20_dT4.1672_2_setup.jpg`: heated cavity Ra 2e5, 2.0 mm cells, variant L78d20_dT4.1672. Setup step. In the picture: the outline with Body 1 and Body 3 as Copper and the Air at its default, and, labelled in the 3D view, 'Wall at fixed temperature' and 'Wall at fixed temperature 2' with their temperatures, 'Open side / symmetry (slip, adiabatic)', 'Walls (no-slip, adiabatic)' and the gravity arrow. Typed values (transcript): 22.0836 and 17.9164 C, i.e. dT = 4.1672 K for Ra = 2e5.
 
 ![cht_cavity_Ra2e5_2.0mm_L78d20_dT4.1672_3_mesh](img/cht_cavity_Ra2e5_2.0mm_L78d20_dT4.1672_3_mesh.jpg)  
 `cht_cavity_Ra2e5_2.0mm_L78d20_dT4.1672_3_mesh.jpg`: heated cavity Ra 2e5, 2.0 mm cells, variant L78d20_dT4.1672. Mesh step after Generate mesh. In the picture: the mesh in the 3D view and 'Mesh - 214,564 cells' in the outline. From the run's json: min 0.27, mean 0.82, 0 poor cells.
@@ -275,7 +275,7 @@ Every picture of this module, in the order of the steps of a run. The values in 
 `cht_cavity_Ra5e4_2.0mm_L78d20_dT1.0418_1_geometry.jpg`: heated cavity Ra 5e4, 2.0 mm cells, variant L78d20_dT1.0418. Geometry step. In the picture: the three touching bodies (plate, air, plate) in the 3D view and the outline with the body named Air after choosing 'A body in the STEP is the air'.
 
 ![cht_cavity_Ra5e4_2.0mm_L78d20_dT1.0418_2_setup](img/cht_cavity_Ra5e4_2.0mm_L78d20_dT1.0418_2_setup.jpg)  
-`cht_cavity_Ra5e4_2.0mm_L78d20_dT1.0418_2_setup.jpg`: heated cavity Ra 5e4, 2.0 mm cells, variant L78d20_dT1.0418. Setup step. In the picture: the outline with the copper plates and the three conditions (two 'Wall at fixed temperature' and the slip walls). Typed values (transcript): 20.5209 and 19.4791 C, i.e. dT = 1.0418 K for Ra = 5e4.
+`cht_cavity_Ra5e4_2.0mm_L78d20_dT1.0418_2_setup.jpg`: heated cavity Ra 5e4, 2.0 mm cells, variant L78d20_dT1.0418. Setup step. In the picture: the outline with Body 1 and Body 3 as Copper and the Air at its default, and, labelled in the 3D view, 'Wall at fixed temperature' and 'Wall at fixed temperature 2' with their temperatures, 'Open side / symmetry (slip, adiabatic)', 'Walls (no-slip, adiabatic)' and the gravity arrow. Typed values (transcript): 20.5209 and 19.4791 C, i.e. dT = 1.0418 K for Ra = 5e4.
 
 ![cht_cavity_Ra5e4_2.0mm_L78d20_dT1.0418_3_mesh](img/cht_cavity_Ra5e4_2.0mm_L78d20_dT1.0418_3_mesh.jpg)  
 `cht_cavity_Ra5e4_2.0mm_L78d20_dT1.0418_3_mesh.jpg`: heated cavity Ra 5e4, 2.0 mm cells, variant L78d20_dT1.0418. Mesh step after Generate mesh. In the picture: the mesh in the 3D view and 'Mesh - 214,957 cells' in the outline. From the run's json: min 0.38, mean 0.82, 0 poor cells.
