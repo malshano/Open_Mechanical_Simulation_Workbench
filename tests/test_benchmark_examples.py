@@ -299,3 +299,14 @@ def test_the_user_manual_and_the_beta_notes_name_every_example():
     for name in _examples():
         assert name in manual, name
     assert "Version 0.4.0 beta 6" in beta and "Flutter: coming soon" in manual and "docs/benchmarks/index.html" in manual
+
+
+def test_the_heat_benchmarks_are_not_told_that_they_have_no_heat_source(P):
+    """A wall held at 100 C and cooled by air at 20 C is driven by the temperature difference: the check must not say 'No heat source' (it did, on the wall, fin and cooling examples).
+    A single temperature with no source still gets the warning."""
+    for ex in ("bench_wall_convection.step", "bench_fin_convective_tip.step", "bench_plate_cooling.step", "bench_wall_fixed_temperatures.step"):
+        pr = _load(P, ex)
+        assert not [c for c in pr.check() if "No heat source" in c["message"]], ex
+    pr = _load(P, "bench_wall_convection.step")
+    pr.update_bc(pr.data["bcs"][0]["id"], params={"T": 20.0})                     # (the hot end now at the air temperature: nothing drives the heat)
+    assert [c for c in pr.check() if "No heat source" in c["message"]]

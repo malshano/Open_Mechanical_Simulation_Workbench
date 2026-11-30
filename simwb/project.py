@@ -2705,8 +2705,13 @@ class Project:
                 warn("No cooling: the parts only heat up (fine for a short transient, e.g. a pulse into a heat "
                      "sink)", "setup")
             heat = sum(float(self.data["bodies"].get(str(b["id"]), {}).get("heat_W") or 0) for b in solids)
-            if heat == 0 and not any(t in types for t in ("heat_flux", "heat_load")) and \
-                    len({b["params"].get("T") for b in self.data["bcs"] if b["type"] == "fixed_temperature"}) < 2:
+            # (what drives the heat: a source, or two different temperatures: two held walls, a held wall and the air that cools another face, or a start temperature that differs from them)
+            temps = {float(b["params"].get("T")) for b in self.data["bcs"] if b["faces"] and b["type"] == "fixed_temperature" and b["params"].get("T") is not None}
+            temps |= {float(b["params"].get("T_inf")) for b in self.data["bcs"] if b["faces"] and b["type"] in ("convection", "radiation_convection", "natural_convection")
+                      and b["params"].get("T_inf") is not None}
+            if transient and self.data["settings"].get("T_initial") is not None:
+                temps.add(float(self.data["settings"]["T_initial"]))
+            if heat == 0 and not any(t in types for t in ("heat_flux", "heat_load")) and len(temps) < 2:
                 warn("No heat source: set heat generated on a body, or add a heat load / flux", "setup")
         elif st == "vibration_modal":
             s = self.data["settings"]

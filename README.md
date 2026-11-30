@@ -10,9 +10,11 @@ with a Claude assistant that can do the setup for you.
 | **Heat transfer in solids** | built-in finite-element solver (no install) | heated plates, PCBs, enclosures with convection coefficients |
 | **Static structural (stress, deformation)** | built-in linear static FEM, quadratic tetrahedra (no install) | brackets, shafts, housings: von Mises and principal stresses, deflection, safety factor, estimated stress error under forces, pressures, gravity |
 | **Vibration (natural frequencies, shake test)** | built-in modal FEM, quadratic tetrahedra (no install) | brackets, mounts, PCBs: will a part resonate with a motor or rotor? Optional sine-sweep shake test: stress, movement and acceleration against frequency |
-| **Flutter (multiphysics: structure + air)** | built-in modal FEM coupled to unsteady strip aerodynamics (p-k method), on the start page's Multiphysics tab | wings, blades, fins, panels: flutter and divergence speed, frequency, margin on the design speed, V-f and V-g diagrams |
+| **Flutter (multiphysics: structure + air)** | **Coming soon**: shown on the start page ("Flutter: coming soon"), it cannot be created or run in this version | wings, blades, fins, panels (built-in modal FEM coupled to unsteady strip aerodynamics, p-k method; code and tests are in the repository) |
 | **Heatsink / electronics cooling** | OpenFOAM `chtMultiRegionSimpleFoam` | chip + heatsink in a duct or enclosure with a fan |
 | **Drone / external aerodynamics** | OpenFOAM `simpleFoam` (k-ω SST) + actuator-disk rotors | drag, rotor downwash, trim pitch in forward flight |
+
+The examples on the start page are **literature benchmarks** (cantilever beams, plate with a hole, vibrating bars, walls and fins, the MBB beam, the heated cavity, the flat plate and the cylinder): each loads its model and its whole setup, you mesh and solve, and the result is shown next to the published value. The write-up, the result tables and the limits are in [docs/benchmarks/index.html](docs/benchmarks/index.html); the sources are in [docs/benchmarks/REFERENCES.md](docs/benchmarks/REFERENCES.md).
 
 Built on open-source projects: [gmsh](https://gmsh.info) (CAD import + meshing, OpenCASCADE kernel),
 [OpenFOAM](https://openfoam.com) (CFD), [three.js](https://threejs.org) (3D view), SciPy/PyAMG and PARDISO via
@@ -201,7 +203,7 @@ simwb/
   agent.py / tools.py / mcp_server.py   Claude integration
   server.py           FastAPI backend: the REST and tool API that the desktop window serves (and Claude connects to)
   qt/                 the desktop application (Qt + VTK)
-examples/             example STEP files (python examples/make_examples.py regenerates them)
+examples/             example STEP files (python examples/make_examples.py regenerates the older ones; the bench_*.step files are the literature benchmarks, copied from benchmarks/ui/cad/)
 tests/                pytest suite (python -m pytest tests)
 ```
 
