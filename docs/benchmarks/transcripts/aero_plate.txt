@@ -1,0 +1,90 @@
+1. Start the Simulation Workbench window
+2. click 'New study… (home.new.external_aero)'
+3. type Flat plate into 'Name (newstudy.name)'
+4. click 'Create study (newstudy.create)'
+5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-aero\benchmarks\ui\cad\flat_plate_1000x500.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. click '✦ Claude (chrome.claude)'
+9. click the menu 'View'
+10. press Escape
+11. click 'Iso (viewbar.iso)'
+12. (picture of the window saved: aero_plate_1_geometry.jpg)
+13. click 'Air box (view.air_box)' to turn it on
+14. click 'Show all (geometry.air.showall)'
+15. (picture of the window saved: aero_plate_1b_air_volume.jpg)
+16. click 'Air box (view.air_box)' to turn it off
+17. click the step tab 'Setup'
+18. choose 'laminar' in the box 'Flow model (setup.setting.turbulence)'
+19. type 3.0 into 'Flow speed [m/s] (setup.setting.speed)'
+20. type 1500 into 'Max iterations (setup.setting.iterations)'
+21. click 'Iso (viewbar.iso)'
+22. (picture of the window saved: aero_plate_2_setup.jpg)
+23. click the step tab 'Mesh'
+24. click 'Coarse (mesh.preset.coarse)'
+25. type 12 into 'number of layers (mesh.layers.n)'
+26. type 1.2 into 'growth ratio (mesh.layers.growth)'
+27. click 'Edge refinement (mesh.edges.toggle)'
+28. click 'Refine sharp edges (mesh.edges.on)' to turn it on
+29. type 6 into 'edge cell size = wall cell size ÷ (mesh.edges.factor)'
+30. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it on
+31. click 'Fit (viewbar.fit)'
+32. (picture of the window saved: aero_plate_coarse_3a_size_preview.jpg)
+33. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it off
+34. click 'MB (mesh.budget.mb)'
+35. type 6000 into 'Value (mesh.budget.value)'
+36. (picture of the window saved: aero_plate_coarse_3b_budget.jpg)
+37. click 'Generate mesh (mesh.generate)'
+38. click 'Fit (viewbar.fit)'
+39. click 'Y (mesh.cut.y)'
+40. drag the slider Cut position (mesh.cut_position) to 50 %
+41. click 'Cell size (mesh.color.size)'
+42. (picture of the window saved: aero_plate_coarse_4_mesh_cut_size.jpg)
+43. click 'Quality (mesh.color.quality)'
+44. (picture of the window saved: aero_plate_coarse_4b_mesh_cut_quality.jpg)
+45. click 'Off (mesh.cut.off)'
+46. click 'Zoom to the layers (mesh.layers.zoom)'
+47. (picture of the window saved: aero_plate_coarse_4c_layers.jpg)
+48. click 'Show the layers in the 3D view (mesh.layers.show)' to turn it off
+49. click 'Off (mesh.cut.off)'
+50. click the step tab 'Solve'
+51. click 'Run the simulation (solve.run)'
+52. click the step tab 'Results'
+53. click 'Summary (results.tab.summary)'
+54. click 'Fit (viewbar.fit)'
+55. click 'Summary (results.tab.summary)'
+56. (picture of the window saved: aero_plate_5_results_coarse.jpg)
+57. click 'Show y+ on the walls (results.walls.show)'
+58. (picture of the window saved: aero_plate_6_yplus_coarse.jpg)
+59. click the step tab 'Mesh'
+60. click 'Medium (mesh.preset.medium)'
+61. type 12 into 'number of layers (mesh.layers.n)'
+62. type 1.2 into 'growth ratio (mesh.layers.growth)'
+63. type 6 into 'edge cell size = wall cell size ÷ (mesh.edges.factor)'
+64. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it on
+65. click 'Fit (viewbar.fit)'
+66. (picture of the window saved: aero_plate_medium_3a_size_preview.jpg)
+67. click 'Show the planned cell sizes (mesh.sizes.show)' to turn it off
+68. click 'Regenerate mesh (mesh.generate)'
+69. click 'Fit (viewbar.fit)'
+70. click 'Y (mesh.cut.y)'
+71. drag the slider Cut position (mesh.cut_position) to 50 %
+72. click 'Cell size (mesh.color.size)'
+73. (picture of the window saved: aero_plate_medium_4_mesh_cut_size.jpg)
+74. click 'Quality (mesh.color.quality)'
+75. (picture of the window saved: aero_plate_medium_4b_mesh_cut_quality.jpg)
+76. click 'Off (mesh.cut.off)'
+77. click 'Show the layers in the 3D view (mesh.layers.show)' to turn it on
+78. click 'Zoom to the layers (mesh.layers.zoom)'
+79. (picture of the window saved: aero_plate_medium_4c_layers.jpg)
+80. click 'Show the layers in the 3D view (mesh.layers.show)' to turn it off
+81. click 'Off (mesh.cut.off)'
+82. click the step tab 'Solve'
+83. click 'Run the simulation (solve.run)'
+84. click the step tab 'Results'
+85. click 'Summary (results.tab.summary)'
+86. click 'Fit (viewbar.fit)'
+87. click 'Summary (results.tab.summary)'
+88. (picture of the window saved: aero_plate_5_results_medium.jpg)
+89. click 'Show y+ on the walls (results.walls.show)'
+90. (picture of the window saved: aero_plate_6_yplus_medium.jpg)

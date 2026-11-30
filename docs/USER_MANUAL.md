@@ -1251,6 +1251,7 @@ steps a person takes; the complete, numbered record of the real run is in `docs/
 Know before you start: a clamped end has a stress singularity (the maximum stress rises with refinement there), so compare with a formula at points one part-depth away from a clamp or a load; a free-free modal solve stops
 with "eigen-solution is inaccurate" on fine meshes (issue #66); give one condition per support face when you use CalculiX (issue #68).
 
+<<<<<<< HEAD
 ## Reproducing a benchmark through the interface: heat conduction and topology optimisation
 
 The literature benchmarks of these two studies (`docs/benchmarks/heat_conduction.md`, `docs/benchmarks/topology_optimization.md`) were run only with the mouse and the keyboard in this window; the numbered record of every
@@ -1292,3 +1293,19 @@ The benchmark of the Electronics cooling study (`docs/benchmarks/cht_enclosure.m
 **Choosing the temperature difference for a target Rayleigh number.** Ra = g beta dT L^3 / (nu alpha), so dT = Ra nu alpha / (g beta L^3). Use the air the solver uses (the library air at 1e5 Pa and the mean temperature T in kelvin): density rho = p M / (R T) = 1.188 kg/m3 at 20 C, nu = mu / rho with mu = 1.825e-5 Pa s, alpha = nu / Pr with Pr = 0.713, beta = 1 / T, g = 9.81. For L = 36 mm and Ra = 1e4 this gives dT = 2.119 K (walls at 21.06 and 18.94 C); `benchmarks/ui/run_cht_enclosure.py` has the function `delta_T_for(Ra, L_mm)`. The window itself does not report a Rayleigh number for a closed cavity.
 
 Know before you start: the heat flows of the two plates should agree (they differ by 0.1 to 1 % in the benchmark runs: that is the energy balance); a coarse mesh gives a good-looking but unsettled result if the run is stopped early, so look at the iteration count and the two heat flows; the Probe could not be used on the velocity in this study.
+=======
+
+## Reproducing a benchmark through the interface: external aerodynamics
+
+The benchmarks of the External aerodynamics study (laminar flat plate against Blasius, circular cylinder at Re = 20 and 40 against Dennis and Chang; `docs/benchmarks/external_aero.md` has the numbers, every picture and the limits) were run only with the mouse and the keyboard. The steps:
+
+1. **New study.** Start screen, **New study...** on the **External aerodynamics** card, name, **Create study**. File > **Import 3D model...** and type the path of the STEP file.
+2. **Air volume (Geometry step).** Press **Air box** (over the 3D view) and **Show all** to see it. To set your own box type the six sizes (x from / to, y, z, mm) and press **Apply**; the box must enclose the part with a gap of 2 % of its largest size.
+3. **Setup.** Choose the **Flow model** (laminar for a low Reynolds number), type the **Flow speed** (m/s; any value above 0 works) and **Max iterations**. For a slice of a long body click the faces to treat as frictionless (Ctrl-click for more) and choose **Slip wall (frictionless)** in **Add boundary condition**; hide the air box to click a face of the part.
+4. **Mesh.** Press a preset. Open **Advanced sizes and defeaturing** and tick **Show the planned cell sizes** to see the sizes before meshing. **Wall layers** and **Edge refinement** (tick **Refine sharp edges**, type the factor) are sections of the same panel. Under **Memory budget** press **MB** and type a limit: the estimate and what the program coarsened are listed. **Generate mesh**, then the **Cut through the mesh** buttons, the colour buttons (**Cell size**, **Quality**) and **Mesh report (HTML)** for the report.
+5. **Solve.** Step **Solve**, **Run the simulation**.
+6. **Read the result.** Results > **Summary**: the **Drag force** card and the line under **Drag area** (Cd on the reference area; set another **Reference area** in Setup to get Cd on, for example, the wetted area), the **Wall layers and y+** block and **Show y+ on the walls**. **Display** > **Field** > Velocity for the wake.
+
+Compare your number with the published one and write down the error. Read the limits first: the drag card is friction plus pressure; a Cd 7 % above the textbook value with a modest air box is probably the air box (blockage and far-field distance), not the mesh: that is a likely cause that has been only partly tested (see the module document).
+
+>>>>>>> feature/ui-benchmarks-aero

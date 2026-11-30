@@ -327,7 +327,10 @@ class UI:
 
     def _centre(self, w):
         from PySide6.QtCore import QPoint
+        from PySide6.QtWidgets import QCheckBox, QRadioButton
         r = w.rect()
+        if isinstance(w, (QCheckBox, QRadioButton)):      # (a check box only takes clicks on its box and its text, not on the empty width to the right)
+            return QPoint(min(12, r.center().x()), r.center().y())
         return QPoint(r.center().x(), r.center().y())
 
     def _check_hit(self, w, pos):

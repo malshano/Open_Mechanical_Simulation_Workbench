@@ -973,6 +973,7 @@ a part-depth away); the probe point's Z box does not match the clicked z; the Vi
 **Pitfall found while building the driver.** Waiting with `QTest.qWait` spins the event loop and, in Python, starves the solver / mesher threads of the interpreter lock: a solve of one second ran for minutes.
 `UI.wait_ms` therefore processes events in short slices with real `time.sleep` between them. Anything that drives the real window from a script in the same process has to do the same.
 
+<<<<<<< HEAD
 ## Literature benchmarks: heat conduction and topology optimisation
 
 Two more modules of issue #64, run through the window only with the same driver (`benchmarks/ui/driver.py`, `helpers.py`; see the structural section above for how the driver works). The full write-ups are
@@ -1044,3 +1045,24 @@ and the profiles are not compared.
 **Defects found and fixed** (`tests/test_cht_air_body.py`, `tests/test_qt_flow_results.py`): choosing "a body is the air" went back to the air box when no body encloses the others (`Project.set_domain`); a study with no heat-generating part was refused by the Setup check and by `write_cht` even with walls at two
 temperatures (`studies.cht_has_heat_source`); every case with two or more cooled walls was refused by the case-file check because of the order in `("air_to_.*" wallA wallB)` (`cases.wall_heat_flux_function`); the steady stop test (hottest part's temperature only) did not wait for the flow when walls are held at a temperature: the largest air speed (a `fieldMinMax air_U` record) has to settle as well (`runner._speed_stable`). The
 size of that effect in the first run was an unrecorded observation and is not claimed. Not changed: the convergence line still says "hottest part changed by 0.000 K". The driver's retries and engine reads are disclosed in the module documents ("Notes on the driver").
+=======
+
+## Literature benchmarks: external aerodynamics
+
+Issue #64. Full write-up with every picture described, the steps, tables, warnings and limits: `docs/benchmarks/external_aero.md`; the numbers: `benchmarks/results/ui_external_aero.json`; the runs: `benchmarks/ui/run_external_aero.py`
+(plate and cylinder; it uses the driver of the section on static structural and vibration, and takes `C:\Github\simwb_solver.lock` around each solve). Version 0.4.0b5 plus the low-speed fix below. The agreement is loose and is not claimed as a pass.
+
+| benchmark | reference | measured | error |
+|---|---|---|---|
+| laminar flat plate, Re_L = 1.98e5 (1 m x 0.5 m, sharp), friction force, coarse / medium mesh (0.10 M / 0.17 M cells) | Cf = 1.328 / sqrt(Re_L) = 0.002985 (Blasius) | 0.002930 / 0.003078 | -1.9 % / +3.1 % (drag card incl. wedge pressure: +2.5 % / +7.2 %) |
+| circular cylinder, steady Re = 40, 0.59 M / 1.16 M cells | Cd = 1.522 (Dennis and Chang 1970) | 1.638 / 1.622 | +7.6 % / +6.5 % |
+| circular cylinder, steady Re = 20, 0.59 M / 1.15 M cells | Cd = 2.045 (Dennis and Chang 1970) | 2.188 / 2.188 | +7.0 % / +7.0 % |
+| cylinder Re = 40 in an air box twice as large, 0.59 M cells | 1.522 | 1.644 | +8.0 % (box size is not the cause) |
+| NACA 0012, low angle of attack | Abbott and von Doenhoff; Ladson | not run (needs Re of 3e6, wall layers crash the solver on the slab models, time) | |
+
+Findings: (1) **fixed**, `tests/test_aero_low_speed.py`: below 1 m/s a body without rotors got the hover boundary (open, ambient pressure) instead of the free stream, so the flow decayed and the drag was 60 times too small
+with the run flagged converged; (2) open, trigger not found: Smart sizing with wall layers on the cylinder slab gives a mesh that passes checkMesh and stops `simpleFoam` in the first iteration; (3) the cylinder reads 6.5 to 8 % high at both Reynolds numbers; doubling the air box did not change it,
+doubling the cells changed it by -1 % (Re 40) and 0 % (Re 20); the mesh advisor fails the near-field and wake checks on every cylinder mesh and the 78 degree non-orthogonality warning appears on both plate meshes (the doc says what those could do); (4) the plate scatters about 1.5 points between rebuilds of the same
+mesh settings, the error changes sign between the two meshes, and the finer mesh kept fewer wall layers in the runs where that was recorded; (5) the cell estimate of the Mesh step was 37 to 88 % above the real count in these runs, except after the memory budget coarsened the mesh (+4 %).
+`tests/test_benchmark_aero_images.py` checks that every picture file of this benchmark is described in the document and that every named picture exists.
+>>>>>>> feature/ui-benchmarks-aero
