@@ -10,6 +10,12 @@ Rerun: `python benchmarks/ui/run_external_aero.py plate`, `... cylinder --re 40,
 invocation of each case; the cylinder was run in several invocations, one per Reynolds number and mesh, so the transcript holds the last of them); STEP files: `benchmarks/ui/cad_make_aero.py`. Air as the program has it: density 1.204 kg/m3, viscosity 1.825e-5 Pa s (nu = 1.516e-5 m2/s).
 The Results cards show the drag force with 3 digits and Cd with 3 decimals; the split into friction and pressure is not on a card.
 
+**References.**
+- Blasius, H., "Grenzschichten in Fluessigkeiten mit kleiner Reibung", Zeitschrift fuer Mathematik und Physik 56 (1908) 1-37 (laminar flat plate, Cf = 1.328 / sqrt(Re_L)); see H. Schlichting and K. Gersten, *Boundary-Layer Theory*, 9th ed., Springer (2017), the chapter on the laminar flat plate.
+- Dennis, S. C. R. and Chang, G.-Z., "Numerical solutions for steady flow past a circular cylinder at Reynolds numbers up to 100", Journal of Fluid Mechanics 42 (1970) 471-489 (Cd = 2.045 at Re = 20, 1.522 at Re = 40).
+- Tritton, D. J., "Experiments on the flow past a circular cylinder at low Reynolds numbers", Journal of Fluid Mechanics 6 (1959) 547-567 (wind-tunnel drag measurements; its numbers were not re-read for this note).
+- Abbott, I. H. and von Doenhoff, A. E., *Theory of Wing Sections*, Dover (1959); Ladson, C. L., "Effects of independent variation of Mach and Reynolds numbers on the low-speed aerodynamic characteristics of the NACA 0012 airfoil section", NASA TM-4074 (1988) (for the NACA 0012 case, which was not run).
+
 **Summary.** The agreement is loose and is not claimed as a pass.
 
 | case | reference | measured | error |
@@ -54,7 +60,7 @@ Pictures (each is a window picture; read the step tab and the panel on the left)
 
 ![Geometry step with Air box ticked and Show all pressed: the translucent air volume (x from -16000 to 9000 mm, y from -8250 to 8250 mm, z from -8002 to 8002 mm in the boxes of the panel) with the 1 m plate as a small grey sliver at its middle.](img/aero_plate_1b_air_volume.jpg)
 
-![Setup step: the Flow speed box reads 3 and Forward axis +x, the blue arrow and the label Air 3 m/s, pitch 0, sideslip 0 sit beside the plate in the 3D view; the Flow model box (laminar) is scrolled out of the panel in this picture.](img/aero_plate_2_setup.jpg)
+![Setup step: the panel is scrolled to its lower part and shows Analysis steady, Stop when forces settle 0.2 %, Time limit 0, CPU cores 0 and, under Advanced settings, Flow model laminar; in the 3D view the plate lies beside a blue arrow with the label Air 3 m/s, pitch 0, sideslip 0 (the Flow speed box itself is scrolled out of this picture).](img/aero_plate_2_setup.jpg)
 
 ![Mesh step, coarse, before meshing: Show the planned cell sizes is ticked and the plate is coloured by planned cell size (scale 4.17 to 25 mm), small at the edges of the plate and 25 mm on its faces; the panel gives the estimate of about 140,000 cells and 870 MB with the memory budget off.](img/aero_plate_coarse_3a_size_preview.jpg)
 
@@ -113,7 +119,7 @@ too few points to extrapolate, and the change at Re = 40 is smaller than the 6.5
 *wake* cells up to 1.8 mm = 18 % of the length (medium 15 %; target at most 8 %: failed); *distance to the domain walls* upstream 19, sides 0, downstream 19 body lengths (target 8, 8, 15; "sides 0" is the 105 mm slab by construction: failed). The advisor says "the wake carries the drag", and 63 % of this drag is pressure drag: a wake and a near
 field coarser than the program's own targets are a plausible reason for part of the 6 to 8 % excess. The medium meshes are finer in the near field (0.9 mm instead of 1.1 mm) and the wake (1.5 instead of 1.8 mm) but still fail the targets, so the test of this explanation has not been done. The largest non-orthogonality of the quick mesh was 54 degrees; the quality verdict was "good: no poor cells".
 
-Pictures (Re = 40 first, then Re = 20; the larger-box run's pictures are not kept):
+Pictures (Re = 40 first, then Re = 20; the larger-box run's pictures are not kept). The line "Mesh: Adding the wall layers" in the output panel of these pictures is a generic message of the mesh step; the cylinder runs had no wall layers (the y+ block says "This run had no wall layers" and the layer summary reads "No layers"):
 
 ![Geometry step (Re 40): the cylinder, a small rod at the middle, inside the translucent air box 600 mm by 105 mm by 400 mm whose six sizes are typed in the boxes of the Air volume panel (x -200 to 400, y -52.5 to 52.5, z -200 to 200).](img/aero_cylinder_re40_1_geometry_air.jpg)
 
