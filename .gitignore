@@ -23,3 +23,7 @@ installer/simwb.ico
 
 # internal working notes (kept in the private history only)
 /HANDOFF.md
+
+# profiler output
+prof.out
+*.prof
