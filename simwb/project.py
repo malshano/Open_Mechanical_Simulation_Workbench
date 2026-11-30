@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from . import materials, regions as region_tools, studies, zones as zone_tools
-from . import axisfit, cad_edit, orient
+from . import axisfit, cad_edit, examplesetup, orient
 from . import symmetry as sym
 from .jobs import Cancelled, Job, JobManager, run_gmsh_task
 from .results import ResultSet, boundary_from_tets
@@ -192,6 +192,7 @@ def create_project(name: str, study: str, location: str | None = None) -> "Proje
     """location: a folder to save the project in (a sub-folder named after the study is made there); None = the
     workspace."""
     studies.study(study)
+    studies.require_available(study)
     WORKSPACE.mkdir(parents=True, exist_ok=True)
     folder = check_folder(location) if location and Path(location).resolve() != WORKSPACE.resolve() else None
     pid = _unique_id(slug(name), folder)
@@ -552,6 +553,8 @@ class Project:
             pass
 
     def busy(self) -> bool:
+        if getattr(self, "_setting_up_example", False):     # (an example's setup is being applied inside its own import job)
+            return False
         return any(j.status == "running" for j in JOBS.jobs.values() if j.project == self.id)
 
     def _repair_stale_status(self):
@@ -927,12 +930,14 @@ class Project:
                 if k in self.data["settings"] and not self.data["settings"][k]:
                     self.data["settings"][k] = v
         self.data["geometry"]["pending"] = {"original_name": original_name or src.name, "scale": scale, "format": fmt}
+        pre = None
         if src.parent.resolve() == EXAMPLES.resolve():
             self.data["geometry"]["pending"]["example"] = src.name  # (the example's own materials: studies.EXAMPLE_MATERIALS)
+            pre = examplesetup.pre_import(self, src.name)       # (the air volume and the mirror planes of an example with a full setup)
         if self.data["geometry"].get("status") in (None, "none", "error"):
             self.data["geometry"]["status"] = "importing"
         self.save()
-        return self.prepare_geometry(new_file=True)
+        return self.prepare_geometry(new_file=True, **(pre or {}))
 
     GEOMETRY_FILES = ("domain.brep", "faces.json", "bodies.json", "domain_info.json", "discrete.json", "edges.json")
 
@@ -1482,6 +1487,14 @@ class Project:
                 self.data["mesh"]["status"] = "none" if self.data["mesh"].get("status") == "none" else "stale"
                 self.data["solve"]["status"] = "none"
                 self._results = None
+                example = (pending or {}).get("example")
+                if example and examplesetup.preset(example):          # an example with a full setup: materials, conditions, settings, mesh settings
+                    self._setting_up_example = True
+                    try:
+                        examplesetup.apply_after_import(self, example)
+                    finally:
+                        self._setting_up_example = False
+                    self.data["solve"]["status"] = "none"
                 self.save()
             return info
 
@@ -2001,6 +2014,7 @@ class Project:
     # ------------------------------------------------------------------ setup
     def set_study(self, study: str):
         studies.study(study)
+        studies.require_available(study)
         if study == self.study:
             return
         if self.busy():  # refuse BEFORE changing anything: a running job reads these settings
@@ -4255,6 +4269,7 @@ class Project:
             return JOBS.start("solve", self.id, self._solve_openfoam, False, n)
         if self.busy():
             raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
+        studies.require_available(self.study)
         if self.data["mesh"].get("status") != "ready":
             raise ValueError("Generate the mesh first")
         errs = [c["message"] for c in self.check() if c["level"] == "error"]

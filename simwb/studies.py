@@ -16,7 +16,8 @@ STUDIES = {
         "solver": "builtin_fem",
         "solver_label": "Built-in FEM (steady or transient conduction)",
         "description": "Temperatures in solid parts from heat sources and cooling, steady or over time.",
-        "examples": ["heated_plate.step"],
+        "examples": ["heated_plate.step", "bench_wall_fixed_temperatures.step", "bench_wall_convection.step", "bench_fin_adiabatic_tip.step",
+                     "bench_fin_convective_tip.step", "bench_plate_cooling.step"],
         "face_bc_types": {
             "fixed_temperature": {
                 "label": "Fixed temperature", "color": "#e4572e",
@@ -87,7 +88,7 @@ STUDIES = {
         "solver": "builtin_fem",
         "solver_label": "Built-in FEM (modal analysis, quadratic elements)",
         "description": "Natural frequencies and mode shapes of solid parts.",
-        "examples": ["camera_mount.step"],
+        "examples": ["camera_mount.step", "bench_cantilever_bar.step", "bench_free_free_bar.step"],
         "face_bc_types": {
             "fixed_support": {
                 "label": "Fixed support", "color": "#e4572e",
@@ -149,7 +150,9 @@ STUDIES = {
         "solver_label": "Built-in FEM modes coupled to strip aerodynamics (p-k method)",
         "description": "Aeroelastic stability of a wing, blade, fin or plate: the air speed at which the structure "
                        "starts to flutter or diverge, with the frequency and shape of the motion.",
-        "examples": ["airplane_wing.step", "flutter_plate.step"],
+        "examples": [],                                   # (hidden while the study is coming soon: see "examples_hidden")
+        "examples_hidden": ["airplane_wing.step", "flutter_plate.step"],
+        "coming_soon": True,                              # not creatable or solvable in this version (see coming_soon() below)
         "face_bc_types": {
             "fixed_support": {
                 "label": "Fixed support (root)", "color": "#e4572e",
@@ -216,7 +219,7 @@ STUDIES = {
         "solver": "builtin_fem",
         "solver_label": "Built-in FEM (linear static, quadratic elements)",
         "description": "Stress, deformation and safety factor under loads.",
-        "examples": ["camera_mount.step"],
+        "examples": ["camera_mount.step", "bench_cantilever_slender.step", "bench_cantilever_stocky.step", "bench_plate_with_hole.step"],
         "face_bc_types": {
             "fixed_support": {
                 "label": "Fixed support", "color": "#e4572e",
@@ -271,7 +274,7 @@ STUDIES = {
         "solver": "openfoam_cht",
         "solver_label": "OpenFOAM chtMultiRegionSimpleFoam (conjugate heat transfer)",
         "description": "Air cooling of heated parts in a duct, enclosure or open air.",
-        "examples": ["heatsink_duct.step"],
+        "examples": ["heatsink_duct.step", "bench_cavity_ra1e4.step", "bench_cavity_ra1e3.step", "bench_cavity_ra1e5.step"],
         "domain": {
             "enclosure_mode": {"label": "Air volume", "options": {
                 "body": "One of the STEP bodies is the air volume (enclosure interior / duct)",
@@ -376,7 +379,7 @@ STUDIES = {
         "solver": "openfoam_simple",
         "solver_label": "OpenFOAM simpleFoam / pimpleFoam (RANS, k-ω SST by default), actuator-disk rotors, rotating zones",
         "description": "Forces and flow around any body, with optional rotors.",
-        "examples": ["quadcopter.step"],
+        "examples": ["quadcopter.step", "bench_flat_plate.step", "bench_cylinder_re40.step", "bench_cylinder_re20.step"],
         "face_bc_types": {
             "wall": {
                 "label": "Wall (no-slip)", "color": "#adb5bd",
@@ -680,7 +683,7 @@ STUDIES["topology_optimization"] = {
     "solver": "builtin_fem",
     "solver_label": "Built-in optimiser (SIMP on linear tetrahedra)",
     "description": "The stiffest shape for the mass you choose: material is removed where it carries little load.",
-    "examples": ["topology_bracket.step"],
+    "examples": ["topology_bracket.step", "bench_mbb_beam_150x50.step", "bench_mbb_beam_60x20.step"],
     "face_bc_types": {k: STUDIES["static_structural"]["face_bc_types"][k] for k in ("fixed_support", "frictionless_support", "force", "pressure")},
     "default_face_bc": {"label": "Free"},
     "body_roles": ["solid"],
@@ -747,6 +750,22 @@ def study(name: str) -> dict:
     if name not in STUDIES:
         raise KeyError(f"Unknown study '{name}'. Options: {', '.join(STUDIES)}")
     return STUDIES[name]
+
+
+COMING_SOON_TEXT = "Flutter: coming soon. This study is not part of this version of the Workbench yet, so it cannot be created or run."
+
+
+def coming_soon(name: str) -> bool:
+    """A study that is shown but cannot be made or run yet (flutter). The developer switch SIMWB_FLUTTER_PREVIEW=1 lifts it (the flutter tests use it)."""
+    import os
+
+    return bool(STUDIES.get(name, {}).get("coming_soon")) and os.environ.get("SIMWB_FLUTTER_PREVIEW", "") != "1"
+
+
+def require_available(name: str):
+    """Raise a plain message when the study is coming soon (creating it, switching to it, running it)."""
+    if coming_soon(name):
+        raise ValueError(COMING_SOON_TEXT)
 
 
 def default_params(study_name: str, bc_type: str) -> dict:

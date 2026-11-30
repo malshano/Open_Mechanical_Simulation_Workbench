@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSpin
                                QLineEdit, QMenu, QPlainTextEdit, QProgressBar, QSlider, QTextEdit, QToolButton, QTreeWidget, QWidget)
 
 from .. import project as P
-from .. import studies, ui_bridge
+from .. import examplesetup, studies, ui_bridge
 from . import mode as app_mode
 from . import theme
 from .ids import of as wid_of
@@ -587,7 +587,8 @@ class Control(QObject):
           lambda study, example=None: self._example(study, example))
         R("study.types", "The study types of the start screen, with their examples.", {},
           lambda: {"types": [{"key": k, "label": s["label"], "examples": s.get("examples"), "solver": s.get("solver"),
-                              "multiphysics": s.get("category") == "multiphysics"} for k, s in studies.STUDIES.items()]})
+                              "multiphysics": s.get("category") == "multiphysics", "coming_soon": studies.coming_soon(k),
+                              "benchmarks": sorted(examplesetup.titles(k))} for k, s in studies.STUDIES.items()]})
         R("study.list", "The studies of the workspace.", {}, lambda: {"studies": eng.workspace_list()})
         R("study.recent", "The studies opened lately.", {}, lambda: {"recent": eng.recent()})
         R("study.state", "The whole project state (the same as the REST API's).", {}, lambda: (need_study(), eng.state())[1])
@@ -1062,6 +1063,7 @@ class Control(QObject):
         spec = studies.STUDIES.get(study)
         if spec is None:
             raise ValueError(f"Unknown study type '{study}'. Types: {', '.join(studies.STUDIES)}")
+        studies.require_available(study)
         ex = example or (spec.get("examples") or [None])[0]
         if ex is None or ex not in (spec.get("examples") or []):
             raise ValueError(f"'{example}' is not an example of {study}. Examples: {spec.get('examples')}")

@@ -45,6 +45,11 @@ def get_project_state(pr, a):
     return pr.summary_text()
 
 
+def _example_files() -> list:
+    """The bundled examples that studies offer (the literature benchmarks and the others); the files of a study that is coming soon are not listed."""
+    return sorted({e for s in studies.STUDIES.values() for e in s.get("examples") or []})
+
+
 def list_options(pr, a):
     st = pr.spec if pr else (studies.study(a["study"]) if a.get("study") else None)
     mech = st is not None and (st is studies.STUDIES["vibration_modal"] or st is studies.STUDIES["static_structural"] or st is studies.STUDIES["topology_optimization"]
@@ -57,8 +62,9 @@ def list_options(pr, a):
                    for k, v in materials.FLUIDS.items()},
         "your_own_materials": {"solids": [k for k in materials.SOLIDS if materials.is_custom("solid", k)],
                                "fluids": [k for k in materials.FLUIDS if materials.is_custom("fluid", k)]},
-        "studies": {k: v["label"] for k, v in studies.STUDIES.items()},
-        "example_step_files": sorted(x.name for x in P.EXAMPLES.glob("*.step")),
+        "studies": {k: v["label"] + (" - coming soon: cannot be created or run in this version" if studies.coming_soon(k) else "")
+                    for k, v in studies.STUDIES.items()},
+        "example_step_files": _example_files(),
     }
     if st:
         out["boundary_condition_types"] = {
@@ -399,14 +405,15 @@ def list_projects(pr, a):
 
 def create_project(pr, a):
     step = a.get("step_path")
+    studies.require_available(a["study"]) if a["study"] in studies.STUDIES else None
     if a.get("example"):
+        names = {e: P.EXAMPLES / e for e in _example_files()}
         step = P.EXAMPLES / Path(a["example"]).name
-        if not step.exists():  # "heatsink" -> heatsink_duct.step when the name is unambiguous
-            hits = [x for x in P.EXAMPLES.glob("*.step") if Path(a["example"]).stem.lower() in x.stem.lower()]
-            step = hits[0] if len(hits) == 1 else step
-        if not step.exists():
-            raise ValueError(f"Unknown example '{a['example']}'. Examples: "
-                             + ", ".join(sorted(x.name for x in P.EXAMPLES.glob("*.step"))))
+        if step.name not in names:  # "heatsink" -> heatsink_duct.step when the name is unambiguous
+            hits = [n for n in names if Path(a["example"]).stem.lower() in Path(n).stem.lower()]
+            step = names[hits[0]] if len(hits) == 1 else step
+        if step.name not in names:
+            raise ValueError(f"Unknown example '{a['example']}'. Examples: " + ", ".join(sorted(names)))
     if not str(a.get("location") or "").strip():
         raise ValueError("Ask the user where to save this study (the full path of a folder, for example "
                          "C:\\Simulations) and call create_project again with it as location. Never pick a folder "
@@ -931,10 +938,13 @@ MCP_EXTRA = [
                 "change anything the other ui_ tools cannot reach; it is logged.",
      {"type": "object", "properties": {"code": STR, "token": STR}, "required": ["code"]}, ui_eval),
     ("list_projects", "List workbench projects.", {"type": "object", "properties": {}}, list_projects),
-    ("create_project", "Create a project. study: heat_conduction | static_structural | topology_optimization | vibration_modal | aeroelastic_flutter | cht_enclosure | "
-                       "external_aero. "
-                       "Optional step_path imports a STEP file (absolute path); or example = a bundled example name "
-                       "(heated_plate.step, camera_mount.step, heatsink_duct.step, quadcopter.step, topology_bracket.step). "
+    ("create_project", "Create a project. study: heat_conduction | static_structural | topology_optimization | vibration_modal | cht_enclosure | "
+                       "external_aero (aeroelastic_flutter is coming soon and cannot be created yet). "
+                       "Optional step_path imports a STEP file (absolute path); or example = a bundled example name: the literature benchmarks "
+                       "(bench_cantilever_slender.step, bench_plate_with_hole.step, bench_cantilever_bar.step, bench_wall_convection.step, "
+                       "bench_fin_convective_tip.step, bench_plate_cooling.step, bench_mbb_beam_150x50.step, bench_cavity_ra1e4.step, bench_flat_plate.step, "
+                       "bench_cylinder_re40.step ... call list_options for all of them), which arrive with their whole setup and the literature value, and "
+                       "heated_plate.step, camera_mount.step, heatsink_duct.step, quadcopter.step, topology_bracket.step. "
                        "location = the folder the user chose to save the study in (full path; a sub-folder named "
                        "after the study is made there): ASK the user first, never choose it yourself.",
      {"type": "object", "properties": {"name": STR, "study": STR, "step_path": STR, "example": STR, "location": STR},

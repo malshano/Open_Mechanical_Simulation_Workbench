@@ -88,7 +88,7 @@ def meta():
         "studies": studies.STUDIES,
         "foam_advanced": studies.FOAM_ADVANCED,
         "materials": {"solids": materials.SOLIDS, "fluids": materials.FLUIDS},
-        "examples": sorted(p.name for p in P.EXAMPLES.glob("*.step")),
+        "examples": sorted({e for s in studies.STUDIES.values() for e in s.get("examples") or []}),
         "workspace": str(P.WORKSPACE),
     }
 

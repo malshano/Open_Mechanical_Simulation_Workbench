@@ -320,7 +320,11 @@ class MainWindow(QMainWindow):
         study there and opens it on the Geometry step, where the 3D model is imported. A bundled example is imported for you. `ask=False`
         (the control API and scripts) makes the study at once in the folder last used, with the default name."""
         spec = studies.STUDIES[key]
+        studies.require_available(key)                                       # (flutter: coming soon)
+        from .. import examplesetup
         name = (f"{spec['label']} - {example.replace('.step', '').replace('_', ' ')}" if example else spec["label"])
+        if example and examplesetup.preset(example):                         # a benchmark: named like it
+            name = (examplesetup.preset(example)["title"]).replace("Benchmark: ", "Benchmark - ")
 
         def create(nm: str, folder: str):
             self.engine.settings.setValue("saveDir", folder)               # (the next study starts in the same folder)
