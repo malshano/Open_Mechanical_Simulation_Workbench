@@ -33,7 +33,7 @@ stocky beam is judged fairly. Bending stress at distance x from the root `sigma(
 2. click 'New study… (home.new.static_structural)'
 3. type Cantilever slender into 'Name (newstudy.name)'
 4. click 'Create study (newstudy.create)'
-5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-struct\benchmarks\ui\cad\cantilever_slender.step into the 'File name' box and press Open
+5. (the file dialog opens) type the path <repository>\benchmarks\ui\cad\cantilever_slender.step into the 'File name' box and press Open
 6. click the menu 'File'
 7. click the menu item 'Import 3D model'
 8. click '✦ Claude (chrome.claude)'
@@ -159,7 +159,7 @@ Steps (transcript excerpt, including the part sizing on the hole):
 2. click 'New study… (home.new.static_structural)'
 3. type Plate with a hole into 'Name (newstudy.name)'
 4. click 'Create study (newstudy.create)'
-5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-struct\benchmarks\ui\cad\plate_hole.step into the 'File name' box and press Open
+5. (the file dialog opens) type the path <repository>\benchmarks\ui\cad\plate_hole.step into the 'File name' box and press Open
 6. click the menu 'File'
 7. click the menu item 'Import 3D model'
 8. click '✦ Claude (chrome.claude)'

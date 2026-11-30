@@ -405,7 +405,8 @@ def list_projects(pr, a):
 
 def create_project(pr, a):
     step = a.get("step_path")
-    studies.require_available(a["study"]) if a["study"] in studies.STUDIES else None
+    if a["study"] in studies.STUDIES:
+        studies.require_available(a["study"])
     if a.get("example"):
         names = {e: P.EXAMPLES / e for e in _example_files()}
         step = P.EXAMPLES / Path(a["example"]).name

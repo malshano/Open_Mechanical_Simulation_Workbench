@@ -2,7 +2,7 @@
 2. click 'New study… (home.new.external_aero)'
 3. type Cylinder Re 40 into 'Name (newstudy.name)'
 4. click 'Create study (newstudy.create)'
-5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-aero\benchmarks\ui\cad\cylinder_d10_span100.step into the 'File name' box and press Open
+5. (the file dialog opens) type the path <repository>\benchmarks\ui\cad\cylinder_d10_span100.step into the 'File name' box and press Open
 6. click the menu 'File'
 7. click the menu item 'Import 3D model'
 8. click '✦ Claude (chrome.claude)'

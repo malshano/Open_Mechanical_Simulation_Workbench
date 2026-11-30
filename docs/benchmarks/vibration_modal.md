@@ -21,7 +21,7 @@ cases; S. Rao, *Mechanical Vibrations*; Roark Table 10.7 (J). Beam theory has no
 2. click 'New study… (home.new.vibration_modal)'
 3. type Cantilever bar into 'Name (newstudy.name)'
 4. click 'Create study (newstudy.create)'
-5. (the file dialog opens) type the path C:\Github\MechanicalSimulationWorkbench-bench-struct\benchmarks\ui\cad\beam_modal.step into the 'File name' box and press Open
+5. (the file dialog opens) type the path <repository>\benchmarks\ui\cad\beam_modal.step into the 'File name' box and press Open
 6. click the menu 'File'
 7. click the menu item 'Import 3D model'
 8. click '✦ Claude (chrome.claude)'
