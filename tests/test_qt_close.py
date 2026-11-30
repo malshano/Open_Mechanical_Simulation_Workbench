@@ -179,11 +179,13 @@ def test_a_worker_ends_when_its_parent_is_gone(tmp_path):
     """The readers of the saved times (frame_worker) must not outlive the workbench: they ended minutes after it, holding gigabytes."""
     import os
 
+    # (the folder goes into the generated script as a quoted literal: a folder under C:\Users\... held "\U", which is a unicode escape in a plain string)
+    child = f"import sys; sys.path.insert(0, {str(ROOT)!r}); from simwb import parentwatch; parentwatch.start(0.2); import time; time.sleep(60)"
     parent = tmp_path / "parent.py"
     parent.write_text(textwrap.dedent(f"""
         import os, subprocess, sys
         env = dict(os.environ, SIMWB_PARENT_PID=str(os.getpid()))
-        code = "import sys; sys.path.insert(0, r'{ROOT}'); from simwb import parentwatch; parentwatch.start(0.2); import time; time.sleep(60)"
+        code = {child!r}
         p = subprocess.Popen([sys.executable, "-c", code], env=env)
         print(p.pid, flush=True)
     """))
