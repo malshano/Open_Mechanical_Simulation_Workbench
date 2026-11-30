@@ -40,6 +40,41 @@ Terms used in this manual:
 
 ---
 
+## Validation: results against published results
+
+Each study type has a test against a published result. A script operated the application with real mouse clicks and typed values. The tests are also examples in the application.
+
+**Use an example.** On the start page, select **Literature benchmarks** on a study card. The example loads the model and all settings. Select **Generate mesh**. Then select **Run the simulation**. The Results page shows your result next to the published value.
+
+Error = (result - reference) / reference. A positive error means that the result is too high.
+
+| Study | Test | Reference | Error |
+|---|---|---|---|
+| Static structural | Cantilever beam, tip deflection | 1.5268 mm, Timoshenko beam theory | -0.28 % |
+| | Cantilever beam, bending stress | 90.33 MPa | -0.03 % |
+| | Plate with a hole, stress concentration | 2.5065, Peterson / Roark | +0.9 % |
+| Vibration | Clamped bar, first bending mode | 104.4 Hz, Blevins | +0.15 % |
+| Heat conduction | Fin, heat flow | 5.551 W, Incropera | -0.02 % |
+| | Wall that cools, temperature | Heisler series, Incropera | 0.04 % of 180 K |
+| Topology optimisation | Half MBB beam 150 x 50, compliance | 191.49, [Andreassen et al. 2011](https://doi.org/10.1007/s00158-010-0594-7) | -0.13 % (about +5 % with the same load) |
+| Electronics cooling | Heated cavity, Nusselt number, Ra 10^3 | 1.118, [de Vahl Davis 1983](https://doi.org/10.1002/fld.1650030305) | +0.4 to +1.4 % |
+| | Ra 10^4 | 2.243 | -4.3 to +0.1 % |
+| | Ra 10^5 | 4.519 | +7.4 to +8.6 % |
+| External aerodynamics | Flat plate, friction coefficient | 0.002985, Blasius / Schlichting | -1.9 % and +3.1 % |
+| | Cylinder, drag coefficient, Re 40 | 1.522, [Dennis and Chang 1970](https://doi.org/10.1017/S0022112070001428) | +6.5 to +7.6 % |
+| | | 1.498, [Fornberg 1980](https://doi.org/10.1017/S0022112080000419) | +8.3 to +9.3 % |
+| Flutter | Coming soon | | |
+
+Notes:
+
+- Three results are not good: the cavity at Ra 10^5, the cylinder drag, and the topology result. The cause is not known.
+- Fornberg gives the better reference for the cylinder. The Dennis and Chang values are a few percent higher.
+- Some reference values were checked against the original paper. Some were checked only against other papers. `docs/benchmarks/REFERENCES.md` shows which.
+- Do not use an example result after you change the problem. The comparison is for the original problem only.
+- Full results, limits, and grades: `docs/benchmarks/index.html`.
+
+---
+
 ## 1. Install and start
 
 1. Windows: run `SimWB-Setup.exe` (one file) or unzip the release and double-click `Install SimWB.bat`. The setup puts everything in one folder (default `C:\SimWB`), downloads OpenFOAM and CalculiX, and makes one icon, **Mechanical Simulation Workbench**, on the desktop and in the Start menu. No administrator rights are needed.
@@ -1298,7 +1333,7 @@ Know before you start: the heat flows of the two plates should agree (they diffe
 
 ## Reproducing a benchmark through the interface: external aerodynamics
 
-The benchmarks of the External aerodynamics study (laminar flat plate against Blasius, circular cylinder at Re = 20 and 40 against Dennis and Chang; `docs/benchmarks/external_aero.md` has the numbers, every picture and the limits) were run only with the mouse and the keyboard. The steps:
+The benchmarks of the External aerodynamics study (laminar flat plate against Blasius, circular cylinder at Re = 20 and 40 against Dennis and Chang and against the more accurate values of Fornberg; `docs/benchmarks/external_aero.md` has the numbers, every picture and the limits) were run only with the mouse and the keyboard. The steps:
 
 1. **New study.** Start screen, **New study...** on the **External aerodynamics** card, name, **Create study**. File > **Import 3D model...** and type the path of the STEP file.
 2. **Air volume (Geometry step).** Press **Air box** (over the 3D view) and **Show all** to see it. To set your own box type the six sizes (x from / to, y, z, mm) and press **Apply**; the box must enclose the part with a gap of 2 % of its largest size.
@@ -1352,3 +1387,104 @@ drag, the topology result is about 5 % from the paper's own code. These are the 
 **Your own variants.** Everything the example set can be changed in the usual places (Setup, Mesh). The result card keeps comparing with the published value of the *original* problem, so it is only meaningful while you leave the problem as it was.
 
 **Flutter: coming soon.** The flutter study is shown on the start screen as *Flutter: coming soon*. It cannot be created or run in this version (the assistant and the scripting interface say so too), and it has no example.
+
+---
+
+## Appendix A. OpenFOAM settings and workflow tips (kept from the earlier README)
+
+The sections above are the main text. These two blocks are kept so that no information is lost.
+
+### OpenFOAM (CFD solver), built in
+
+The flow studies use OpenFOAM, and on Windows the workbench brings its own copy: on the first start it downloads
+the official openfoam.com Windows build (~200 MB download, ~1.2 GB installed, a few minutes, no admin rights) into
+its own folder `openfoam\` and uses it from there. `run_workbench.bat` does this during the first-time setup; a
+server started another way does it in the background (progress in the status bar), and a CFD run started meanwhile
+waits for it. Nothing to install by hand.
+
+CFD runs use several CPU cores: the workbench also unpacks the Microsoft MPI runtime (~12 MB download, three files,
+MIT licence) into its folder `mpi\` - nothing is installed on the system. Solve → **CPU cores**: *Auto* uses all
+physical cores for large meshes (about one core per 20k cells), or pick a number. The mesh is split
+(`decomposePar`), solved with `mpiexec`, and the latest result joined (`reconstructPar`) automatically.
+
+* An OpenFOAM that is already installed is used instead (`SIMWB_OPENFOAM_CMD`, Linux/macOS install, WSL,
+  `%USERPROFILE%\OpenFOAM`). Docker is not needed: on Windows it is used only with `SIMWB_USE_DOCKER=1`
+  (image `opencfd/openfoam-default:2512`); on Linux/macOS it is a fallback.
+* `SIMWB_OPENFOAM_DIR` moves the built-in copy; `SIMWB_AUTO_OPENFOAM=0` turns the automatic setup off.
+* Linux/macOS: install OpenFOAM from openfoam.com (e.g. `apt install openfoam2606-default`); it is found automatically.
+* OpenFOAM is free software (GPL) by OpenCFD Ltd; its licence files are in `openfoam\licenses`.
+
+Without OpenFOAM you can still set up, mesh and **export** the case (Solve → “Write OpenFOAM case only” / download .zip)
+and run it elsewhere with `./Allrun`.
+
+### Workflow tips
+
+* **Symmetry planes** — for a mirror-symmetric part (and symmetric loads or flow) add a plane in Setup: drag it, flip it,
+  press *Set plane*: the other side is cut away, only one side is meshed and solved (half the cells), and the Results
+  step can show the mirrored half. Forces, moments and heat flows in the results are those of the whole body.
+
+* **Simple / Expert** (top right) — Simple shows the essential settings and a *Next step* hint; Expert shows every
+  setting and tool. Switching never changes a value.
+* **Results** — *Probe* pins the value at a clicked point, *Picture* saves the view as a PNG, *Export* writes a
+  one-page report (HTML, prints to PDF), a CSV table of the node values, or a VTK file for ParaView.
+
+* **Geometry** — STL/OBJ meshes must be closed (watertight); they are read in mm, split into faces at edges sharper than 40°, and each closed shell becomes a solid (flow studies get an automatic air box).
+* **Geometry** — STEP units are honoured (converted to metres internally). Bodies touching each other are fused
+  into a conformal mesh (perfect thermal contact).
+* **Air volume** (flow studies, automatic air around the parts) — pick its shape: *Box*, *C-shape* (a half cylinder
+  upstream joined to a box downstream: its curved face is the inlet, fewer cells than a box for the same distance
+  to the inlet) or *Cylinder along the flow*. It starts fitted to the parts; drag the orange handles in the view or
+  type the sizes, then *Apply*; *Fit to parts* goes back to the automatic size, *Show all* zooms out to it. On a
+  curved inlet set the inlet's *Flow direction* to an axis (uniform flow, like wind) — *Auto-detect inlet & outlet*
+  does this. Curved shapes need a STEP file (STL/OBJ: box).
+* **What you see** — every condition is drawn on its faces with a label, in all studies: arrows for loads, flows
+  and heat input, blocks for fixed supports, balls for sliding supports, plates for slip / symmetry and open sides,
+  short outward arrows for convection, a ball for an added mass, glowing spheres for heat generated in a part,
+  the gravity arrow, the free stream on the air volume, and (aero) the oncoming air in front of the body, which
+  turns with speed, pitch and sideslip.
+* **Setup** — choose a boundary condition, then click faces in the 3D view (click again to remove). Hover a face
+  to see what it is. Unassigned faces get the study default (insulated / no-slip wall). The *Readiness* list
+  tells you what is still missing.
+  * Heatsink: *Auto-detect inlet & outlet* picks the two ends of the duct.
+  * Drone: rotors are placed on the motor tops automatically; thrust defaults to carrying the weight at the set pitch.
+* **No fan / still air** — heat in solids: the condition *Natural convection + radiation (still air)* works out h on
+  every face (size, orientation to gravity, temperature) and adds radiation to the room, so you do not have to
+  guess h. Electronics cooling: set *Air flow* to *natural* to simulate the air itself rising off the parts (no
+  inlet; an automatic air box is open to the room and leaves room above for the plume; in an enclosure mark the
+  vents as *Air outlet / opening*), and switch *Radiation between surfaces* on (often 30-50 % of the heat).
+* **Reaching faces inside** — untick *Air box* to hide the air around the parts, or use *Section* (also in Setup):
+  hidden and cut-away faces cannot be clicked, so you pick the face you see.
+* **Projects** — the project menu (top left) opens and deletes projects (with a confirmation); the SimWorkbench
+  logo goes to the start page; *Close* (top right) stops every running job and solver process and the server.
+* **Layout** — like commercial tools: the *Outline* (model tree: geometry, materials, boundary conditions, moving
+  zones, mesh, solution, results, each with a status tick or warning) sits above the details panel; click a node to
+  open and highlight it. Under the 3D view, *Messages* lists what is ready or missing and *Solver log* follows
+  the running job. The steps along the top and the *Next* buttons still guide you through in order.
+* **Explanations** — every simulation type (*About this simulation* in Setup) and every model option (analysis,
+  flow model, radiation, air flow, convection scheme, moving-zone method ...) shows a short plain-language
+  explanation of the selected choice.
+* **Advanced (OpenFOAM)** (Solve step, CFD studies) — convection scheme, non-orthogonal correctors, relaxation,
+  PIMPLE correctors, Courant number, solver tolerances; turbulence models k-ω SST, k-ω, k-ε, realizable k-ε,
+  Spalart-Allmaras or laminar. *Case files* lists every OpenFOAM dictionary of the case: open one to read or edit
+  it; your version replaces the generated file on every run until you revert it, so any OpenFOAM feature can be
+  used.
+* **Moving zones** (external aerodynamics) — a cylinder of air turning with a propeller, fan or wheel: add it,
+  set centre, axis, radius, length and rpm, or *Fit around part*. *MRF* (steady, rotating reference frame, fast)
+  or *Sliding mesh* (transient: the zone's cells rotate, its boundary becomes a cyclicAMI pair). The zone boundary
+  is meshed exactly; regenerate the mesh after changing a zone.
+* **Mesh** — start with *Coarse* for a quick look, then *Medium/Fine*. Use *Section* to look inside. For flow round a
+  body there is also a **hex-dominant** mesh (OpenFOAM snappyHexMesh); rotors and moving zones use the tetrahedral mesh.
+* **Selecting many faces** — Shift+click selects every face of that part, Ctrl+click selects all similar faces
+  (same surface type, parallel normal, similar area — e.g. all fin sides). Click a view button twice to look from the
+  opposite side; hide parts with the eye icon.
+* **Solve** — OpenFOAM runs stop automatically when the key results (hottest temperature / aerodynamic forces) no
+  longer change; you can continue a run for more iterations.
+* **Transient** — set *Analysis* to *transient* (heat in solids, electronics cooling, external aero) and give the end
+  time; the time step is automatic (heat: end time / 200; flow: Courant number about 1) or fixed. Results get a
+  time slider with play, and a plot over time (temperatures per part, or drag and lift). All loads switch on at
+  t = 0 from the start temperature / free stream; transient flow runs take far more time than steady ones.
+* **Results** — surface or section colour plots, plus an engineering summary (max temperatures, thermal resistance,
+  total-pressure drop, mass-flux energy balance, drag, CdA, trim pitch and rotor thrust split, convergence status,
+  model assumptions).
+* **Trust the numbers** — use *Run mesh-sensitivity check* on the Results page: the case is re-meshed one level finer
+  (in a copy of the project), re-solved, and the key outputs are compared.

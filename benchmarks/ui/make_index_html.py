@@ -269,7 +269,7 @@ done, how, what the numbers are, and where the agreement is poor or unexplained.
 when this page is made (<code>benchmarks/ui/make_index_html.py</code>).</p>
 
 <div class="callout"><b>Read this first.</b> Agreement within a few percent is the usual result, not a guarantee. Four results are not good: the heated cavity at Rayleigh number 1e5 reads 8 % high
-in Nusselt number, the cylinder reads 6 to 8 % high in drag, the optimised topology differs by about 5 % from the paper's own code when the loading is made the same, and the cavity's
+in Nusselt number, the cylinder reads 6 to 8 % high in drag against Dennis and Chang (8 to 10 % against the more accurate values of Fornberg), the optimised topology differs by about 5 % from the paper's own code when the loading is made the same, and the cavity's
 speeds are 10 to 13 % low at Ra 1e3. Their causes were looked for and <b>not found</b>. Nothing was benchmarked for flutter, rotating zones, the symmetry mirror and the wall-layer view.</div>
 
 <nav><h2>Contents</h2><ul>
@@ -285,7 +285,7 @@ speeds are 10 to 13 % low at Ra 1e3. Their causes were looked for and <b>not fou
 <tr><td>Heat conduction</td><td>Wall, wall with convection, straight fin (two tips), plane wall cooling over time</td><td>Closed-form heat flow and temperatures, series solution in time</td><td>Incropera</td></tr>
 <tr><td>Topology optimisation</td><td>Half MBB beam 60 x 20 and 150 x 50</td><td>Printed compliance 189.14 and 191.49 (Heaviside filter)</td><td>Andreassen et al. 2011</td></tr>
 <tr><td>Electronics cooling</td><td>Differentially heated square cavity, Ra 1e3, 1e4, 1e5</td><td>Nusselt number 1.118, 2.243, 4.519 (and the speeds)</td><td>de Vahl Davis 1983</td></tr>
-<tr><td>External aerodynamics</td><td>Laminar flat plate; circular cylinder at Re 20 and 40</td><td>Cf = 1.328 / sqrt(Re); Cd = 2.045 and 1.522</td><td>Blasius; Dennis and Chang 1970</td></tr>
+<tr><td>External aerodynamics</td><td>Laminar flat plate; circular cylinder at Re 20 and 40</td><td>Cf = 1.328 / sqrt(Re); Cd = 2.045 and 1.522 (Dennis and Chang; Fornberg 1980 gives 2.0001 and 1.4980)</td><td>Blasius; Dennis and Chang 1970; Fornberg 1980</td></tr>
 <tr><td>Flutter</td><td colspan="3"><b>Coming soon</b> in the application. No benchmark yet.</td></tr></tbody></table>
 <p>The full list of sources with the details that could not be checked is in <a href="REFERENCES.md">REFERENCES.md</a>.</p>
 
@@ -335,13 +335,13 @@ paper's points. Document: <a href="cht_enclosure.md">cht_enclosure.md</a>.</p>
 <p>The error grows with the Rayleigh number (+8 % at 1e5) and was not explained; the largest speed is 10 to 13 % low at Ra 1e3 and does not improve with the mesh. Ra 1e4 is not monotone (+0.1 % on one mesh, -4.3 % on a finer one whose plates differ by 1.2 % in heat): take 4 % as its uncertainty.</p>
 
 <h2 id="aero">External aerodynamics</h2>
-<p>OpenFOAM <code>simpleFoam</code>, steady laminar flow. Sources: Blasius (plate), Dennis and Chang (cylinder). Document: <a href="external_aero.md">external_aero.md</a>.</p>
+<p>OpenFOAM <code>simpleFoam</code>, steady laminar flow. Sources: Blasius (plate), Dennis and Chang and Fornberg (cylinder). Document: <a href="external_aero.md">external_aero.md</a>.</p>
 <h4>Laminar flat plate (L = 1 m, 3 m/s, Re = 2.0e5)</h4>
 {t_aero_plate}
 <p>The friction error changes sign between the two meshes and rebuilding the same mesh scatters it by about 1.5 points, so read it as within 3 %.</p>
 <h4>Circular cylinder (10 mm diameter, a 100 mm slice with slip walls)</h4>
 {t_aero_cyl}
-<div class="callout">The cylinder reads 6.5 to 8 % high in every run. A larger air box and a finer mesh do not remove it. This is an error bar of the setup, not a pass; the NACA 0012 airfoil was not run (the published data are at chord Reynolds numbers of 3 million and up).</div>
+<div class="callout">The cylinder reads 6.5 to 8 % high in every run against Dennis and Chang, and 8 to 10 % against Fornberg, whose values are the more accurate (Cd 2.0001 at Re 20 and 1.4980 at Re 40, unbounded flow). A larger air box and a finer mesh do not remove it. This is an error bar of the setup, not a pass; the NACA 0012 airfoil was not run (the published data are at chord Reynolds numbers of 3 million and up).</div>
 
 <h2 id="grades">Independent grading</h2>
 <p>Each benchmark was judged by a separate reviewer on the method (was it done properly, through the interface) and on the outcome (are the numbers and the claims right), 1 to 7, pass at 6.5. The scores were given to the author of

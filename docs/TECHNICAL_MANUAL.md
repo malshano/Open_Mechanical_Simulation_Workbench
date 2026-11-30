@@ -21,10 +21,11 @@ how_to_use_this_file_with_an_llm: >
 | Purpose | General Ansys-Workbench-like tool: import STEP/STL/OBJ -> tag faces -> mesh -> solve -> results, in a desktop window (Qt + VTK). Not tuned to any one example. |
 | Architecture | One Python process (FastAPI + uvicorn) serving a static single-page GUI and a REST + websocket API. Heavy work runs in background threads and subprocesses (gmsh, OpenFOAM, mpiexec). |
 | Persistence | One folder per study with a `project.json` (plain JSON) plus mesh, case and result files. No database. |
-| Front end | `simwb/web/` - `index.html`, `app.js` (UI state and panels), `viewer.js` (three.js scene), `style.css`. No bundler, no npm; `three.module.js` is vendored in `simwb/web/vendor/`. |
+| Front end | `simwb/qt/` - the desktop application (Qt for Python and VTK). There is no browser version. (Old text kept below: `simwb/web/` no longer exists.) |
+| Front end, old | `simwb/web/` - `index.html`, `app.js` (UI state and panels), `viewer.js` (three.js scene), `style.css`. No bundler, no npm; `three.module.js` is vendored in `simwb/web/vendor/`. |
 | Solvers | Built-in FEM in `simwb/solvers/*.py` (heat, static structural, modal). OpenFOAM driven through `simwb/solvers/openfoam/`. |
 | LLM interfaces | In-app chat (`simwb/agent.py`, Claude Agent SDK), stdio MCP server (`simwb/mcp_server.py`), both over the same tool list in `simwb/tools.py`. |
-| Branches | Work on `initial`. Never push or merge to `main` (the owner merges). |
+| Branches | Work branch -> `staging` -> `main`. `staging` is the beta line. Never push or merge to `main`. The owner opens the pull request from `staging`. See `CLAUDE.md`. |
 | API URL | <http://127.0.0.1:8765> (`SIMWB_PORT`; the next free port if busy): REST, `/api/tools/*`, `/api/ui/*`, served by the desktop window. |
 
 Terminology (same words are used in code and in the user manual):
@@ -32,11 +33,72 @@ Terminology (same words are used in code and in the user manual):
 | Term | Code name |
 |---|---|
 | Study (user word) / project (code word) | `Project` class, `project.json`, id `pid` (folder name) |
-| Study type | key of `studies.STUDIES`: `heat_conduction`, `static_structural`, `vibration_modal`, `cht_enclosure`, `external_aero` |
+| Study type | key of `studies.STUDIES`: `heat_conduction`, `static_structural`, `vibration_modal`, `topology_optimization`, `cht_enclosure`, `external_aero`, `aeroelastic_flutter` (flagged `coming_soon`: it cannot be created or run) |
 | Face | entry of `Project.faces()`; integer face id |
 | Moving zone | `project.data["moving_zones"]` entries |
 | Result set | `simwb.results.ResultSet` |
 | Job | `simwb.jobs.Job` |
+
+---
+
+## Validation and references
+
+**Purpose.** Each study type (except flutter) is tested against a published result. A driver script operates the application window with real mouse clicks and typed values. It does not call the engine to set up a study.
+
+**Files.**
+
+| What | Where |
+|---|---|
+| Driver (mouse, keyboard, file dialog, screenshots) | `benchmarks/ui/driver.py`, `helpers.py`, `flows.py` |
+| One runner per module | `benchmarks/ui/run_*.py` (`run_example_flow.py` runs one example end to end) |
+| STEP files and their generators | `benchmarks/ui/cad/`, `cad_make.py`, `cad_make_aero.py` |
+| Results (JSON) and action logs | `benchmarks/results/`, `docs/benchmarks/transcripts/` |
+| Report for each module, with every picture captioned | `docs/benchmarks/*.md` |
+| Overview page (made from the JSON files) | `docs/benchmarks/index.html`; run `benchmarks/ui/make_index_html.py` |
+| Sources | `docs/benchmarks/REFERENCES.md` |
+| Examples in the application | `simwb/examplesetup.py`, `simwb/benchmark_examples.py`, `examples/bench_*.step` |
+| Tests | `tests/test_benchmark_*.py`, `tests/test_qt_benchmark_examples.py`, `tests/test_cht_air_body.py` |
+
+**Results (error = (result - reference) / reference).**
+
+| Study | Test | Reference | Error |
+|---|---|---|---|
+| Static structural | Cantilever, tip deflection and stress | 1.5268 mm; 90.33 MPa | -0.28 %; -0.03 % |
+| | Plate with a hole, K_t | 2.5065 | +0.9 % |
+| Vibration | Clamped bar, mode 1 | 104.4 Hz | +0.15 % |
+| Heat conduction | Fin, heat flow; transient wall | 5.551 W; Heisler series | -0.02 %; 0.04 % of 180 K |
+| Topology optimisation | MBB 150 x 50 | 191.49, [Andreassen et al. 2011](https://doi.org/10.1007/s00158-010-0594-7) | -0.13 % (about +5 % with the same load) |
+| Electronics cooling | Cavity, Nu at Ra 10^3, 10^4, 10^5 | 1.118, 2.243, 4.519, [de Vahl Davis 1983](https://doi.org/10.1002/fld.1650030305) | +0.4 to +1.4 %; -4.3 to +0.1 %; +7.4 to +8.6 % |
+| External aerodynamics | Flat plate, friction | 0.002985, Blasius | -1.9 %, +3.1 % |
+| | Cylinder, C_d, Re 20 and 40 | 2.045 and 1.522, [Dennis and Chang](https://doi.org/10.1017/S0022112070001428); 2.0001 and 1.4980, [Fornberg](https://doi.org/10.1017/S0022112080000419) | +7.0 % and +6.5 to +7.6 %; +9.4 % and +8.3 to +9.3 % |
+
+**Rules.**
+
+1. Run the benchmark through the window only. The driver reads face positions to find where to click. It repeats a failed click. Say so in the report.
+2. Give the reference, its source, and its verification status. Do not change a reference value without a source.
+3. Write the result and the error in `benchmarks/results/*.json`. Caption every picture.
+4. Do not hide a bad result. Write the cause if it is known. Write "not known" if it is not.
+5. Run `tests/test_benchmark_docs.py` and `tests/test_benchmark_index.py` before you commit.
+
+**Add a benchmark.**
+
+1. Make the STEP file in `benchmarks/ui/cad/` and copy it to `examples/bench_<name>.step`.
+2. Add the preset (material, conditions, settings, mesh) in `simwb/benchmark_examples.py`. Select faces by position and direction, not by number.
+3. Write `benchmarks/ui/run_<module>.py`. Run it. Keep the JSON, the action log, and the pictures.
+4. Write `docs/benchmarks/<module>.md` and add the sources to `REFERENCES.md`.
+5. Run `benchmarks/ui/make_index_html.py`.
+
+**Reference status (checked 2026-11-30).** The DOIs of de Vahl Davis, Dennis and Chang, Tritton, Andreassen et al., and Ferrari and Sigmund match the Crossref registry. The Andreassen compliances are read in the paper. The cavity Nusselt numbers for Ra 10^4 to 10^6 are confirmed in a later paper. The Dennis and Chang drag values are **not** confirmed. Fornberg (1980) gives more accurate values for unbounded flow (2.0001 at Re 20, 1.4980 at Re 40). `REFERENCES.md` has the full list.
+
+**Open results.** Cavity Nu at Ra 10^5 is 8 % high. Cylinder drag is 6.5 to 8 % high against Dennis and Chang. Topology compliance is about 5 % from the same-load reference. The causes are not known. Wall layers on the cylinder slab stop `simpleFoam` in the first iteration. A NACA 0012 benchmark was not run. Flutter has no benchmark.
+
+## Documentation site (GitHub Pages)
+
+- The site source is the `docs/` folder of the `staging` branch. `docs/_config.yml` sets the theme and the list of excluded files.
+- `docs/index.md` is **generated** from `README.md`. Do not edit it by hand. Run `python benchmarks/ui/make_pages_index.py` after you change the README. `tests/test_pages_site.py` fails if the two differ.
+- GitHub Pages renders the `.md` files without front matter. A relative link to a `.md` file becomes a link to the `.html` page.
+- Internal files (`HANDOVER.md`, `HANDOVER_FULL.md`, `PARALLEL_WORK.md`) are excluded from the site.
+- The file `docs/index.md` is the home page. The older guide `docs/INDEX.md` is now `docs/DOCUMENT_GUIDE.md`: Windows treats `index.md` and `INDEX.md` as one file.
 
 ---
 
@@ -1059,6 +1121,7 @@ Issue #64. Full write-up with every picture described, the steps, tables, warnin
 | circular cylinder, steady Re = 40, 0.59 M / 1.16 M cells | Cd = 1.522 (Dennis and Chang 1970) | 1.638 / 1.622 | +7.6 % / +6.5 % |
 | circular cylinder, steady Re = 20, 0.59 M / 1.15 M cells | Cd = 2.045 (Dennis and Chang 1970) | 2.188 / 2.188 | +7.0 % / +7.0 % |
 | cylinder Re = 40 in an air box twice as large, 0.59 M cells | 1.522 | 1.644 | +8.0 % (box size is not the cause) |
+| *the same runs against Fornberg 1980 (J. Fluid Mech. 98, 819-855)* | Cd = 2.0001 (Re 20), 1.4980 (Re 40) | as above | +9.4 % (Re 20); +9.3 % / +8.3 % (Re 40); +9.7 % (large box) |
 | NACA 0012, low angle of attack | Abbott and von Doenhoff; Ladson | not run (needs Re of 3e6, wall layers crash the solver on the slab models, time) | |
 
 Findings: (1) **fixed**, `tests/test_aero_low_speed.py`: below 1 m/s a body without rotors got the hover boundary (open, ambient pressure) instead of the free stream, so the flow decayed and the drag was 60 times too small
@@ -1092,3 +1155,32 @@ Materials added for the examples: `steel_textbook_210`, `aluminium_2024_t6`, `un
 **Flutter is coming soon.** `studies.STUDIES["aeroelastic_flutter"]` carries `coming_soon: True` and no examples (`examples_hidden` keeps the file names). `studies.require_available` refuses `create_project`, `set_study`, `solve` and the window's new-study and example paths with the text
 `studies.COMING_SOON_TEXT`; the start screen shows the card with *Flutter: coming soon* and no buttons; the assistant's `list_options` marks it. The code, the solver, the tests and `examples/airplane_wing.step`, `flutter_plate.step` stay. The developer switch
 `SIMWB_FLUTTER_PREVIEW=1` lifts the refusal (the flutter pipeline test uses it); it is not shown anywhere in the window.
+
+---
+
+## Appendix: physics notes (kept from the earlier README)
+
+* Heat conduction: linear tetrahedral FEM, verified against 1-D analytical solutions (tests/test_thermal.py).
+  Transient: lumped heat capacity, BDF2 time steps (first step backward Euler), energy balance including the heat
+  stored; checked against the series solution of a heated slab and an adiabatic block (tests/test_transient_domain.py).
+* Transient flow: pimpleFoam (URANS k-ω SST; forces averaged over the second half of the run) and
+  chtMultiRegionFoam, adjustable time step at Courant number 1, every saved time kept for the time slider.
+* Vibration: linear-elastic modal analysis with 10-node tetrahedra (edge nodes added to the mesher's linear tets),
+  consistent mass, shift-invert Lanczos (PARDISO, SciPy SuperLU without it). Fixed supports and added masses on
+  faces; effective modal mass per direction; modes within ±15 % of an excitation range are flagged. Verified
+  against Euler-Bernoulli cantilever and free-free beams (≤ 1 %), the cantilever effective mass (61 % in mode 1)
+  and a tip-mass Rayleigh estimate (tests/test_pipeline.py). No damping, pre-stress or contact.
+* Heatsink: steady conjugate heat transfer, second-order convection, laminar or k-ω SST chosen from the fin-channel
+  Reynolds number, narrow air gaps are detected and meshed with ≥4–10 cells across (by preset), optional contact
+  resistance between touching parts, no radiation.
+* No fan (electronics cooling, natural convection): buoyant ideal-gas air, openings at the room's hydrostatic
+  pressure (p_rgh total pressure), optional fvDOM surface-to-surface radiation (24 directions, one emissivity,
+  openings radiate like the room). Checked on a vertical 100 x 100 x 2 mm aluminium plate, 5 W, in open air:
+  CFD 61.8 °C without radiation vs 63.6 °C from the Churchill-Chu correlation; with radiation (ε 0.85)
+  46.3 vs 46.7 °C, 2.50 W convection + 2.47 W radiation; heat balance within 1.6 %.
+* Still air on solids (built-in FEM): h from Churchill-Chu (vertical, Ra·cos tilt) and the horizontal-plate
+  correlations (hot side up 0.54 Ra^¼ / 0.15 Ra^⅓, down 0.52 Ra^⅕), air properties at the film temperature,
+  iterated with radiation; matches a hand calculation of the same correlations to 0.01 K.
+* Drone: steady RANS (k-ω SST, Spalding wall function) on tetrahedra, rotors as uniform actuator disks (no swirl),
+  slipstream refinement behind each rotor, far field ≥8 spans upstream / 16 downstream; near hover the far field
+  switches to ambient total pressure.

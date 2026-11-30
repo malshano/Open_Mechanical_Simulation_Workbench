@@ -1,0 +1,11 @@
+# GitHub Pages site. Source: the docs/ folder. See "Documentation site" in TECHNICAL_MANUAL.md.
+theme: jekyll-theme-cayman
+title: Mechanical Simulation Workbench
+description: Open-source desktop simulation. Validated against published results.
+show_downloads: false
+
+# internal notes: not part of the site
+exclude:
+  - HANDOVER.md
+  - HANDOVER_FULL.md
+  - PARALLEL_WORK.md

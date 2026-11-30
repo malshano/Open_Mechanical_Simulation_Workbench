@@ -29,7 +29,9 @@ VAHLDAVIS = ("G. de Vahl Davis, 'Natural convection of air in a square cavity: a
 BLASIUS = ("H. Blasius, 'Grenzschichten in Fluessigkeiten mit kleiner Reibung', Zeitschrift fuer Mathematik und Physik 56 (1908) 1-37; "
            "H. Schlichting and K. Gersten, Boundary-Layer Theory, 9th ed. (Springer, 2017).")
 DENNIS = ("S. C. R. Dennis and G.-Z. Chang, 'Numerical solutions for steady flow past a circular cylinder at Reynolds numbers up to 100', "
-          "Journal of Fluid Mechanics 42 (1970) 471-489, doi 10.1017/S0022112070001428; wind-tunnel drag: D. J. Tritton, Journal of Fluid Mechanics 6 (1959) 547-567.")
+          "Journal of Fluid Mechanics 42 (1970) 471-489, doi 10.1017/S0022112070001428 (these two values were not confirmed against the paper). "
+          "More accurate for unbounded flow: B. Fornberg, 'A numerical study of steady viscous flow past a circular cylinder', Journal of Fluid Mechanics 98 (1980) 819-855, "
+          "doi 10.1017/S0022112080000419: Cd 2.0001 at Re 20 and 1.4980 at Re 40. Wind-tunnel drag: D. J. Tritton, Journal of Fluid Mechanics 6 (1959) 547-567.")
 
 # ------------------------------------------------------------------------------------------------------------------ face rules shared by the presets
 ROOT_X = {"type": "Plane", "normal": "-x", "at": {"x": "min"}}
@@ -245,9 +247,10 @@ def _cylinder(re_, u, cd_ref, acc):
 _cylinder(40, 0.06064, 1.522,
           "The benchmark measured Cd 7.6 % above the published value on this mesh (586,000 cells) and 6.5 % on a mesh twice as fine; a bigger air box changes it by less than "
           "0.5 point. The cylinder reads 6 to 8 % high in every run (this example, run again, gave +7.9 %: the mesh is rebuilt slightly differently each time) and the "
-          "cause is not explained, so this is an error bar of the setup, not a pass.")
+          "cause is not explained, so this is an error bar of the setup, not a pass. Against the more accurate value of Fornberg (1.4980) the same runs are 8 to 10 % high.")
 _cylinder(20, 0.03032, 2.045,
-          "The benchmark measured Cd 7.0 % above the published value on both meshes (587,000 and 1.15 million cells); the cause of the 7 % is not explained.")
+          "The benchmark measured Cd 7.0 % above the published value on both meshes (587,000 and 1.15 million cells); the cause of the 7 % is not explained. "
+          "Against the more accurate value of Fornberg (2.0001) the result is 9.4 % high.")
 
 
 # ================================================================================================================ after the solve: the result next to the literature value
