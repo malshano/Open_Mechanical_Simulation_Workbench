@@ -1079,6 +1079,34 @@ class Project:
             base = dict(q["edit"])
         return self.edit_geometry("update", op={**base, **new}, index=q["number"])
 
+    def rename_patch(self, patch, new_name: str) -> dict:
+        """Give a patch another name. Only the name changes: the geometry is not rebuilt and a condition on the patch stays on it."""
+        q = self._patch(patch)
+        new = str(new_name or "").strip()
+        if not new or len(new) > 60:
+            raise ValueError("A patch needs a name of 1 to 60 characters")
+        if new.lower() != q["name"].lower() and new.lower() in {x["name"].lower() for x in self.patches()}:
+            raise ValueError(f"A patch named '{new}' exists already: choose another name")
+        if self.busy():
+            raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
+        old = q["name"]
+        with self._lock:
+            self.data["geometry"]["edits"][q["number"] - 1]["name"] = new
+            for p_ in (self.data["geometry"].get("info") or {}).get("patches") or []:
+                if p_.get("edit") == q["number"]:
+                    p_["name"] = new
+            fs = self.faces()
+            for f in fs:
+                if f.get("patch") == old:
+                    f["patch"] = new
+            (self.geo_dir / "faces.json").write_text(json.dumps(fs))
+            for bc in self.data["bcs"]:
+                for sg in bc.get("signature") or []:
+                    if sg.get("patch") == old:
+                        sg["patch"] = new
+            self.save()
+        return self._patch(new)
+
     def remove_patch(self, patch) -> Job:
         """Take a patch away: the face it split is whole again. A condition that was on the patch is lost; one on the rest of the face stays."""
         q = self._patch(patch)

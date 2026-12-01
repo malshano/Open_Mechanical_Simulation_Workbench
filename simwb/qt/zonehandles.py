@@ -50,7 +50,7 @@ class ZoneHandles:
         p = self.rot.panel
         if p.win is None or p.win.step != "setup" or not p.engine.pid:
             return None
-        if p.axis_pick or p.sym.picking or p.sym.draft or p.active:
+        if p.axis_pick or p.sym.picking or p.sym.draft or p.active or p.patches.active():
             return None
         return self.rot.shown_zone()
 

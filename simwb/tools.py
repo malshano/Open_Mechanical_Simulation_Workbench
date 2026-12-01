@@ -449,6 +449,67 @@ def edit_geometry(pr, a):
             "notes": [n for n in pr.data.get("notes", [])[-3:] if "CAD edit" in n]}
 
 
+def _patch_result(pr, r, name=None):
+    """What the patch tools answer: the patches as they are now, the faces they made, and what was cut (plain words)."""
+    if r.get("status") != "done":
+        return {"geometry": r, "note": "Nothing was changed: the geometry is as it was before.", "patches": [_patch_view(q) for q in pr.patches()]}
+    notes = [n for n in pr.data.get("notes", [])[-4:] if " reaches over the edge" in n or "CAD edit" in n]
+    out = {"geometry": "rebuilt", "patches": [_patch_view(q) for q in pr.patches()], "notes": notes}
+    if name:
+        q = next((x for x in pr.patches() if x["name"].lower() == str(name).lower()), None)
+        if q:
+            out["patch"] = _patch_view(q)
+            out["hint"] = (f"{q['name']} is a face of its own now (face id(s) {q['faces']}). Put a condition on it with add_boundary_condition, faces={q['faces']}."
+                           if q["faces"] else "The patch has no face in the model now.")
+    return out
+
+
+def _patch_view(q):
+    return {k: q[k] for k in ("name", "shape", "on", "faces", "area_mm2", "drawn_area_mm2", "clipped", "found")}
+
+
+def list_face_patches(pr, a):
+    return {"patches": [dict(_patch_view(q), edit=q["edit"]) for q in pr.patches()]}
+
+
+def add_face_patch(pr, a):
+    """Draw a rectangle / circle / polygon on a flat face: it becomes a face of its own (the rest of the face stays a face)."""
+    keys = ("shape", "at_mm", "normal", "center_mm", "size_mm", "u", "radius_mm", "points_mm", "name", "body")
+    bad = set(a) - set(keys)
+    if bad:
+        raise ValueError(f"Unknown field(s) {sorted(bad)}. Fields: {', '.join(keys)}")
+    if "shape" not in a or "at_mm" not in a or "normal" not in a:
+        raise ValueError("A patch needs shape ('rectangle', 'circle' or 'polygon'), at_mm (a point on the face, [x, y, z] mm) and normal (the direction of the face)")
+    job = pr.add_patch(a["shape"], a["at_mm"], a["normal"], center=a.get("center_mm"), size=a.get("size_mm"), u=a.get("u"), radius_mm=a.get("radius_mm"),
+                       points=a.get("points_mm"), name=a.get("name"), body=a.get("body"))
+    name = (a.get("name") or "").strip() or None
+    r = _wait(job, 600)
+    return _patch_result(pr, r, name or (pr.patches()[-1]["name"] if r.get("status") == "done" and pr.patches() else None))
+
+
+def update_face_patch(pr, a):
+    """Move, resize, turn or rename a patch (by name or number)."""
+    if "patch" not in a:
+        raise ValueError("Say which patch: 'patch' = its name or number (list_face_patches)")
+    ch = {k: v for k, v in {"shape": a.get("shape"), "at": a.get("at_mm"), "normal": a.get("normal"), "center": a.get("center_mm"), "size": a.get("size_mm"),
+                            "u": a.get("u"), "radius_mm": a.get("radius_mm"), "points": a.get("points_mm"), "body": a.get("body")}.items() if v is not None}
+    if a.get("name") is not None and not ch:                              # (only a new name: no rebuild)
+        pr.rename_patch(a["patch"], a["name"])
+        return {"renamed": a["name"], "patches": [_patch_view(q) for q in pr.patches()]}
+    if a.get("name") is not None:
+        pr.rename_patch(a["patch"], a["name"])
+        a = dict(a, patch=a["name"])
+    r = _wait(pr.update_patch(a["patch"], **ch), 600)
+    return _patch_result(pr, r, str(a["patch"]) if not str(a["patch"]).isdigit() else None)
+
+
+def remove_face_patch(pr, a):
+    if "patch" not in a:
+        raise ValueError("Say which patch: 'patch' = its name or number (list_face_patches)")
+    r = _wait(pr.remove_patch(a["patch"]), 600)
+    return _patch_result(pr, r)
+
+
 def find_edges(pr, a):
     return pr.find_edges(body=a.get("body"), near=a.get("near_mm"), radius_mm=a.get("radius_mm"),
                          parallel=a.get("parallel"), length_mm=a.get("length_mm"), edge_type=a.get("type"),
@@ -521,6 +582,33 @@ TOOLS = [
                       "returned bodies (sizes, volume) and check them against what the user asked for. Faces get new ids: "
                       "use find_faces again before assigning boundary conditions. STEP only (not STL/OBJ).",
      {"type": "object", "properties": {"action": STR, "edit": {"type": "object"}, "number": INT}}, edit_geometry),
+    ("add_face_patch", "Draw a patch on a FLAT face: a rectangle, circle or polygon that becomes a face of its own, so a boundary condition (a load, a support, a heat "
+                       "flux ...) can go on just that part of the face. The rest of the face stays a face, and a condition that was on the whole face stays on what is left. "
+                       "Use it when the model has no face where the load or support should go (a plain block in a topology optimisation, a pad on a plate). It works the "
+                       "same in every study. Everything in mm in the frame of the 3D view. shape: 'rectangle' (center_mm [x,y,z], size_mm [width, height], optional u = "
+                       "[dx,dy,dz], the direction of the width in the plane of the face; default: along the face's up, else x), 'circle' (center_mm, radius_mm) or 'polygon' "
+                       "(points_mm: 3 or more corners [[x,y,z],...] in the plane of the face, not crossing). at_mm: ANY point on the face you mean (it chooses the face: get "
+                       "it from find_faces centroid_mm, or use a point of the shape), normal: the direction of that face (from find_faces; the sign does not matter). body: "
+                       "the part's name if two parts touch there. name: optional (default 'Patch 1', 'Patch 2' ...). A shape that reaches over the edge of the face is cut "
+                       "to the face (the answer says so); a shape that is not on the face, covers all of it, crosses itself, or is on a curved face is refused with the "
+                       "reason. The answer lists the patch's face id(s): then call add_boundary_condition with them. The geometry is rebuilt, so face ids change: call "
+                       "find_faces again for the others.",
+     {"type": "object", "properties": {"shape": STR, "at_mm": {"type": "array", "items": NUM}, "normal": {"type": "array", "items": NUM},
+                                       "center_mm": {"type": "array", "items": NUM}, "size_mm": {"type": "array", "items": NUM}, "u": {"type": "array", "items": NUM},
+                                       "radius_mm": NUM, "points_mm": {"type": "array", "items": {"type": "array", "items": NUM}}, "name": STR, "body": STR},
+      "required": ["shape", "at_mm", "normal"]}, add_face_patch),
+    ("update_face_patch", "Move, resize, turn or rename a face patch ('patch' = name or number). Give the fields to change (shape, center_mm, size_mm, u, radius_mm, "
+                          "points_mm, at_mm, normal) or just 'name' (a rename needs no rebuild). A boundary condition on the patch stays on it. Same rules and answer as "
+                          "add_face_patch.",
+     {"type": "object", "properties": {"patch": STR, "shape": STR, "at_mm": {"type": "array", "items": NUM}, "normal": {"type": "array", "items": NUM},
+                                       "center_mm": {"type": "array", "items": NUM}, "size_mm": {"type": "array", "items": NUM}, "u": {"type": "array", "items": NUM},
+                                       "radius_mm": NUM, "points_mm": {"type": "array", "items": {"type": "array", "items": NUM}}, "name": STR, "body": STR},
+      "required": ["patch"]}, update_face_patch),
+    ("remove_face_patch", "Remove a face patch ('patch' = name or number): the face it split is whole again. A condition on the patch is lost; a condition on the rest "
+                          "of the face stays (and covers the whole face again).",
+     {"type": "object", "properties": {"patch": STR}, "required": ["patch"]}, remove_face_patch),
+    ("list_face_patches", "The face patches of the model: name, shape, where, the face id(s) each made, area, and whether the drawn shape was cut to the face.",
+     {"type": "object", "properties": {}}, list_face_patches),
     ("highlight_faces", "Highlight faces in the user's 3D view (to show them what you mean).",
      {"type": "object", "properties": {"faces": FACE_LIST}, "required": ["faces"]}, highlight_faces),
     ("set_body", "Set material (id from list_options), heat generated [W] and/or display name of a solid body.",
@@ -1024,6 +1112,9 @@ How to help:
   guessing coordinates; ask the user for a dimension you cannot read from the model. Edits can be undone (remove by
   number), so try the cheap version first. Faces get new ids after an edit: find them again before setting boundary
   conditions, and tell the user which conditions need checking. A fillet that is refused needs a smaller radius.
+- A load or support on PART of a face (or on a plain block with no face for it, as in a topology optimisation): draw a face patch with add_face_patch
+  (rectangle, circle or polygon on a flat face), then put the condition on the face id it returns. It works the same in every study. Patches on curved
+  faces are not possible.
   Rotors, rotating zones, symmetry planes and mesh sizing keep their positions: re-check them after you move or delete
   the parts they belong to.
 - Physics sanity: check energy balance, Reynolds number (laminar if Re < ~2000 in fin channels), y+ and mesh

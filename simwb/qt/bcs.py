@@ -16,6 +16,7 @@ AXIS_VEC = {"+x": [1, 0, 0], "-x": [-1, 0, 0], "+y": [0, 1, 0], "-y": [0, -1, 0]
 from ..zones import colour_of as zone_colour  # noqa: E402
 
 ZONE_COLOUR, ROTOR_COLOUR, SYM_COLOUR, DRAFT_COLOUR, HEAT_COLOUR = "#9b6cff", "#ff8a00", "#4cc9f0", "#ffb703", "#fb5607"
+PATCH_COLOUR = "#b794f4"          # a face patch that carries no condition yet
 EXCHANGE = ("convection", "radiation_convection", "wall_convection", "natural_convection")
 
 
@@ -112,9 +113,16 @@ def marks(st: dict, faces: list, center, size: float, active: str | None = None,
         elif t == "pressure_outlet" or t in EXCHANGE:
             normal_arrows(ids, col, 1)
 
+    used = {f for b in st.get("bcs") or [] for f in b.get("faces") or []}
+    for q in st.get("patches") or []:                    # a patch with no condition yet: tinted and named, so it is found on the model
+        ids = [f for f in q.get("faces") or [] if f not in used]
+        for f in ids:
+            tints[f] = PATCH_COLOUR
+        c = center(ids) if ids else None
+        if c is not None:
+            labels.append({"point": c, "text": f"{q['name']}: no condition yet", "color": PATCH_COLOUR})
     info = st["geometry"].get("info") or {}
     pb = info.get("parts_bbox") or info.get("bbox")
-    used = {f for b in st.get("bcs") or [] for f in b.get("faces") or []}
     free = [f for f in faces if f["id"] not in used and f.get("kind") in ("farfield", "enclosure")]
     s = st.get("settings") or {}
     if st["study"] == "external_aero":

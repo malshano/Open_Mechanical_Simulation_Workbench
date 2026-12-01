@@ -995,6 +995,77 @@ class Control(QObject):
            "keep": (S, "+|- the side kept (add)", False), "face": (N, "flat face id (from_face)", False), "plane": (S, "plane name, id or number", False),
            "cut_parts": (B, "external flow: also delete the model beyond the plane", False)}, symmetry)
 
+        def patch(action, shape=None, face=None, at_mm=None, center_mm=None, size_mm=None, turn_deg=None, radius_mm=None, points_mm=None, numbers=None,
+                  name=None, patch=None, apply=False, wait=True, from_px=None, to_px=None, corners_px=None):
+            p = on_setup()
+            fp = p.patches
+
+            def done():
+                if wait:
+                    self.wait_idle(300)
+                    self._settle()
+                st = self.engine.state()
+                d = fp.draft
+                return {"patches": [{k: q[k] for k in ("name", "shape", "on", "faces", "area_mm2", "drawn_area_mm2", "clipped", "found")} for q in st.get("patches") or []],
+                        "draft": None if d is None else {"shape": d["shape"], "numbers": fp.values(d), "name": d.get("name"), "editing": d.get("edit"), "face": d.get("face")},
+                        "drawing": fp.drawing, "selection": list(self.win.view.selection), "status": p.status.text()}
+            if action == "draw":
+                if shape not in ("rectangle", "circle", "polygon"):
+                    raise ValueError("shape must be rectangle, circle or polygon")
+                click(f"setup.patch.shape.{shape}")
+                if from_px is not None or corners_px is not None:           # (with the mouse's own path: pixels of the 3D view)
+                    if not fp.drawing:
+                        click("setup.patch.draw")
+                    d = fp.tool_().simulate(shape, from_px, to_px, corners_px)
+                    if d is None:
+                        raise ValueError(p.status.text() or "Nothing was drawn: the press must be on a flat face of the model")
+                else:
+                    if face is None:
+                        raise ValueError("Give the flat face (its id) the patch goes on: find_faces")
+                    fp.draw_direct(shape, int(face), at_mm=at_mm, center_mm=center_mm, size_mm=size_mm, radius_mm=radius_mm, points_mm=points_mm, turn_deg=turn_deg)
+                    self._settle()
+                if name:
+                    put("setup.patch.draft.name", str(name))
+                if apply:
+                    click("setup.patch.draft.apply")
+            elif action == "numbers":
+                if fp.draft is None:
+                    raise ValueError("No patch is being drawn: draw one or edit one first")
+                for k, v in (numbers or {}).items():
+                    put(f"setup.patch.draft.f.{k}", str(v))
+                if apply:
+                    click("setup.patch.draft.apply")
+            elif action == "apply":
+                click("setup.patch.draft.apply")
+            elif action == "cancel":
+                if fp.draft is not None:
+                    click("setup.patch.draft.cancel2")
+                else:
+                    fp.cancel()
+            elif action in ("show", "edit", "remove"):
+                idx = next((i for i, q in enumerate(self.engine.state().get("patches") or []) if str(patch) in (q["name"], str(q["number"]), str(i))), None)
+                if idx is None:
+                    raise ValueError(f"No patch '{patch}'. Have: {[q['name'] for q in self.engine.state().get('patches') or []]}")
+                click(f"setup.patch.{idx}.{action}")
+            elif action == "rename":
+                idx = next((i for i, q in enumerate(self.engine.state().get("patches") or []) if str(patch) in (q["name"], str(q["number"]), str(i))), None)
+                if idx is None:
+                    raise ValueError(f"No patch '{patch}'")
+                put(f"setup.patch.{idx}.name", str(name))
+            elif action != "list":
+                raise ValueError("action must be draw, numbers, apply, cancel, show, edit, remove, rename or list")
+            return done()
+        R("setup.patch", "Face patches (Setup > Face patches): draw (shape rectangle|circle|polygon, face = a flat face id; center_mm, size_mm [w, h], turn_deg | radius_mm | "
+                         "points_mm; or the mouse's own path with from_px / to_px / corners_px in 3D view pixels; name; apply: also press Apply) | numbers (numbers: {cx, cy, cz, w, h, "
+                         "turn, radius, p0x ...} in mm; apply) | apply | cancel | show | edit | remove (patch = name or number) | rename (patch, name) | list. Apply rebuilds the "
+                         "geometry: a job (wait=true waits for it). The patch is selected afterwards, so setup.add_bc / the Add combo puts a condition on it.",
+          {"action": (S, "draw|numbers|apply|cancel|show|edit|remove|rename|list", True), "shape": (S, "rectangle|circle|polygon", False), "face": (N, "flat face id", False),
+           "at_mm": ("any", "[x, y, z] a point on the face", False), "center_mm": ("any", "[x, y, z]", False), "size_mm": ("any", "[width, height]", False),
+           "turn_deg": (N, "rectangle: turn in the plane of the face", False), "radius_mm": (N, "circle radius", False), "points_mm": ("any", "polygon corners [[x, y, z], ...]", False),
+           "numbers": ("object", "typed numbers of the card", False), "name": (S, "patch name", False), "patch": (S, "an existing patch: name or number", False),
+           "apply": (B, "press Apply too", False), "wait": (B, "wait for the rebuild (default true)", False), "from_px": ("any", "[x, y] 3D view pixels", False),
+           "to_px": ("any", "[x, y]", False), "corners_px": ("any", "polygon: [[x, y], ...] after from_px", False)}, patch)
+
         def rotors(action, index=None, radius_mm=None, thrust_N=None):
             p = on_setup()
             if action in ("detect", "add", "auto_thrust"):

@@ -150,6 +150,8 @@ class Viewport(QWidget):
         self.plane_handle = PlaneHandle(self)      # the preview of a symmetry plane and its handle (planehandle.py)
         self.handles = HandleSet(self)          # the drag handles of the 3D view: the Results step's positioning controls, the refinement regions, the rotating zones (handles.py)
         self._hset_drag = False
+        self.patch_tool = None              # the tool that draws a face patch (patchtool.py; the Setup step makes it): while it is on, a press on a face starts a shape
+        self._patch_drag = False
         self.gizmo = RotateGizmo(self)      # the rings that turn the model, its preview and the align arrow (gizmo.py)
         self._gizmo_drag = False
         self._gz = self.gizmo                # the gizmo that took the press
@@ -675,14 +677,25 @@ class Viewport(QWidget):
             self._hset_drag = True
             self.iren.SetInteractorStyle(None)
             return
+        if self.patch_tool is not None and self.patch_tool.on and self.patch_tool.press(self._press[0], self.gizmo._size()[1] - 1 - self._press[1]):       # a patch is being drawn
+            self._patch_drag = True
+            self.iren.SetInteractorStyle(None)
+            return
         i = self._label_at(*self._press) if self._label_state and self._style is not None else None
         if i is not None:                                   # a label is taken: it moves with the mouse and the camera stays where it is
             self._drag = (i, self._press, self._label_state[i]["off"], self._style)
             self.iren.SetInteractorStyle(None)
 
     def _on_key(self, obj, event):
-        """Escape while a handle is being dragged (when the window has no Esc shortcut of its own): the drag is cancelled."""
-        if self.iren.GetKeySym() == "Escape":
+        """Escape while a handle is being dragged (when the window has no Esc shortcut of its own): the drag is cancelled. While a patch is drawn: Return closes
+        a polygon, BackSpace takes the last corner back, Escape drops the shape."""
+        sym = self.iren.GetKeySym()
+        if self.patch_tool is not None and self.patch_tool.on and sym in ("Escape", "Return", "KP_Enter", "BackSpace") and self.patch_tool.key(sym):
+            self._patch_drag = False
+            if self._style is not None:
+                self.iren.SetInteractorStyle(self._style)
+            return
+        if sym == "Escape":
             self.cancel_drag()
 
     def cancel_drag(self) -> bool:
@@ -694,6 +707,8 @@ class Viewport(QWidget):
             self._gizmo_drag = False
         elif self._plane_drag and self.plane_handle.cancel():
             self._plane_drag = False
+        elif self._patch_drag and self.patch_tool is not None and self.patch_tool.cancel_drag():
+            self._patch_drag = False
         else:
             return False
         self._press = None
@@ -714,6 +729,14 @@ class Viewport(QWidget):
             self._hset_drag = False
             q = self.iren.GetEventPosition()
             self.handles.release(q[0], self.gizmo._size()[1] - 1 - q[1], bool(self.iren.GetShiftKey()))
+            if self._style is not None:
+                self.iren.SetInteractorStyle(self._style)
+            return
+        if self._patch_drag:
+            self._patch_drag = False
+            q = self.iren.GetEventPosition()
+            if self.patch_tool is not None:
+                self.patch_tool.release(q[0], self.gizmo._size()[1] - 1 - q[1], bool(self.iren.GetShiftKey()))
             if self._style is not None:
                 self.iren.SetInteractorStyle(self._style)
             return
@@ -742,6 +765,9 @@ class Viewport(QWidget):
         if self._gizmo_drag:
             self._gz.drag_to(q[0], self.gizmo._size()[1] - 1 - q[1], bool(self.iren.GetShiftKey()))
             return
+        if self._patch_drag:
+            self.patch_tool.drag_to(q[0], self.gizmo._size()[1] - 1 - q[1], bool(self.iren.GetShiftKey()))
+            return
         if self._plane_drag:
             self.plane_handle.drag_to(q[0], self.gizmo._size()[1] - 1 - q[1], bool(self.iren.GetShiftKey()))
             return
@@ -764,6 +790,8 @@ class Viewport(QWidget):
             return                                          # (over the plane's arrow: the cursor is a hand)
         if self.handles.on and self.handles.hover_at(q[0], self.gizmo._size()[1] - 1 - q[1]) is not None:
             return                                          # (over a handle of a positioning control)
+        if self.patch_tool is not None and self.patch_tool.on:
+            self.patch_tool.hover(q[0], self.gizmo._size()[1] - 1 - q[1])          # (a polygon under construction follows the pointer; the face under it is lit below)
         over = bool(self._label_state) and self._label_at(*q) is not None        # (the cursor says that a label can be dragged)
         self.iren.setCursor(Qt.SizeAllCursor) if over else self.iren.unsetCursor()
         self.hover_at(*self._to_view(q))

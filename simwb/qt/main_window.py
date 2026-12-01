@@ -630,6 +630,39 @@ class MainWindow(QMainWindow):
             self.setWindowTitle("Simulation Workbench")
             self.lbl_path.setText("No study open: File > New study, or Open")
 
+    def _patch_row(self, i: int, q: dict):
+        """The Outline's row of a patch: its name and area, and Show, Edit and Remove (the same calls as the Setup step's card)."""
+        from PySide6.QtWidgets import QHBoxLayout, QLabel, QToolButton, QWidget
+        w = QWidget()
+        row = QHBoxLayout(w)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(2)
+        lab = QLabel(f"{q['name']} · {q['area_mm2']:g} mm²" if q.get("found") else f"{q['name']} · not in the model")
+        lab.setObjectName("muted")
+        lab.setToolTip(f"{q['name']}: a patch on {q.get('on', 'a face')}")
+        row.addWidget(lab, 1)
+        for key, text, tip, fn in (("show", "◉", "Show the patch: select it in the 3D view", lambda: self._patch_do("show", q["name"])),
+                                   ("edit", "✎", "Edit the patch: its handles appear in the 3D view", lambda: self._patch_do("edit", q["name"])),
+                                   ("remove", "✕", "Remove the patch: the face is whole again", lambda: self._patch_do("remove", q["name"]))):
+            b = wid(QToolButton(), f"outline.patch.{i}.{key}")
+            b.setText(text)
+            b.setToolTip(tip)
+            b.setAccessibleName(f"{key.capitalize()} {q['name']}")
+            b.setAutoRaise(True)
+            b.setEnabled(bool(q.get("found")) or key != "show")
+            b.clicked.connect(lambda _=False, fn=fn: fn())
+            row.addWidget(b)
+        return w
+
+    def _patch_do(self, what: str, name: str):
+        """Show, Edit or Remove a patch from the Outline: the Setup step takes over (it holds the patch's tools)."""
+        self.go("setup")
+        fp = self.panels["setup"].patches
+        try:
+            {"show": fp.show_patch, "edit": fp.edit_patch, "remove": fp.remove_patch}[what](name)
+        except Exception as e:  # noqa: BLE001
+            self.panels["setup"]._fail(e)
+
     def _fill_tree(self, st):
         self.tree.clear()
         if not st:
@@ -659,6 +692,9 @@ class MainWindow(QMainWindow):
         g = node(root, f"Geometry ({len(st['body_list'])} bod{'y' if len(st['body_list']) == 1 else 'ies'})", "geometry", head=True)
         for b in st["body_list"]:
             node(g, b["name"], "geometry", detail=True)
+        for i, q in enumerate(st.get("patches") or []):        # (a patch is a face of its own: shown, edited or removed from here)
+            it = node(g, "", "setup", detail=True)
+            self.tree.setItemWidget(it, 0, self._patch_row(i, q))
         m = node(root, "Materials", "setup", head=True)
         for b in st["body_list"]:
             node(m, f"{b['name']} — {b.get('material_label') or b.get('material') or 'default'}", "setup", detail=True)

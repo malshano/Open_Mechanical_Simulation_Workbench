@@ -428,6 +428,12 @@ class Shell(QObject):
             if sp.axis_pick:
                 return ("pick", "Click a circular edge or a cylindrical face: the centre of rotation is put there", 0, "Cancel",
                         lambda: (setattr(sp, "axis_pick", None), sp.redo()), "Stop choosing the centre of rotation")
+            if sp.patches.drawing:
+                from .facepatch import DRAW_HINT
+                return ("pick", DRAW_HINT[sp.patches.shape] + " · Esc stops", 0, "Cancel", sp.patches.stop_drawing, "Stop drawing the patch")
+            if sp.patches.draft:
+                return ("pick", "Not stored: Apply / Cancel · drag the ball to move, a square-ended arrow to resize, the ring to turn · Shift snaps", 0, "Cancel",
+                        sp.patches.cancel, "Drop the patch: nothing was stored", ("Apply", sp.patches._apply_clicked, "Make the patch a face of the model"))
             if sp.sym.picking:
                 return ("pick", "Click a flat face: the symmetry plane goes through it", 0, "Cancel",
                         lambda: (setattr(sp.sym, "picking", False), sp.redo()), "Stop choosing the face for the symmetry plane")
@@ -480,7 +486,7 @@ class Shell(QObject):
 
     def _sync_hint(self):
         v = self.win.view
-        if getattr(v, "_hset_drag", False) or getattr(v, "_gizmo_drag", False) or getattr(v, "_plane_drag", False):
+        if getattr(v, "_hset_drag", False) or getattr(v, "_gizmo_drag", False) or getattr(v, "_plane_drag", False) or getattr(v, "_patch_drag", False):
             return                                           # (a handle is being dragged: the bar keeps its height, so that the picture does not move under the pointer)
         bar = self.win.view.banner
         h = self.hint()

@@ -1,0 +1,633 @@
+"""Face patches in the Setup step: draw a rectangle, circle or polygon on a flat face of the model; it becomes a face of its own (the rest of the face stays a
+face), so a support or a load can go on just that part. The same tool, in the same place, for every study that has conditions on faces.
+
+How it goes (the block "Face patches" under the Boundary conditions of the Setup step):
+  1. press "Draw a patch on a face" (the shape is chosen next to it: rectangle, circle, polygon); the face under the pointer is lit;
+  2. draw: a rectangle from corner to corner, a circle from its centre out to the rim, a polygon by clicking its corners (click the first one again to close);
+  3. the shape is a draft in the face's plane with drag handles (a ball to move it, square-ended arrows to resize it, a ring to turn it) and its numbers in
+     the card, which can be typed; nothing is stored until Apply (the card, and the bar under the 3D view); Cancel drops it;
+  4. Apply rebuilds the geometry (a background job, like a symmetry plane). The patch is then selected, so the condition of your choice can be added at once.
+The patches are listed in the card (and in the Outline under Geometry) with Show, Edit and Remove. A condition keeps its patch when the patch is edited, and
+a condition that was on the whole face stays on what is left of it.
+
+The engine is simwb.cad_edit "face_patch" (a CAD edit, replayed from the imported file at every build) and Project.add_patch / update_patch / remove_patch."""
+from __future__ import annotations
+
+import copy
+
+import numpy as np
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+
+from .. import project as P
+from . import patchgeom as G
+from . import theme
+from .forms import ParamForm, fmt_num
+from .gizmo import nice_step_mm
+from .ids import wid
+from .panels.common import FlowLayout, _h, _muted
+from .patchtool import DRAFT_COLOUR, PATCH_COLOUR, PatchHandles, PatchTool
+
+SHAPES = (("rectangle", "▭ Rectangle"), ("circle", "◯ Circle"), ("polygon", "⬠ Polygon"))
+HELP = ("Draw a rectangle, a circle or a polygon on a flat face. It becomes a face of its own, so you can put a support or a load on just that part of the face. "
+        "The rest of the face stays a face (a condition that was on the whole face stays on the rest).")
+DRAW_HINT = {"rectangle": "Drag from one corner of the patch to the opposite corner, on a flat face of the model",
+             "circle": "Press at the centre of the patch and drag out to its rim, on a flat face of the model",
+             "polygon": "Click the corners of the patch on a flat face of the model; click the first corner again (or press Enter) to close the shape"}
+
+
+def _item(active: bool = False) -> QFrame:
+    f = QFrame()
+    f.setObjectName("item")
+    f.setAttribute(Qt.WA_StyledBackground, True)
+    if active:
+        f.setProperty("active", True)
+    return f
+
+
+def _swatch(colour: str, tip: str) -> QLabel:
+    sw = QLabel("")
+    sw.setFixedSize(14, 14)
+    sw.setStyleSheet(f"background: {colour}; border: 1px solid {theme.tokens()['line_strong']}; border-radius: 3px;")
+    sw.setToolTip(tip)
+    return sw
+
+
+def _btn(text, id, tip, kind="ghostBorder") -> QPushButton:
+    b = wid(QPushButton(text), id)
+    b.setObjectName(kind)
+    b.setToolTip(tip)
+    b.setCursor(Qt.PointingHandCursor)
+    return b
+
+
+class FacePatches:
+    """The patches of the Setup panel: `shape` (what the next patch will be), `drawing` (the tool waits for a press on a face), `draft` (the shape drawn, with its
+    plane: simwb.qt.patchgeom), `waiting` (the job that makes the draft: {"job", "name", "edit"})."""
+
+    def __init__(self, panel):
+        self.panel = panel
+        self.shape = "rectangle"
+        self.drawing = False
+        self.draft: dict | None = None
+        self.waiting: dict | None = None
+        self.handles = PatchHandles(self)
+        self.tool: PatchTool | None = None
+        self.preview = None
+        self.form: ParamForm | None = None
+        self.problem: QLabel | None = None
+        self.apply_btn = None
+        self.showing = False
+        self._name_edit = None
+
+    # ------------------------------------------------------------------ the pieces around it
+    @property
+    def view(self):
+        return self.panel.view
+
+    def pr(self) -> P.Project:
+        return self.panel.engine.project()
+
+    def tool_(self) -> PatchTool | None:
+        v = self.view
+        if v is None:
+            return None
+        if getattr(v, "patch_tool", None) is None:
+            v.patch_tool = PatchTool(v, self)
+        self.tool = v.patch_tool
+        self.preview = self.tool.preview
+        return self.tool
+
+    def active(self) -> bool:
+        """A shape is being drawn or changed: the other handles of the Setup step stay away."""
+        return bool(self.drawing or self.draft)
+
+    def size(self) -> float:
+        info = (self.panel.engine.state()["geometry"].get("info") or {})
+        bb = info.get("parts_bbox") or info.get("bbox")
+        return max((bb[k + 3] - bb[k]) for k in range(3)) if bb else 0.1
+
+    @staticmethod
+    def snap_m(size: float) -> float:
+        return nice_step_mm(max(size, 1e-4)) / 1000.0
+
+    def notice(self, text: str, quiet: bool = False):
+        """A plain line for the user. quiet: only in the panel (a running count of corners), not as a toast."""
+        if not text:
+            return
+        if quiet:
+            self.panel.status.setText(text)
+            self.panel.status.setVisible(True)
+        else:
+            self.panel.say(text)
+
+    # ------------------------------------------------------------------ the faces
+    def face_for(self, fid: int, point):
+        """The plane a patch on this face lies in, or a sentence that says why this face cannot take one."""
+        pr = self.pr()
+        f = pr.face_map().get(int(fid))
+        if f is None:
+            return "That face is gone: press the face again."
+        if f.get("kind") in ("farfield", "enclosure"):
+            return "That is a wall of the air volume. Draw the patch on a face of the model."
+        if f.get("interface"):
+            return "That face is a contact between two bodies: no condition can go on it, so no patch either. Draw it on an outer face."
+        if "Plane" not in str(f.get("surface_type", "")):
+            return ("That face is curved. A patch goes on a flat face in this version: put the condition on the whole curved face, or add a flat pad "
+                    "to the model first (Geometry step).")
+        n = G.unit(f["normal"])
+        body = f.get("part")
+        if not body:
+            names = {b["id"]: b["name"] for b in self.panel.engine.state()["body_list"]}
+            owners = [names[v] for v in f.get("volumes") or [] if v in names]
+            body = owners[0] if len(owners) == 1 else None
+        p = np.asarray(point, float)
+        return {"n": n.tolist(), "p0": p.tolist(), "at": p.tolist(), "body": body, "face": int(fid)}
+
+    def plane_resolver(self, d: dict):
+        """The function a handle uses to follow the pointer on the face's plane: (x, y) in device pixels -> a point, or None."""
+        n, p0 = np.asarray(d["n"], float), np.asarray(d["p0"], float)
+
+        def resolve(x, y):
+            o, dr = self.view.gizmo.ray(x, y)
+            return G.ray_plane(o, dr, n, p0)
+        return resolve
+
+    # ------------------------------------------------------------------ drawing
+    def start(self, shape: str | None = None):
+        """The tool is on: a press on a flat face starts the shape."""
+        if self.waiting and self.waiting["job"].status == "running":
+            raise ValueError("Wait: the geometry is being rebuilt")
+        tool = self.tool_()
+        if tool is None:
+            raise ValueError("Open a study first")
+        self.shape = shape or self.shape
+        self.draft = None
+        self.handles.base = None
+        self.drawing = True
+        self.panel.active = None
+        self.panel.axis_pick = None
+        self.panel.sym.picking = False
+        self.panel.sym.draft = None
+        self.view.set_selection([])
+        self.panel.last_selection = []
+        tool.begin(self.shape)
+        self.hide_handles()
+        self.panel.say(DRAW_HINT[self.shape] + ". Esc stops.")
+        self.panel.redo()
+
+    def stop_drawing(self):
+        tool = self.tool_()
+        if tool is not None:
+            tool.stop()
+        self.drawing = False
+        self.panel.redo()
+
+    def draw_direct(self, shape: str, face: int, at_mm=None, center_mm=None, size_mm=None, radius_mm=None, points_mm=None, turn_deg=None):
+        """The draft of a shape given in numbers (the control layer and the assistant): the same end as drawing with the mouse (drawn). Lengths in mm in model
+        coordinates; the centre is the face's own centre unless given; a size or radius is a quarter of the face by default."""
+        pr = self.pr()
+        f = pr.face_map().get(int(face))
+        if f is None:
+            raise ValueError(f"Face {face} does not exist")
+        mm = lambda v: np.asarray(v, float) / 1000.0  # noqa: E731
+        plane = self.face_for(int(face), mm(at_mm) if at_mm is not None else f["centroid"])
+        if isinstance(plane, str):
+            raise ValueError(plane)
+        n = np.asarray(plane["n"], float)
+        p0 = np.asarray(plane["p0"], float)
+        base = {"n": plane["n"], "p0": plane["p0"], "at": plane["at"], "body": plane["body"], "face": plane["face"], "shape": shape}
+        c = G.on_plane(mm(center_mm) if center_mm is not None else np.asarray(f["centroid"], float), n, p0)
+        ext = float(max(f["bbox"][k + 3] - f["bbox"][k] for k in range(3)))
+        if shape == "rectangle":
+            size = np.asarray(size_mm if size_mm is not None else [250.0 * ext, 250.0 * ext], float) / 1000.0
+            d = {**base, "center": c.tolist(), "w": float(size[0]), "h": float(size[1]), "u": G.u_from_angle(n, float(turn_deg or 0.0)).tolist()}
+        elif shape == "circle":
+            d = {**base, "center": c.tolist(), "radius": float(radius_mm if radius_mm is not None else 125.0 * ext) / 1000.0, "u": G.frame(n)[0].tolist()}
+        elif shape == "polygon":
+            if not points_mm or len(points_mm) < 3:
+                raise ValueError("A polygon needs at least 3 corners: points_mm = [[x, y, z], ...]")
+            d = {**base, "points": [G.on_plane(mm(q), n, p0).tolist() for q in points_mm], "closed": True}
+        else:
+            raise ValueError("A patch is a rectangle, a circle or a polygon")
+        self.drawn(d)
+        return self.draft
+
+    def drawn(self, d: dict):
+        """The tool finished a shape: it is the draft now, with handles and numbers."""
+        tool = self.tool_()
+        if tool is not None:
+            tool.stop()
+        self.drawing = False
+        d = copy.deepcopy(d)
+        d["name"] = self.free_name()
+        d["edit"] = None
+        self.draft = d
+        self.panel.say("Move, resize or turn the patch with its handles, or type its numbers; then press Apply. Nothing is stored until Apply.")
+        self.panel.redo()
+
+    def shape_dragged(self, d: dict):
+        """The tool drags a shape out: say how big it is (the preview itself is drawn by the tool)."""
+        size = (f"{fmt_num(round(d['w'] * 1000, 2))} x {fmt_num(round(d['h'] * 1000, 2))} mm" if d["shape"] == "rectangle"
+                else f"radius {fmt_num(round(d['radius'] * 1000, 2))} mm")
+        self.notice(f"{d['shape'].capitalize()}: {size}", quiet=True)
+
+    def free_name(self) -> str:
+        have = {p["name"].lower() for p in self.panel.engine.state().get("patches") or []}
+        k = 1
+        while f"patch {k}" in have:
+            k += 1
+        return f"Patch {k}"
+
+    # ------------------------------------------------------------------ the draft
+    def set_draft(self, d: dict, text: str, final: bool):
+        """The draft changed (a handle, a typed number): the drawing, the numbers and the line in the corner follow; nothing is stored."""
+        self.draft = d
+        self.show_preview()
+        self.show_numbers()
+        self.view.handles.label(None if final else text)
+        self.view.handles.set(self.handles.specs(d))
+        self.update_problem()
+
+    def show_preview(self):
+        tool = self.tool_()
+        if tool is None:
+            return
+        if self.draft:
+            tool.preview.show([(self.draft, DRAFT_COLOUR, True)])
+
+    def show(self):
+        """Draw what the patches have in the 3D view now (called after every drawing of the Setup step): the draft with its handles."""
+        v = self.view
+        if v is None:
+            return
+        if self.draft and self.panel.win is not None and self.panel.win.step == "setup" and self.panel.engine.pid:
+            self.tool_()
+            self.show_preview()
+            v.handles.set(self.handles.specs(self.draft))
+            self.showing = True
+        else:
+            was = self.showing
+            self.hide_handles()
+            tool = self.tool_()
+            if was and tool is not None:
+                tool.preview.clear()
+
+    def hide_handles(self):
+        v = self.view
+        if self.showing and v is not None:
+            v.handles.clear()
+            v.handles.label(None)
+        self.showing = False
+
+    def hide(self):
+        """The Setup step is left: the tool is put away and the shape is dropped (it was never stored)."""
+        tool = self.tool_() if self.view is not None else None
+        if tool is not None:
+            tool.stop()
+        self.drawing = False
+        self.draft = None
+        self.hide_handles()
+
+    def cancel(self):
+        """Drop the draft (or stop drawing)."""
+        if self.waiting and self.waiting["job"].status == "running":
+            return
+        had = self.draft is not None
+        tool = self.tool_()
+        if tool is not None:
+            tool.stop()
+        self.drawing = False
+        self.draft = None
+        self.waiting = None
+        self.hide_handles()
+        if tool is not None:
+            tool.preview.clear()
+        if had:
+            self.panel.say("The patch was dropped: nothing was stored.")
+        self.panel.redo()
+
+    # ------------------------------------------------------------------ Apply
+    def apply(self):
+        d = self.draft
+        if d is None:
+            raise ValueError("There is no patch to apply: draw one first (Draw a patch on a face)")
+        why = G.valid(d)
+        if why:
+            raise ValueError(why)
+        if self.waiting and self.waiting["job"].status == "running":
+            raise ValueError("Wait: the geometry is being rebuilt")
+        name = (self._name_edit.text().strip() if self._name_edit is not None else "") or d.get("name") or self.free_name()
+        d["name"] = name
+        args = G.to_args(d)
+        pr = self.pr()
+        if d.get("edit"):
+            keep = {k: v for k, v in args.items() if k != "name"}
+            job = pr.update_patch(d["edit"], **keep)
+        else:
+            job = pr.add_patch(name=name, **{k: v for k, v in args.items() if k != "name"})
+        self.waiting = {"job": job, "name": name, "edit": bool(d.get("edit"))}
+        self.panel.say(f"Making {name}: the geometry is being rebuilt…")
+        self.panel.redo()
+        return job
+
+    def after_job(self):
+        """Called after every change of the project: the job that makes the patch is done (the patch is selected so a condition can go on it at once) or failed
+        (the shape stays, so it can be changed)."""
+        w = self.waiting
+        if not w or w["job"].status == "running":
+            return
+        self.waiting = None
+        job = w["job"]
+        if job.status != "done":
+            msg = str(job.error or "the geometry could not be rebuilt").strip()
+            self.panel.say(f"The patch could not be made: {msg}" if not msg.lower().startswith("the patch") else msg)
+            return
+        self.draft = None
+        self.hide_handles()
+        tool = self.tool_()
+        if tool is not None:
+            tool.preview.clear()
+        ids = self.faces_of(w["name"])
+        if ids:
+            self.panel.last_selection = list(ids)
+            self.view.set_selection(ids)
+        notes = [n for n in (self.pr().data.get("notes") or [])[-3:] if n.startswith(w["name"] + " ")]
+        self.panel.say((f"{w['name']} changed." if w["edit"] else f"{w['name']} is a face now and it is selected: choose the condition to put on it (Add boundary condition).")
+                       + (" " + notes[-1] if notes else ""))
+
+    def faces_of(self, name: str) -> list:
+        for q in self.panel.engine.state().get("patches") or []:
+            if q["name"].lower() == str(name).lower():
+                return list(q["faces"])
+        return []
+
+    # ------------------------------------------------------------------ the patches that exist
+    def show_patch(self, name: str):
+        """Select the faces of the patch in the 3D view (and look at the Setup step)."""
+        ids = self.faces_of(name)
+        if not ids:
+            raise ValueError(f"The patch '{name}' has no face in the geometry now (the model changed after it was drawn): remove it and draw it again")
+        self.panel.active = None
+        self.panel.last_selection = list(ids)
+        self.view.set_selection(ids)
+        self.panel.say(f"{name} is selected in the 3D view.")
+        return ids
+
+    def edit_patch(self, name: str):
+        q = next((p for p in self.panel.engine.state().get("patches") or [] if p["name"].lower() == str(name).lower()), None)
+        if q is None:
+            raise ValueError(f"There is no patch '{name}'")
+        tool = self.tool_()
+        if tool is not None:
+            tool.stop()
+        self.drawing = False
+        self.panel.active = None
+        d = G.from_edit(q["edit"], (q["faces"] or [None])[0])
+        d["edit"] = q["name"]
+        d["name"] = q["name"]
+        self.draft = d
+        self.panel.say(f"Editing {q['name']}: move, resize or turn it with its handles, or type its numbers; then press Apply.")
+        self.panel.redo()
+
+    def remove_patch(self, name: str):
+        job = self.pr().remove_patch(name)
+        self.waiting = {"job": job, "name": name, "edit": True, "removing": True}
+        self.panel.say(f"Removing {name}: the face is whole again.")
+        self.panel.redo()
+        return job
+
+    def rename_patch(self, name: str, new: str):
+        self.pr().rename_patch(name, new)
+        self.panel.engine.changed.emit()
+
+    # ------------------------------------------------------------------ the numbers of the card
+    def keys(self, d: dict) -> list:
+        if d["shape"] == "rectangle":
+            return ["cx", "cy", "cz", "w", "h", "turn"]
+        if d["shape"] == "circle":
+            return ["cx", "cy", "cz", "radius"]
+        return [f"p{i}{a}" for i in range(len(d["points"])) for a in "xyz"]
+
+    def values(self, d: dict) -> dict:
+        m = lambda v: round(float(v) * 1000.0, 3)  # noqa: E731
+        out = {}
+        if d["shape"] in ("rectangle", "circle"):
+            c = d["center"]
+            out.update(cx=m(c[0]), cy=m(c[1]), cz=m(c[2]))
+            if d["shape"] == "rectangle":
+                out.update(w=m(d["w"]), h=m(d["h"]), turn=round(G.angle_deg(d), 2))
+            else:
+                out.update(radius=m(d["radius"]))
+        else:
+            for i, p in enumerate(d["points"]):
+                out.update({f"p{i}x": m(p[0]), f"p{i}y": m(p[1]), f"p{i}z": m(p[2])})
+        return out
+
+    def params(self, d: dict) -> list:
+        axis = "xyz"
+        p = lambda k, label, unit="mm", help="": {"key": k, "label": label, "unit": unit, "default": 0.0, **({"help": help} if help else {})}  # noqa: E731
+        if d["shape"] == "rectangle":
+            return [p("cx", "Centre x"), p("cy", "Centre y"), p("cz", "Centre z"),
+                    p("w", "Width", help="The side along the arrow's direction before it is turned"), p("h", "Height"),
+                    p("turn", "Turn", "°", "How far the rectangle is turned in the plane of the face (positive: right-handed about the face's normal)")]
+        if d["shape"] == "circle":
+            return [p("cx", "Centre x"), p("cy", "Centre y"), p("cz", "Centre z"), p("radius", "Radius")]
+        return [p(f"p{i}{a}", f"Corner {i + 1} {a}") for i in range(len(d["points"])) for a in axis]
+
+    def typed(self, key: str, val):
+        """A number of the card was typed: the draft follows (a coordinate off the face is brought back onto its plane)."""
+        d = copy.deepcopy(self.draft)
+        if d is None:
+            return
+        n, p0 = np.asarray(d["n"], float), np.asarray(d["p0"], float)
+        v = float(val) / 1000.0
+        if key in ("cx", "cy", "cz"):
+            c = list(d["center"])
+            c["xyz".index(key[1])] = v
+            d["center"] = G.on_plane(c, n, p0).tolist()
+        elif key == "w":
+            d["w"] = max(v, 0.0)
+        elif key == "h":
+            d["h"] = max(v, 0.0)
+        elif key == "radius":
+            d["radius"] = max(v, 0.0)
+        elif key == "turn":
+            d["u"] = G.u_from_angle(n, float(val)).tolist()
+        elif key.startswith("p") and key[-1] in "xyz":
+            i = int(key[1:-1])
+            pt = list(d["points"][i])
+            pt["xyz".index(key[-1])] = v
+            d["points"][i] = G.on_plane(pt, n, p0).tolist()
+        self.set_draft(d, "", True)
+
+    def show_numbers(self):
+        f = self.form
+        if f is None or self.draft is None:
+            return
+        for k, v in self.values(self.draft).items():
+            f.show_value(k, v, force=True)
+
+    def update_problem(self):
+        why = G.valid(self.draft) if self.draft else None
+        if self.problem is not None:
+            try:
+                self.problem.setText(why or "")
+                self.problem.setVisible(bool(why))
+            except RuntimeError:
+                self.problem = None
+        if self.apply_btn is not None:
+            try:
+                self.apply_btn.setEnabled(not why and not self._busy())
+            except RuntimeError:
+                self.apply_btn = None
+
+    def _busy(self) -> bool:
+        return bool(self.waiting and self.waiting["job"].status == "running") or self.pr().busy()
+
+    # ------------------------------------------------------------------ the block of the panel
+    def sig(self):
+        return (self.shape, self.drawing, self.draft, bool(self.waiting))
+
+    def build(self, st, busy: bool) -> list:
+        out = []
+        out.append(_h("Face patches"))
+        out.append(_muted(HELP))
+        why_busy = "A job is running: wait until it has finished" if busy else ""
+        row = QWidget()
+        hl = FlowLayout(row)
+        db = _btn("Draw a patch on a face", "setup.patch.draw", why_busy or "Draw a rectangle, circle or polygon on a flat face of the model: it becomes a face of its own, "
+                                                                     "and a condition can go on it. Press it, then draw on the model.")
+        db.setCheckable(True)
+        db.setObjectName("toggle")
+        db.setChecked(self.drawing)
+        db.setEnabled(not busy)
+        db.toggled.connect(lambda on: self.start() if on and not self.drawing else (self.stop_drawing() if not on and self.drawing else None))
+        hl.addWidget(db)
+        for key, label in SHAPES:
+            b = _btn(label, f"setup.patch.shape.{key}", why_busy or {"rectangle": "Drag from corner to corner", "circle": "Drag from the centre out to the rim",
+                                                                  "polygon": "Click the corners; click the first one again to close"}[key])
+            b.setCheckable(True)
+            b.setObjectName("toggle")
+            b.setChecked(self.shape == key)
+            b.setEnabled(not busy)
+            b.clicked.connect(lambda _=False, k=key: self.choose_shape(k))
+            hl.addWidget(b)
+        out.append(row)
+        if self.drawing:
+            out.append(wid(_muted(DRAW_HINT[self.shape] + ". The face under the pointer is lit. Esc stops."), "setup.patch.hint"))
+        if self.draft:
+            out.append(self._draft_card(busy))
+        patches = st.get("patches") or []
+        bc_of = {f: b["name"] for b in st.get("bcs") or [] for f in b.get("faces") or []}
+        for i, q in enumerate(patches):
+            out.append(self._patch_card(i, q, bc_of, busy))
+        if not patches and not self.draft and not self.drawing:
+            out.append(_muted("No patches yet. A patch is the way to put a load or a support on part of a face, for example on a plain block in a topology optimisation."))
+        return out
+
+    def choose_shape(self, key: str):
+        self.shape = key
+        if self.drawing:
+            self.start(key)
+        else:
+            self.panel.redo()
+
+    def _draft_card(self, busy: bool):
+        d = self.draft
+        card = _item(active=True)
+        v = QVBoxLayout(card)
+        v.setContentsMargins(10, 8, 10, 8)
+        v.setSpacing(6)
+        head = QHBoxLayout()
+        head.addWidget(_swatch(DRAFT_COLOUR, "The patch being drawn (not stored yet): drawn in the 3D view"))
+        nm = wid(QLineEdit(d.get("name") or self.free_name()), "setup.patch.draft.name")
+        nm.setToolTip("The name of the patch")
+        nm.editingFinished.connect(lambda w=nm: self.draft.update(name=w.text().strip() or self.draft.get("name")) if self.draft else None)
+        self._name_edit = nm
+        head.addWidget(nm, 1)
+        x = _btn("✕", "setup.patch.draft.cancel", "Drop this patch: nothing is stored", "ghost")
+        x.setAccessibleName("Drop the patch")
+        x.clicked.connect(self.cancel)
+        head.addWidget(x)
+        v.addLayout(head)
+        what = {"rectangle": "rectangle", "circle": "circle", "polygon": "polygon"}[d["shape"]]
+        v.addWidget(wid(_muted(f"A {what} on the {'face' if not d.get('face') else 'face ' + str(d['face'])}. It is the amber shape in the 3D view: drag the ball to move it"
+                               + (", the square-ended arrows to resize it, the ring to turn it" if d["shape"] == "rectangle" else
+                                  ", the square-ended arrow to change the radius" if d["shape"] == "circle" else ", the balls on the corners to move them, the ring to turn it")
+                               + ". Hold Shift for round steps. Or type the numbers. Part of the shape beyond the face is cut off."), "setup.patch.draft.what"))
+        self.form = ParamForm(self.params(d), self.values(d), "setup.patch.draft.f")
+        self.form.changed.connect(self.typed)
+        n = G.unit(d["n"])
+        a = int(np.argmax(np.abs(n)))
+        if abs(n[a]) > 0.9999 and d["shape"] != "polygon":                      # (a face across an axis: that coordinate is the face's own)
+            key = "c" + "xyz"[a]
+            if key in self.form.rows:
+                self.form.rows[key][1].setEnabled(False)
+                self.form.rows[key][1].setToolTip(f"On the face: the {'xyz'[a]} coordinate of the face")
+        v.addWidget(self.form)
+        self.problem = wid(_muted(G.valid(d) or ""), "setup.patch.draft.problem")
+        self.problem.setVisible(bool(G.valid(d)))
+        v.addWidget(self.problem)
+        br = QHBoxLayout()
+        ap = _btn("Apply", "setup.patch.draft.apply", "A job is running: wait until it has finished" if busy else "Make the patch a face of the model (the geometry is rebuilt: a few seconds)",
+                  "primary")
+        ap.setEnabled(not busy and not G.valid(d))
+        ap.clicked.connect(self._apply_clicked)
+        self.apply_btn = ap
+        br.addWidget(ap, 1)
+        ca = _btn("Cancel", "setup.patch.draft.cancel2", "Drop this patch: nothing is stored")
+        ca.clicked.connect(self.cancel)
+        br.addWidget(ca)
+        v.addLayout(br)
+        return card
+
+    def _apply_clicked(self):
+        try:
+            self.apply()
+        except Exception as e:  # noqa: BLE001
+            self.panel._fail(e)
+
+    def _patch_card(self, i: int, q: dict, bc_of: dict, busy: bool):
+        card = _item()
+        wid(card, f"setup.patch.{i}.card")
+        v = QVBoxLayout(card)
+        v.setContentsMargins(10, 8, 10, 8)
+        v.setSpacing(4)
+        head = QHBoxLayout()
+        head.addWidget(_swatch(PATCH_COLOUR, "A patch: a face of its own"))
+        nm = wid(QLineEdit(q["name"]), f"setup.patch.{i}.name")
+        nm.setToolTip("Rename this patch (no rebuild; the condition on it stays)")
+        nm.editingFinished.connect(lambda w=nm, old=q["name"]: self._rename(old, w.text()) if w.text().strip() and w.text().strip() != old else None)
+        head.addWidget(nm, 1)
+        v.addLayout(head)
+        cond = sorted({bc_of[f] for f in q["faces"] if f in bc_of})
+        txt = (f"{q['on'].capitalize()} · {q['area_mm2']:g} mm² · " + ("carries " + ", ".join(cond) if cond else "no condition yet")) if q["found"] else \
+            "Its face is not in the model now (the model was changed after it was drawn): remove it and draw it again"
+        v.addWidget(wid(_muted(txt + (" · cut to the face" if q.get("clipped") else "")), f"setup.patch.{i}.info"))
+        row = QHBoxLayout()
+        why = "A job is running: wait until it has finished" if busy else ""
+        sh = _btn("Show", f"setup.patch.{i}.show", "Select the patch in the 3D view (then add a condition to it)")
+        sh.setEnabled(q["found"])
+        sh.clicked.connect(lambda _=False, n=q["name"]: self._safe(lambda: self.show_patch(n)))
+        row.addWidget(sh)
+        ed = _btn("Edit", f"setup.patch.{i}.edit", why or "Move, resize or turn the patch: its handles appear in the 3D view")
+        ed.setEnabled(not busy)
+        ed.clicked.connect(lambda _=False, n=q["name"]: self._safe(lambda: self.edit_patch(n)))
+        row.addWidget(ed)
+        rm = _btn("Remove", f"setup.patch.{i}.remove", why or "Take the patch away: the face is whole again (a condition on the patch is lost)", "ghost")
+        rm.setEnabled(not busy)
+        rm.clicked.connect(lambda _=False, n=q["name"]: self._safe(lambda: self.remove_patch(n)))
+        row.addWidget(rm)
+        row.addStretch(1)
+        v.addLayout(row)
+        return card
+
+    def _rename(self, old: str, new: str):
+        self._safe(lambda: self.rename_patch(old, new.strip()))
+
+    def _safe(self, fn):
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001
+            self.panel._fail(e)

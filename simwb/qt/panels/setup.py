@@ -17,6 +17,7 @@ from .. import bcs as bcmarks
 from .. import benchmarkui, materialsui, mode, theme
 from .. import rotors as rotmod
 from .. import symmetry as symmod
+from ..facepatch import FacePatches
 from ..forms import ParamForm, fmt_num
 from ..ids import wid
 from .common import ClickLabel, Section, _h, _muted, _Panel, clear_layout
@@ -49,6 +50,7 @@ class SetupPanel(_Panel):
         self.axis_pick: tuple | None = None     # ('rotor' | 'zone', index) while a centre of rotation is picked on the model
         self.sym = symmod.Symmetry(self)
         self.rot = rotmod.Rotors(self)
+        self.patches = FacePatches(self)
         self.status = wid(_muted(""), "setup.status")         # what the last action did (or why it could not), until the next one
         self.status.setVisible(False)
         self.v.addWidget(self.status)
@@ -81,6 +83,7 @@ class SetupPanel(_Panel):
         self.draw_marks()
 
     def left(self):
+        self.patches.hide()
         self.rot.stop_preview()
         self.view.set_pick_mode(None)
         self.view.set_selection([])
@@ -133,6 +136,7 @@ class SetupPanel(_Panel):
         if self.win is None or self.win.step != "setup" or not self.engine.pid:
             return
         self.sym.show_preview()
+        self.patches.show()
         st = self.engine.state()
         info = (st["geometry"].get("info") or {})
         bb = info.get("parts_bbox") or info.get("bbox")
@@ -155,11 +159,12 @@ class SetupPanel(_Panel):
     def refresh(self, st):
         if not st:
             return
+        self.patches.after_job()
         hidden = sorted(self.win.hidden_bodies) if self.win is not None else []
         busy = self.engine.project().busy()
         sig = json.dumps([st["study"], st.get("bcs"), [(b["id"], b["name"], b.get("material"), b.get("material_is_default"), b.get("heat_W"))
                           for b in st["body_list"]], st.get("settings"), st.get("checks"), self.active, theme.effective(), hidden,
-                          st.get("symmetry"), st.get("rotors"), (st.get("benchmark") or {}).get("example"), st.get("moving_zones"), (st.get("domain") or {}).get("enclosure_mode"),
+                          st.get("symmetry"), st.get("rotors"), st.get("patches"), self.patches.sig(), (st.get("benchmark") or {}).get("example"), st.get("moving_zones"), (st.get("domain") or {}).get("enclosure_mode"),
                           st["geometry"].get("updated"), busy, self.sym.draft, self.sym.picking, self.axis_pick, self.rot.oblique, self.rot.handle_zone, materials.VERSION],
                          default=str, sort_keys=True) + str(mode.simple())
         if sig == self._sig:
@@ -438,6 +443,8 @@ class SetupPanel(_Panel):
         if not (st.get("bcs") or []):
             self.holder.addWidget(_muted("Select faces in the 3D view first (click; Ctrl adds), then choose the type here: the condition takes the "
                                          "selected faces. Faces with no condition take the study's default."))
+        for w in self.patches.build(st, self.engine.project().busy()):          # (a condition on part of a face: draw a patch on it first)
+            self.holder.addWidget(w)
 
     def _add_from_combo(self, combo):
         key = combo.currentData()
