@@ -72,6 +72,7 @@ Main functions:
 - Import STEP, STL, and OBJ files.
 - Mesh with gmsh. A mesh advisor scores the mesh. The memory planner shows the cell count before you mesh.
 - Set conditions by clicking faces. The application draws each condition on the model.
+- Draw a patch (rectangle, circle, or polygon) on a flat face to put a condition on part of a face.
 - Use symmetry planes to solve half of the model.
 - Read results as colour plots, probes, tables, and a report. Export to HTML, CSV, and VTK (ParaView).
 - Save and open studies.

@@ -8,12 +8,12 @@ The seventh test version. You can now draw a face on a face. (The version number
   The patch is selected afterwards, so you can add the condition at once. It is the same tool in every study with face conditions. The patches are listed under Geometry in the Outline, with Show, Edit and Remove.
   The assistant can make them too (`add_face_patch`). A condition on the whole face stays on the rest of the face. On a plain block the first line of the Setup panel, the "Missing: add a load" messages and the hint under the 3D view point to the tool.
 - A patch is refused in plain words on a face that two bodies share, over another patch (the message names it), and on a curved face. A flat face made by scaling the model takes a patch. A patch much smaller than the mesh cells gets a warning (also in the mesh estimate).
-- **Topology optimisation of a plain block.** Draw the load patch on the top and the support patch at the bottom edge. Checked against the half MBB benchmark whose STEP file has these patches in it, five times (the mesher makes a slightly different mesh each time): the compliance differs from that example by -0.08 to +0.40 % (mean +0.10 %). Both are about 2.2 % below the 189.1 that the paper prints for its own mesh and filter.
+- **Topology optimisation of a plain block.** Draw the load patch on the top and the support patch at the bottom edge. Checked against the half MBB benchmark whose STEP file has these patches in it, five times (the mesher makes a slightly different mesh each time): the compliance differs from that example by -0.08 to +0.65 % over seven runs (mean about +0.15 %). Both are about 2.2 % below the 189.1 that the paper prints for its own mesh and filter.
 
 ## Known limits of this change
 - A patch goes on a flat face. Curved faces are refused (put the condition on the whole face, or add a flat pad). A patch lies on one face: the part beyond the edge is cut off and a note says so.
 - A patch cannot go on a face that two bodies share, on a wall of the air volume, or over another patch.
-- A polygon cannot get more or fewer corners after it is drawn. A patch that was drawn before a `mirror` edit of its body is not found any more after it (its condition goes with it).
+- A polygon cannot get more or fewer corners after it is drawn. A patch that was drawn before a `mirror` edit of its body is not found any more after it (its condition goes with it). A model that was scaled by different factors in x, y and z cannot be turned after a patch is drawn: the turn is refused and nothing changes. Scale evenly, or turn first.
 - Tried on blocks, a rod, two bodies and the heated-cavity plate; not tried on large imported assemblies. The scripted mouse of the native-window run does not move the pointer over the 3D view (no hover events), so the lit face under the pointer was checked through the view's own hover call, not with the mouse.
 
 # Version 0.4.0 beta 6
