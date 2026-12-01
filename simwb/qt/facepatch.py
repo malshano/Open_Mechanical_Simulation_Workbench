@@ -28,7 +28,7 @@ from .ids import wid
 from .panels.common import ClickLabel, _h, _muted
 from .patchtool import DRAFT_COLOUR, PATCH_COLOUR, PatchHandles, PatchTool
 
-SHAPES = (("rectangle", "▭ Rectangle"), ("circle", "◯ Circle"), ("polygon", "⬠ Polygon"))
+SHAPES = (("rectangle", "Rectangle"), ("circle", "Circle"), ("polygon", "Polygon"))
 HELP = ("Draw a rectangle, a circle or a polygon on a flat face. It becomes a face of its own, so you can put a support or a load on just that part of the face. "
         "The rest of the face stays a face (a condition that was on the whole face stays on the rest).")
 DRAW_HINT = {"rectangle": "Drag from one corner of the patch to the opposite corner, on a flat face of the model",
@@ -534,6 +534,7 @@ class FacePatches:
             return None
         lab = ClickLabel("No face where the load or the support goes? Draw a patch on a face.")
         lab.setObjectName("link")
+        lab.setStyleSheet(f"color: {theme.tokens().get('accent_text', theme.tokens()['ink'])}; text-decoration: underline;")      # (it looks like what it is: a link)
         wid(lab, "setup.patch.link")
         lab.setToolTip("A rectangle, circle or polygon drawn on a flat face becomes a face of its own: a condition can go on it. Press here, then draw on the model.")
         lab.clicked.connect(lambda: self._safe(lambda: self.start()))
