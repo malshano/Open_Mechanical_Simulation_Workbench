@@ -16,8 +16,8 @@ from __future__ import annotations
 import copy
 
 import numpy as np
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from .. import project as P
 from . import patchgeom as G
@@ -71,6 +71,8 @@ class FacePatches:
         self.drawing = False
         self.draft: dict | None = None
         self.waiting: dict | None = None
+        self._reveal = False
+        self._card = None
         self.handles = PatchHandles(self)
         self.tool: PatchTool | None = None
         self.preview = None
@@ -112,7 +114,8 @@ class FacePatches:
         return nice_step_mm(max(size, 1e-4)) / 1000.0
 
     def notice(self, text: str, quiet: bool = False):
-        """A plain line for the user. quiet: only in the panel (a running count of corners), not as a toast."""
+        """A plain line for the user. quiet: only in the panel (guidance: what to do next, a running count of corners), not as a toast; the rest (an outcome, a
+        refusal) is also a toast."""
         if not text:
             return
         if quiet:
@@ -120,6 +123,10 @@ class FacePatches:
             self.panel.status.setVisible(True)
         else:
             self.panel.say(text)
+
+    def reveal(self):
+        """Scroll the panel to the patch block (the card of the shape being drawn, or the Draw button) so that its numbers and buttons are in view."""
+        self._reveal = True
 
     # ------------------------------------------------------------------ the faces
     def face_for(self, fid: int, point):
@@ -173,7 +180,8 @@ class FacePatches:
         self.panel.last_selection = []
         tool.begin(self.shape)
         self.hide_handles()
-        self.panel.say(DRAW_HINT[self.shape] + ". Esc stops.")
+        self.notice(DRAW_HINT[self.shape] + ". Esc stops.", quiet=True)
+        self.reveal()
         self.panel.redo()
 
     def stop_drawing(self):
@@ -223,7 +231,8 @@ class FacePatches:
         d["name"] = self.free_name()
         d["edit"] = None
         self.draft = d
-        self.panel.say("Move, resize or turn the patch with its handles, or type its numbers; then press Apply. Nothing is stored until Apply.")
+        self.notice("Move, resize or turn the patch with its handles, or type its numbers; then press Apply. Nothing is stored until Apply.", quiet=True)
+        self.reveal()
         self.panel.redo()
 
     def shape_dragged(self, d: dict):
@@ -327,7 +336,7 @@ class FacePatches:
         else:
             job = pr.add_patch(name=name, **{k: v for k, v in args.items() if k != "name"})
         self.waiting = {"job": job, "name": name, "edit": bool(d.get("edit"))}
-        self.panel.say(f"Making {name}: the geometry is being rebuilt…")
+        self.notice(f"Making {name}: the geometry is being rebuilt…", quiet=True)
         self.panel.redo()
         return job
 
@@ -371,7 +380,7 @@ class FacePatches:
         self.panel.active = None
         self.panel.last_selection = list(ids)
         self.view.set_selection(ids)
-        self.panel.say(f"{name} is selected in the 3D view.")
+        self.notice(f"{name} is selected in the 3D view.", quiet=True)
         return ids
 
     def edit_patch(self, name: str):
@@ -387,13 +396,14 @@ class FacePatches:
         d["edit"] = q["name"]
         d["name"] = q["name"]
         self.draft = d
-        self.panel.say(f"Editing {q['name']}: move, resize or turn it with its handles, or type its numbers; then press Apply.")
+        self.notice(f"Editing {q['name']}: move, resize or turn it with its handles, or type its numbers; then press Apply.", quiet=True)
+        self.reveal()
         self.panel.redo()
 
     def remove_patch(self, name: str):
         job = self.pr().remove_patch(name)
         self.waiting = {"job": job, "name": name, "edit": True, "removing": True}
-        self.panel.say(f"Removing {name}: the face is whole again.")
+        self.notice(f"Removing {name}: the face is whole again.", quiet=True)
         self.panel.redo()
         return job
 
@@ -502,6 +512,7 @@ class FacePatches:
         db.setObjectName("toggle")
         db.setChecked(self.drawing)
         db.setEnabled(not busy)
+        self._anchor = db
         db.toggled.connect(lambda on: self.start() if on and not self.drawing else (self.stop_drawing() if not on and self.drawing else None))
         hl.addWidget(db)
         for key, label in SHAPES:
@@ -516,8 +527,13 @@ class FacePatches:
         out.append(row)
         if self.drawing:
             out.append(wid(_muted(DRAW_HINT[self.shape] + ". The face under the pointer is lit. Esc stops."), "setup.patch.hint"))
+        self._card = None
         if self.draft:
-            out.append(self._draft_card(busy))
+            self._card = self._draft_card(busy)
+            out.append(self._card)
+        if self._reveal:
+            self._reveal = False
+            QTimer.singleShot(60, self._scroll_to)
         patches = st.get("patches") or []
         bc_of = {f: b["name"] for b in st.get("bcs") or [] for f in b.get("faces") or []}
         for i, q in enumerate(patches):
@@ -525,6 +541,18 @@ class FacePatches:
         if not patches and not self.draft and not self.drawing:
             out.append(_muted("No patches yet. A patch is the way to put a load or a support on part of a face, for example on a plain block in a topology optimisation."))
         return out
+
+    def _scroll_to(self):
+        """Bring the draft's card (else the Draw button) into view in the step's scroll area."""
+        w = self._card if self._card is not None else getattr(self, "_anchor", None)
+        try:
+            p = self.panel.parent()
+            while p is not None and not isinstance(p, QScrollArea):
+                p = p.parent()
+            if p is not None and w is not None:
+                p.ensureWidgetVisible(w, 0, 40)
+        except RuntimeError:
+            pass
 
     def choose_shape(self, key: str):
         self.shape = key
@@ -602,7 +630,7 @@ class FacePatches:
         head.addWidget(nm, 1)
         v.addLayout(head)
         cond = sorted({bc_of[f] for f in q["faces"] if f in bc_of})
-        txt = (f"{q['on'].capitalize()} · {q['area_mm2']:g} mm² · " + ("carries " + ", ".join(cond) if cond else "no condition yet")) if q["found"] else \
+        txt = (f"{q['on'].capitalize()} · {round(q['area_mm2'], 1):g} mm² · " + ("carries " + ", ".join(cond) if cond else "no condition yet")) if q["found"] else \
             "Its face is not in the model now (the model was changed after it was drawn): remove it and draw it again"
         v.addWidget(wid(_muted(txt + (" · cut to the face" if q.get("clipped") else "")), f"setup.patch.{i}.info"))
         row = QHBoxLayout()

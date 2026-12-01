@@ -637,7 +637,7 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(w)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(2)
-        lab = QLabel(f"{q['name']} · {q['area_mm2']:g} mm²" if q.get("found") else f"{q['name']} · not in the model")
+        lab = QLabel(f"{q['name']} · {round(q['area_mm2'], 1):g} mm²" if q.get("found") else f"{q['name']} · not in the model")
         lab.setObjectName("muted")
         lab.setToolTip(f"{q['name']}: a patch on {q.get('on', 'a face')}")
         row.addWidget(lab, 1)

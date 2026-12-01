@@ -193,7 +193,20 @@ class CadEditsBox:
         row.addWidget(un)
         row.addWidget(cl)
         v.addLayout(row)
+        dp = wid(QPushButton("Draw a patch on a face…"), "geometry.cad.patch")
+        dp.setObjectName("ghostBorder")
+        dp.setEnabled(not busy)
+        dp.setToolTip("A rectangle, circle or polygon drawn on a flat face becomes a face of its own, so a load or a support can go on part of a face. "
+                      "It is drawn in the Setup step (the same tool): this button takes you there" if not busy else "Wait: the geometry is being rebuilt")
+        dp.clicked.connect(lambda: self._try(self._to_patch))
+        v.addWidget(dp)
         self._form(v, st, busy)
+
+    def _to_patch(self):
+        """The patch tool lives in the Setup step, next to the conditions it serves: go there and start it."""
+        win = self.h.win
+        win.go("setup")
+        win.panels["setup"].patches.start()
 
     def _form(self, v: QVBoxLayout, st: dict, busy: bool):
         tg = wid(QPushButton("▼ Add an edit" if self.open else "▶ Add an edit…"), "geometry.cad.toggle")
