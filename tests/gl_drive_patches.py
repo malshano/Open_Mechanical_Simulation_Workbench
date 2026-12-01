@@ -251,6 +251,9 @@ def main():
         block = make_box("block.step", (80, 40, 30))
         study("Flow", "external_aero", block)
         look("20_flow_block.png")
+        view.set_camera(position=[0.17, -0.14, 0.12], focal_point=[0.04, 0.02, 0.015], view_up=[0, 0, 1])      # (close to the body: the air volume is much larger)
+        view.ren.ResetCameraClippingRange()
+        pump(400)
         press("setup.patch.shape.circle")
         press("setup.patch.draw")
         f = top_face()
@@ -260,7 +263,7 @@ def main():
         press("setup.patch.draft.apply")
         settle()
         out["flow_patches"] = [(q["name"], q["faces"], q["area_mm2"]) for q in eng.state().get("patches") or []]
-        c.widget_do("setup.bc.add", "set", "Slip wall")
+        c.widget_do("setup.bc.add", "set", "Slip wall (frictionless)")
         settle()
         out["flow_bc"] = [(b["name"], b["type"], b["faces"]) for b in eng.state()["bcs"]]
         look("22_flow_patch_with_condition.png")

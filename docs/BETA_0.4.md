@@ -1,3 +1,20 @@
+# Version 0.4.0 beta 7
+
+The seventh test version. You can now draw a face on a face. (The version number in the program is raised by the person who cuts the beta.)
+
+## What is new since beta 6
+- **Face patches.** A load or a support often belongs on part of a face, and some models (a plain block in a topology optimisation) have no such face. In the Setup step, under the boundary conditions, press **Draw a patch on a face**,
+  choose **Rectangle**, **Circle** or **Polygon**, and draw on a flat face with the mouse. The shape becomes a face of its own (the rest of the face stays a face). Move, resize and turn it with the handles or type its numbers, then **Apply**.
+  The patch is selected afterwards, so you can add the condition at once. It is the same tool in every study with face conditions. The patches are listed under Geometry in the Outline, with Show, Edit and Remove.
+  The assistant can make them too (`add_face_patch`). A condition on the whole face stays on the rest of the face.
+- **Topology optimisation of a plain block.** Draw the load patch on the top and the support patch at the bottom edge. Checked against the half MBB benchmark whose STEP file has these patches in it: the compliance is within 0.1 % of that example (184.9 and 185.1; the paper prints 189.1 for its own mesh and filter).
+
+## Known limits of this change
+- A patch goes on a flat face. Curved faces are refused (put the condition on the whole face, or add a flat pad). A patch lies on one face: the part beyond the edge is cut off and a note says so.
+- A patch cannot go on a contact face between two bodies or on a wall of the air volume.
+- A polygon cannot get more or fewer corners after it is drawn. A patch that was drawn before a `mirror` edit of its body is not found any more after it (its condition goes with it).
+- Tried on a block, a rod and the heated-cavity plate; not tried on large imported assemblies. The scripted mouse of the native-window run does not move the pointer over the 3D view (no hover events), so the lit face under the pointer was checked through the view's own hover call, not with the mouse.
+
 # Version 0.4.0 beta 6
 
 The sixth test version. The literature benchmarks are now the examples, and flutter is shown as coming soon. (The version number in the program is raised by the person who cuts the beta.)
