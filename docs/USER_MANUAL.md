@@ -1210,47 +1210,20 @@ the yield strength.
 
 ## Face patches: a load or a support on part of a face
 
-A boundary condition goes on a face. Sometimes the model has no face where you need the condition. A plain block in a topology
-optimisation has no small face for the load and no small face for the support. A plate may carry a load on a pad that the CAD model does not show.
-A **face patch** solves this. You draw a shape on a flat face. The shape becomes a face of its own. The rest of the face stays a face.
-Then you put the condition on the patch, exactly as on any other face.
+Sometimes the model has no face where a condition must go. A plain block in a topology optimisation has no small face for the load. A face patch fixes this.
+You draw a shape on a flat face. The shape becomes a face of its own, and the rest of the face stays a face. The tool is the same in every study that has conditions on faces.
 
-The tool is the same in every study that has conditions on faces: static structural, vibration, heat in solids, topology optimisation,
-electronics cooling and external aerodynamics. It is in the Setup step, in the block **Face patches** under the boundary conditions
-(the Geometry step has a button **Draw a patch on a face...** that takes you there).
+1. In the Setup step, find **Face patches** (above the condition cards). On a plain block the first line of the panel also says "No face where the load or the support goes? Draw a patch on a face." Press it.
+2. Press **Rectangle**, **Circle** or **Polygon**. The shape is lit and the tool is armed. Press the same shape again to stop.
+3. Move over a flat face: it is lit. Rectangle: drag from corner to corner. Circle: drag from the centre to the rim. Polygon: click the corners, then click the first corner again (or press **Enter**). **Esc** stops.
+4. The shape is a draft in the plane of the face. Drag the ball to move it, a square-ended arrow to resize it, the ring to turn it (hold **Shift** for round steps). Or type the numbers in the card. Nothing is stored yet.
+5. Press **Apply**. The geometry is rebuilt, and the patch is selected. Choose the condition in **Add boundary condition**: it takes the patch.
 
-**Draw a patch**
+Each patch is listed in its card and in the Outline under Geometry, with **Show**, **Edit** and **Remove**.
 
-1. Choose the shape: **Rectangle**, **Circle** or **Polygon**. Press **Draw a patch on a face**. The pointer becomes a cross and the bar under the 3D view says what to do.
-2. Move the pointer over a flat face. The face that will take the patch is lit.
-3. Draw on the face. A rectangle: press at one corner, drag to the opposite corner, let go. A circle: press at the centre, drag out to the rim, let go.
-   A polygon: click the corners one after the other. Click the first corner again, or press **Enter**, to close it. **Backspace** takes the last corner back. **Esc** stops.
-4. The shape is now a draft, drawn in amber in the plane of the face (also when you look at the face from the side). It has handles:
-   a ball in the middle moves it, a square-ended arrow on each side of a rectangle (on the rim of a circle) changes its size, a ring turns it.
-   A polygon has a ball on each corner. Hold **Shift** for round steps. **Esc** in the middle of a drag puts the handle back.
-5. The card shows the numbers: the centre, the width and height (or the radius), the turn, in millimetres in the model frame. You can type them.
-   The coordinate across the face is the face's own and is greyed out. A number that makes the shape too small is refused in words, and **Apply** waits.
-6. Press **Apply** (in the card, or in the bar under the 3D view). The geometry is rebuilt (a few seconds). **Cancel** drops the draft. Nothing is stored until **Apply**.
-
-After **Apply** the patch is a face, it is selected, and it is named **Patch 1**, **Patch 2** and so on (you can rename it in its card without a rebuild).
-Choose the condition in **Add boundary condition**: it takes the selected patch. A patch without a condition is tinted violet and labelled in the 3D view.
-
-**What happens to the conditions**
-
-- A condition that was on the whole face before stays on what is left of the face (also when the patch cuts the face in two pieces). The patch starts without a condition.
-- A condition on a patch stays on it when you edit the patch (move, resize, turn, change its shape) or rename it.
-- If you remove a patch, the face is whole again. A condition on the rest of the face covers the whole face again. A condition on the patch is lost, and a note says so.
-- The mesh and the solution become out of date after every change, as for any change of the geometry.
-
-**The list.** Each patch is listed in its card and in the **Outline**, under Geometry, with **Show** (selects it in the 3D view), **Edit** (the draft with its handles again) and **Remove**.
-
-**Limits**
-
-- A patch goes on a **flat** face. A curved face (a cylinder, a sphere) is refused with the reason. Put the condition on the whole curved face, or add a flat pad to the model.
-- A patch lies on **one** face. A part of the shape that is beyond the edge of the face is cut off, and a note says how much is left. A shape that is not on the face, that covers all of it, or that crosses itself is refused.
-- A patch cannot go on a contact face between two bodies, or on a wall of the air volume (the air box is not part of the model).
-- A patch is a CAD edit. It is also listed in the Geometry step under **CAD edits**, and the assistant can make it (`add_face_patch`).
-- A polygon keeps the number of corners it was drawn with.
+- A condition on the whole face stays on what is left of the face. A condition on a patch follows the patch when you edit it. If you remove a patch, its condition is lost and a note says so.
+- A shape beyond the edge of the face is cut off, and a note says how much is left. A very small patch gets a warning: it can raise the cell count a lot.
+- Limits: flat faces only (a flat face made by scaling is fine); one face for each patch; no patch on a face that two bodies share, on the air volume, or over another patch (the message names the patch).
 
 ## Symmetry planes (mirror): solve half or a quarter of the model
 

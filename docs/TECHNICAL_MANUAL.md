@@ -526,12 +526,16 @@ It is stored with the other edits, so it is saved, replayed from the imported fi
 and turns `normal` and `u`). The face is chosen by a point on it (`at`) and its direction (`normal`, the sign does not matter), never by id. The shape is given in the plane of the
 face: rectangle (`center`, `size` [width, height], `u` = the direction of the width), circle (`center`, `radius_mm`), polygon (`points`). `name` and `body` are optional.
 
-How `op_face_patch` works: it finds the flat face (`getClosestPoint` + `isInside`, because the closest point of a trimmed face is on its untrimmed surface) and refuses a curved face or two touching bodies
-with the same face. It draws the shape in the face's plane, cuts it with a copy of the face (`occ.intersect`: the clipping, exact for circles too), refuses an empty result and a shape that covers the whole face, and splits the
-body with `occ.fragment(volume, pieces)`. The volume keeps its name (the registry of the module), loose faces are removed, the mesh stays conformal because the face is a real face of the volume.
-`apply(..., out=dict)` gives `out["patches"]` (name, faces with centre and area, whether the shape was clipped). A later `move`, `rotate` or `scale` of the body moves these records.
+How `op_face_patch` works: `_find_patch_face` finds the flat faces that have the point on them (`getClosestPoint` + `isInside`: the closest point of a trimmed face is on its untrimmed surface).
+A face is flat when `surface_is_flat` says so: type `Plane`, or a sampled surface whose normal does not turn and whose points stay on one plane. (A scaled body has BSpline faces that are flat; `faces.json` has `flat` for every face.)
+The shape is drawn in the face's plane. Rules, all with plain refusals that name the cause:
+- an earlier patch is never changed by a later one: the drawn shape is intersected (on copies) with the faces of every earlier patch, and an overlap is refused ("It overlaps Patch A", "It lies on Patch A");
+- the shape is cut with a copy of the face (`occ.intersect`: the clipping, exact for circles too); with bodies side by side in one plane the face that holds most of the shape takes it; an empty result, or a shape that covers the whole face, is refused;
+- a face another body lies against (a flat coplanar face of another volume that overlaps the pieces) is refused: "This face is shared by two bodies", with no advice to name a body;
+- then `occ.fragment(volume, pieces)` splits the body. The volume keeps its name (the registry of the module), loose faces are removed, the mesh stays conformal because the face is a real face of the volume.
+`apply(..., out=dict)` gives `out["patches"]` (name, faces with centre and area, whether the shape was clipped). A later `move`, `rotate` or `scale` of the body moves these records (a scaling changes the area by `|det S| |S^-T n|` and turns the normal by `S^-T`).
 
-In `gmsh_worker._prepare` the faces the edit made are found again after the geometry is rebuilt and marked (`face["patch"] = name`, `_mark_patches`: same plane, middle inside the piece, no larger than it, so a patch
+In `gmsh_worker._prepare` the faces the edit made are found again after the geometry is rebuilt and marked (`face["patch"] = name`, `_mark_patches`: flat, same plane, middle inside the piece, no larger than it, so a patch
 that a symmetry plane has cut smaller is still found). `info["patches"]` keeps name, edit number, face ids, area, drawn area, clipped, found.
 
 Project: `patches()`, `add_patch`, `update_patch`, `rename_patch` (no rebuild: the name is changed in the edit, `faces.json`, the info and the condition signatures), `remove_patch`. They call `edit_geometry`.
@@ -541,6 +545,7 @@ Tools: `add_face_patch`, `update_face_patch`, `remove_face_patch`, `list_face_pa
 
 Window: `patchgeom.py` (the plane, the shapes, no Qt), `patchtool.py` (`PatchTool`: the mouse tool; `PatchView`: the preview; `PatchHandles`: the shared handles of `handles.py`), `facepatch.py` (`FacePatches`: the draft, the card, Apply and Cancel).
 The tool works from pixels and the camera (ray-plane intersection with the plane of the face), so it also runs without a window. The viewport gives it the press, move, release and keys before the camera.
+Notes: a patch much smaller than the cell size (`Project.patch_size_note`) is warned about when it is made and in the mesh estimate (`meshplan.evaluate` notes). The readiness messages "Add a support / Add a load", the viewport hint and the study explanations point to the tool.
 Limits: curved faces, a patch over two faces, a patch on a contact face or on the air volume, and a body that is changed by a `mirror` after the patch is drawn (its record is not moved).
 
 - Tools (`tools.py`, also on the MCP server): `edit_geometry {action, edit, number}` and `find_edges`. A flow study's body list
