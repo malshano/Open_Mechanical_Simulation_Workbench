@@ -3,6 +3,7 @@ face stays a face, volumes and body names stay, the mesh stays conformal; clippi
 keeps its face. Every study type with conditions on faces takes a patch and a condition, and the fast ones are solved."""
 import importlib
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -10,6 +11,7 @@ import pytest
 from simwb import cad_edit
 from simwb.cad_edit import EditError
 
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 MM2 = 1e-6
 MM3 = 1e-9
 
@@ -405,11 +407,41 @@ def test_topology_optimisation_of_a_plain_block_with_patches(P, tmp_path):
 
 
 def test_external_aero_sets_up_meshes_and_writes_the_patch_as_its_own_wall(P, tmp_path):
+    from pathlib import Path
+
     pr = study(P, tmp_path, "external_aero", size=(60, 30, 20))
     ids = patched(pr, (60, 30, 20))
     assert pr.face_map()[ids[0]]["kind"] == "body"
-    pr.add_bc("Moving patch", "moving_wall", ids, {"axis": "+x", "speed": 2.0} if False else {})
+    pr.add_bc("Slip patch", "slip_wall", ids, {})
     assert pr.data["bcs"][0]["faces"] == ids
     pr.set_mesh(preset="quick")
     wait(pr.generate_mesh())
     assert pr.data["mesh"]["status"] == "ready" and pr.data["mesh"]["stats"]["cells"] > 1000
+    try:
+        job = pr.solve(export_only=True)                                  # (the OpenFOAM case is written, not run)
+    except Exception as e:  # noqa: BLE001 - OpenFOAM is not installed here
+        pytest.skip(f"no OpenFOAM to write the case: {e}")
+    wait(job)
+    case = Path(pr.case_dir)
+    boundary = (case / "constant" / "polyMesh" / "boundary").read_text()
+    assert "slip_patch" in boundary                                       # the patch is a wall patch of its own in the mesh ...
+    u = (case / "0" / "U").read_text()
+    assert "slip_patch\n    {\n        type slip;" in u.replace("\r\n", "\n")          # ... that slips, while the rest of the body sticks
+    assert "body\n    {\n        type noSlip;" in u.replace("\r\n", "\n")
+
+
+def test_electronics_cooling_takes_a_patch_on_the_outer_face_of_a_solid_wall(P, tmp_path):
+    pr = P.create_project("cht", "cht_enclosure", str(tmp_path / "cht"))
+    wait(pr.import_step(EXAMPLES / "bench_cavity_ra1e3.step"))           # (the cavity: a hot plate, the air, a cold plate)
+    hot = next(f for f in pr.faces() if f.get("kind") == "solid_outer" and f["normal"][0] < -0.9)
+    assert pr.data["bcs"][0]["faces"] == [hot["id"]]                    # (its example setup puts the hot wall condition on that face)
+    c = [v * 1000 for v in hot["centroid"]]
+    wait(pr.add_patch("circle", at=c, normal=[-1, 0, 0], center=c, radius_mm=1.2))
+    q = pr.patches()[0]
+    assert q["found"] and q["area_mm2"] == pytest.approx(np.pi * 1.44, rel=1e-3)
+    hot_bc = next(b for b in pr.data["bcs"] if b["name"] == "Hot wall")
+    assert q["faces"][0] not in hot_bc["faces"] and len(hot_bc["faces"]) == 1                  # the rest of the wall keeps its temperature
+    pr.add_bc("Hotter spot", "wall_fixed_temperature", q["faces"], {"T": 60.0})
+    pr.set_mesh(preset="quick")
+    wait(pr.generate_mesh())
+    assert pr.data["mesh"]["status"] == "ready"

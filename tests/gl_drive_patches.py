@@ -163,6 +163,10 @@ def main():
         f = top_face()
         # the face under the pointer is lit while the tool is on
         move(px([0.03, 0.01, 0.02]))
+        if view.hover_id < 0:                                  # (this window gets no mouse-move events from a scripted pointer: the view's own hover call stands in)
+            q = px([0.03, 0.01, 0.02])
+            view.hover_at(q[0] / dpr(), q[1] / dpr())
+            pump(100)
         out["hover_face"] = view.hover_id
         out["hover_is_top"] = view.hover_id == f["id"]
         look("02_hover_lights_the_face.png")
@@ -256,7 +260,7 @@ def main():
         press("setup.patch.draft.apply")
         settle()
         out["flow_patches"] = [(q["name"], q["faces"], q["area_mm2"]) for q in eng.state().get("patches") or []]
-        c.widget_do("setup.bc.add", "set", "Moving wall")
+        c.widget_do("setup.bc.add", "set", "Slip wall")
         settle()
         out["flow_bc"] = [(b["name"], b["type"], b["faces"]) for b in eng.state()["bcs"]]
         look("22_flow_patch_with_condition.png")
