@@ -10,6 +10,8 @@ as the user sees it (the frame of the 3D view). Bodies are named; the names are 
   move / copy     move, rotate, scale, mirror, pattern_linear, pattern_polar
   features        fillet, chamfer (round / bevel the chosen edges), hole (a drilled hole)
   bodies          delete, rename, cut_plane (keep one side of a plane)
+  faces           face_patch (a rectangle, circle or polygon drawn on a flat face becomes a face of its own, so a boundary condition
+                  can go on it; the rest of the face stays a face)
 
 validate() checks and normalises one edit without any CAD kernel (so a wrong request is refused at once, with the
 reason); apply() runs the list inside the gmsh worker process; turn() moves the edits with the parts when the model is
@@ -59,7 +61,14 @@ FIELDS = {
     "delete": {"bodies": ("names", True)},
     "rename": {"body": ("str", True), "name": ("str", True)},
     "cut_plane": {"bodies": ("names", False), "point": ("pt", True), "normal": ("dv", True), "keep": ("enum:+|-", False)},
+    # a face patch: the face is chosen by a point on it and its direction (never by an id: ids change); the shape is given in the
+    # plane of the face, in model coordinates (mm): a rectangle (centre, size [width, height], u = the direction of the width), a
+    # circle (centre, radius) or a polygon (its corners)
+    "face_patch": {"name": ("str", False), "body": ("str", False), "at": ("pt", True), "normal": ("dv", True),
+                   "shape": ("enum:rectangle|circle|polygon", True), "center": ("pt", False), "size": ("size2", False),
+                   "u": ("dv", False), "radius_mm": ("pos", False), "points": ("poly", False)},
 }
+PATCH_SHAPE_KEYS = {"rectangle": ("center", "size", "u"), "circle": ("center", "radius_mm"), "polygon": ("points",)}
 
 # the keys of an edge selector (SELECTOR in the tool text): points are positions (mm)
 SELECTOR_KEYS = ("all", "near", "of_face_near", "parallel", "length_mm", "type", "in_box")
@@ -173,6 +182,8 @@ def validate(op: dict) -> dict:
             out[key] = d
         elif k == "size":
             out[key] = [_num(c, what, 1e-9) for c in _vec(v, what)]
+        elif k == "size2":
+            out[key] = [_num(c, what, 1e-9) for c in _vec(v, what, 2)]
         elif k == "rot":
             R = np.asarray(v, float)
             if R.shape != (3, 3) or not np.allclose(R @ R.T, np.eye(3), atol=1e-6):
@@ -219,6 +230,17 @@ def validate(op: dict) -> dict:
         out.setdefault("angle_deg", 360.0)
         if out["angle_deg"] > 360.0:
             raise EditError("pattern_polar.angle_deg must be at most 360")
+    if kind == "face_patch":
+        shape = out["shape"]
+        keep = PATCH_SHAPE_KEYS[shape]
+        extra = [k for k in ("center", "size", "u", "radius_mm", "points") if k in out and k not in keep]
+        if extra:
+            raise EditError(f"face_patch: {', '.join(extra)} does not belong to a {shape} (a {shape} takes {', '.join(keep)})")
+        need = [k for k in keep if k != "u" and k not in out]
+        if need:
+            raise EditError(f"face_patch: a {shape} needs {', '.join(need)}")
+        if shape == "polygon" and len(out["points"]) < 3:
+            raise EditError("face_patch: a polygon needs at least 3 corners")
     return out
 
 
@@ -312,6 +334,7 @@ class _Model:
         self.g = gmsh
         self.occ = gmsh.model.occ
         self.reg: dict = {}
+        self.patches: list = []      # what the face_patch edits made (see op_face_patch)
 
     def sync(self):
         self.occ.synchronize()
@@ -342,6 +365,19 @@ class _Model:
 
     def names(self) -> dict:
         return {t: self.name(t) for t in self.vols()}
+
+    def move_patches(self, body_names, fn, area_scale: float = 1.0):
+        """The faces of the patches on these bodies, where they are after a move, turn or scaling of the body (fn maps a point, in metres)."""
+        for rec in self.patches:
+            if rec["body"] not in body_names:
+                continue
+            for fc in rec["faces"]:
+                b = np.asarray(fc["bbox"], float)
+                corners = np.array([fn(np.array([b[i], b[j], b[k]])) for i in (0, 3) for j in (1, 4) for k in (2, 5)])
+                fc["bbox"] = [*corners.min(0).tolist(), *corners.max(0).tolist()]
+                fc["centroid"] = [float(c) for c in fn(np.asarray(fc["centroid"], float))]
+                fc["area"] *= area_scale
+            rec["normal"] = [float(c) for c in (fn(np.asarray(rec["normal"], float)) - fn(np.zeros(3)))]
 
     def free_name(self, name: str) -> str:
         """The name for a new body: the one asked for, which must not be taken."""
@@ -636,14 +672,22 @@ def op_intersect(M, p):
 
 
 def op_move(M, p):
-    M.occ.translate([(3, t) for t in M.pick(p.get("bodies"))], *(c * MM for c in p["by"]))
+    ids = M.pick(p.get("bodies"))
+    by = np.asarray([c * MM for c in p["by"]], float)
+    M.move_patches([M.name(t) for t in ids], lambda x: x + by)
+    M.occ.translate([(3, t) for t in ids], *by)
     M.sync()
 
 
 def op_rotate(M, p):
+    ids = M.pick(p.get("bodies"))
     ax = np.asarray(p["axis"], float)
-    M.occ.rotate([(3, t) for t in M.pick(p.get("bodies"))], *(c * MM for c in p["point"]), *(ax / np.linalg.norm(ax)),
-                 math.radians(p["angle_deg"]))
+    ax = ax / np.linalg.norm(ax)
+    c = np.asarray([v * MM for v in p["point"]], float)
+    from scipy.spatial.transform import Rotation
+    R = Rotation.from_rotvec(ax * math.radians(p["angle_deg"])).as_matrix()
+    M.move_patches([M.name(t) for t in ids], lambda x: c + R @ (x - c))
+    M.occ.rotate([(3, t) for t in ids], *c, *ax, math.radians(p["angle_deg"]))
     M.sync()
 
 
@@ -655,6 +699,9 @@ def op_scale(M, p):
     else:
         bbs = [M.g.model.getBoundingBox(3, t) for t in ids]
         c = [(min(b[i] for b in bbs) + max(b[i + 3] for b in bbs)) / 2 for i in range(3)]
+    c_ = np.asarray(c, float)
+    f_ = np.asarray(f, float)
+    M.move_patches([M.name(t) for t in ids], lambda x: c_ + f_ * (x - c_), float(np.prod(f_)) ** (2.0 / 3.0))
     M.occ.dilate([(3, t) for t in ids], *c, *f)
     M.sync()
 
@@ -806,12 +853,196 @@ def op_cut_plane(M, p):
         _consume(M, "intersect", [t], [tool])   # (the pieces keep the name of the body)
 
 
+# ---------------------------------------------------------------------------- face patches
+def _unit(v):
+    v = np.asarray(v, float)
+    n = float(np.linalg.norm(v))
+    if n < 1e-15:
+        raise EditError("a direction must not be a zero vector")
+    return v / n
+
+
+def patch_frame(normal, u_hint=None):
+    """(u, v): two unit vectors in the plane across `normal`, v = n x u. u is the hint turned into the plane, or a fixed choice (so the same
+    request always draws the same patch)."""
+    n = _unit(normal)
+    refs = ([np.asarray(u_hint, float)] if u_hint is not None else []) + [np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0])]
+    for ref in refs:
+        u = ref - n * float(ref @ n)
+        if float(np.linalg.norm(u)) > 1e-6 * max(float(np.linalg.norm(ref)), 1e-12):
+            u = u / np.linalg.norm(u)
+            return u, np.cross(n, u)
+    raise EditError("face_patch: u must point along the plane of the face, not across it")
+
+
+def _simple_polygon(pts2) -> bool:
+    """True when no two sides of the polygon (2D points) cross each other."""
+    n = len(pts2)
+
+    def ccw(a, b, c):
+        return (c[1] - a[1]) * (b[0] - a[0]) - (b[1] - a[1]) * (c[0] - a[0])
+    for i in range(n):
+        a, b = pts2[i], pts2[(i + 1) % n]
+        for j in range(i + 1, n):
+            if (j + 1) % n == i or (i + 1) % n == j:
+                continue
+            c, d = pts2[j], pts2[(j + 1) % n]
+            if ccw(a, b, c) * ccw(a, b, d) < 0 and ccw(c, d, a) * ccw(c, d, b) < 0:
+                return False
+    return True
+
+
+def _where(n) -> str:
+    """'+z' for a direction along an axis, else the direction in numbers."""
+    n = np.asarray(n, float)
+    a = int(np.argmax(np.abs(n)))
+    if abs(n[a]) > 0.995:
+        return f"{'+' if n[a] > 0 else '-'}{'xyz'[a]}"
+    return "(" + ", ".join(f"{c:.2f}" for c in n) + ")"
+
+
+def _find_patch_face(M: "_Model", p: dict):
+    """-> (face tag, volume tag, point on the face (m), unit normal) of the flat face the patch goes on."""
+    at = np.asarray([c * MM for c in p["at"]], float)
+    want = _unit(p["normal"])
+    vols = M.pick([p["body"]]) if p.get("body") else M.vols()
+    bb = [M.g.model.getBoundingBox(3, v) for v in vols]
+    diag = max(math.dist(b[:3], b[3:]) for b in bb)
+    tol = max(0.5 * MM, 0.005 * diag)
+    near = []                                      # [(distance, face, volume)] of the faces of the bodies that have the point on them
+    far = float("inf")
+    for v in vols:
+        for _, f in M.g.model.getBoundary([(3, v)], oriented=False):
+            cp, uv = M.g.model.getClosestPoint(2, f, list(at))
+            d = math.dist(cp, at)
+            try:      # (the closest point is on the surface the face lies on: is it on the face itself, inside its edges?)
+                inside = M.g.model.isInside(2, int(f), list(uv), True) == 1
+            except Exception:  # noqa: BLE001
+                inside = True
+            if inside:
+                near.append((d, int(f), v))
+            far = min(far, d)
+    near.sort()
+    if not near or near[0][0] > tol:
+        d = (near[0][0] if near else far) / MM
+        raise EditError(f"There is no face of the model at {[round(c, 3) for c in p['at']]} mm (the nearest face is {d:.1f} mm away). "
+                        "Give a point on the face you want the patch on.")
+    close = [x for x in near if x[0] <= near[0][0] + 1e-6 * max(diag, 1e-3)]
+    flat = []
+    for d, f, v in close:
+        if M.g.model.getType(2, f) != "Plane":
+            continue
+        cp, _ = M.g.model.getClosestPoint(2, f, list(at))
+        uv = M.g.model.getParametrization(2, f, list(cp))
+        n = _unit(M.g.model.getNormal(f, list(uv)))
+        if abs(float(n @ want)) > 0.99:
+            flat.append((d, f, v, np.asarray(cp, float), n))
+    if not flat:
+        kinds = ", ".join(sorted({M.g.model.getType(2, f) for _, f, _ in close}))
+        raise EditError("A patch goes on a flat face, and the face at that point is not flat "
+                        f"({kinds.lower() or 'no face'}), or it does not face the way you said. Patches on curved faces are not possible in "
+                        "this version: put the condition on the whole curved face, or add a flat pad to the model first.")
+    owners = {v for _, _, v, _, _ in flat}
+    if len(owners) > 1:
+        names = ", ".join(f"'{M.name(v)}'" for v in sorted(owners))
+        raise EditError(f"Two bodies have a face there ({names}): name the body the patch goes on.")
+    d, f, v, cp, n = flat[0]
+    return f, v, cp, n
+
+
+def op_face_patch(M, p):
+    shape = p["shape"]
+    f, vol, p0, n = _find_patch_face(M, p)
+    u, w = patch_frame(n, p.get("u"))
+    face_area = M.occ.getMass(2, f)
+    bb = M.g.model.getBoundingBox(2, f)
+    size = max(bb[3] - bb[0], bb[4] - bb[1], bb[5] - bb[2])
+
+    def to_plane(pt_mm, what):
+        q = np.asarray([c * MM for c in pt_mm], float)
+        dist = float((q - p0) @ n)
+        if abs(dist) > 0.02 * size + 0.05 * MM:
+            raise EditError(f"{what} is {abs(dist) / MM:.2f} mm away from the plane of the face: draw the shape in the plane of the face.")
+        return q - n * dist
+    if shape == "circle":
+        c = to_plane(p["center"], "The centre of the circle")
+        r = p["radius_mm"] * MM
+        drawn = M.occ.addDisk(*c, r, r, zAxis=list(n), xAxis=list(u))
+        drawn_area = math.pi * r * r
+    else:
+        if shape == "rectangle":
+            c = to_plane(p["center"], "The centre of the rectangle")
+            a, b = (x * MM / 2 for x in p["size"])
+            corners = [c + u * a + w * b, c - u * a + w * b, c - u * a - w * b, c + u * a - w * b]
+        else:
+            corners = [to_plane(q, "A corner of the polygon") for q in p["points"]]
+            if np.allclose(corners[0], corners[-1]):
+                corners = corners[:-1]
+            if len(corners) < 3:
+                raise EditError("A polygon needs at least 3 different corners.")
+        flat2 = [(float((q - p0) @ u), float((q - p0) @ w)) for q in corners]
+        drawn_area = 0.5 * abs(sum(flat2[i][0] * flat2[(i + 1) % len(flat2)][1] - flat2[(i + 1) % len(flat2)][0] * flat2[i][1]
+                                   for i in range(len(flat2))))
+        if drawn_area < 1e-9 * size * size:
+            raise EditError("The corners of the shape are on one line: it has no area.")
+        if not _simple_polygon(flat2):
+            raise EditError("The polygon crosses itself: draw it so that its sides do not cross.")
+        ids = [M.occ.addPoint(*q) for q in corners]
+        lines = [M.occ.addLine(ids[i], ids[(i + 1) % len(ids)]) for i in range(len(ids))]
+        drawn = M.occ.addPlaneSurface([M.occ.addCurveLoop(lines)])
+    M.sync()
+    # the part of the drawn shape that lies on the face (a copy of the face is used: the body is not touched yet)
+    face_copy = M.occ.copy([(2, f)])
+    try:
+        out, _ = M.occ.intersect([(2, drawn)], face_copy, removeObject=True, removeTool=True)
+    except Exception as e:  # noqa: BLE001
+        raise EditError(f"the shape could not be fitted to the face ({e}).") from None
+    M.sync()
+    pieces = [t for d, t in out if d == 2 and M.occ.getMass(2, t) > 1e-9 * face_area]
+    stray = [(2, t) for d, t in out if d == 2 and t not in pieces]
+    if stray:
+        M.occ.remove(stray, recursive=True)
+        M.sync()
+    if not pieces:
+        raise EditError("The shape is not on the face: nothing is left of it. Draw it on the face, or move it onto the face.")
+    kept_area = sum(M.occ.getMass(2, t) for t in pieces)
+    if kept_area > (1.0 - 1e-6) * face_area:
+        M.occ.remove([(2, t) for t in pieces], recursive=True)
+        M.sync()
+        raise EditError("The shape covers the whole face. Put the condition on the face itself: a patch splits a face into two or more.")
+    name = M.name(vol)
+    try:
+        _, mp = M.occ.fragment([(3, vol)], [(2, t) for t in pieces], removeObject=True, removeTool=True)
+    except Exception as e:  # noqa: BLE001
+        raise EditError(f"the CAD kernel could not split the face ({e}).") from None
+    M.sync()
+    for d, t in mp[0]:
+        if d == 3:
+            M.set_name(t, name)
+    # nothing may stay behind that bounds no volume (a piece of the shape that did not land on the body)
+    loose = [(2, t) for _, t in M.g.model.getEntities(2) if not len(M.g.model.getAdjacencies(2, t)[0])]
+    if loose:
+        M.occ.remove(loose)
+        M.sync()
+    faces = []
+    for k in range(1, len(mp)):
+        for d, t in mp[k]:
+            if d == 2:
+                faces.append({"centroid": [float(c) for c in M.occ.getCenterOfMass(2, t)], "area": float(M.occ.getMass(2, t)),
+                              "bbox": [float(c) for c in M.g.model.getBoundingBox(2, t)]})
+    if not faces:
+        raise EditError("the face was not split: the shape lies along the edge of the face. Draw it a little inside the face.")
+    M.patches.append({"name": p.get("name"), "body": name, "normal": [float(c) for c in n], "faces": faces, "drawn_area": float(drawn_area),
+                      "area": float(kept_area), "face_area": float(face_area), "clipped": bool(kept_area < (1.0 - 1e-4) * drawn_area),
+                      "on": f"the {_where(n)} face of '{name}'"})
+
+
 OPS = {
     "box": op_box, "cylinder": op_cylinder, "sphere": op_sphere, "cone": op_cone, "prism": op_prism,
     "revolve": op_revolve, "loft": op_loft, "cut": op_cut, "union": op_union, "intersect": op_intersect,
     "move": op_move, "rotate": op_rotate, "scale": op_scale, "mirror": op_mirror, "pattern_linear": op_pattern_linear,
     "pattern_polar": op_pattern_polar, "fillet": op_fillet, "chamfer": op_chamfer, "hole": op_hole,
-    "delete": op_delete, "rename": op_rename, "cut_plane": op_cut_plane,
+    "delete": op_delete, "rename": op_rename, "cut_plane": op_cut_plane, "face_patch": op_face_patch,
 }
 
 
@@ -852,8 +1083,9 @@ def _rebuild_without_labels(M: _Model, workdir=None):
             d.rmdir()
 
 
-def apply(gmsh, edits: list, progress=None, workdir=None) -> list:
-    """Runs the edits on the model in gmsh (solids, metres). Returns a report: one line per edit, then the bodies."""
+def apply(gmsh, edits: list, progress=None, workdir=None, out: dict | None = None) -> list:
+    """Runs the edits on the model in gmsh (solids, metres). Returns a report: one line per edit, then the bodies. out: a dict that gets
+    "patches": what each face_patch edit made (its name, the faces, whether the shape was cut to the face), in the order of the edits."""
     if len(edits) > MAX_EDITS:
         raise EditError(f"At most {MAX_EDITS} edits: remove or merge some")
     M = _Model(gmsh)
@@ -865,15 +1097,23 @@ def apply(gmsh, edits: list, progress=None, workdir=None) -> list:
         if progress:
             progress(i, len(edits), op["op"])
         before = len(M.vols())
+        n_patches = len(M.patches)
         try:
             OPS[op["op"]](M, op)
+            if op["op"] == "face_patch":
+                M.patches[-1]["edit"] = i + 1
+                M.patches[-1]["name"] = op.get("name") or f"Patch {n_patches + 1}"
         except EditError as e:
+            if op["op"] == "face_patch":
+                raise EditError(f"The patch could not be made: {e} Nothing was changed.") from None
             raise EditError(f"CAD edit {i + 1} ({op['op']}) failed: {e} The edit was not applied; the geometry is as it was.") from None
         except Exception as e:  # noqa: BLE001 - the CAD kernel
             raise EditError(f"CAD edit {i + 1} ({op['op']}) failed in the CAD kernel: {e}. The edit was not applied; "
                             "the geometry is as it was.") from None
         report.append(f"{i + 1}. {describe(op)}  ->  {before} -> {len(M.vols())} bodies")
     _rebuild_without_labels(M, workdir)
+    if out is not None:
+        out["patches"] = M.patches
     for t in M.vols():
         bb = M.bbox_mm(t)
         vol = M.occ.getMass(3, t) / MM ** 3 / 1000.0

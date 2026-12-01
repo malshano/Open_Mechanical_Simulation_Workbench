@@ -245,10 +245,11 @@ def _prepare(job: dict, heal: bool) -> dict:
 
     edits = job.get("edits") or []
     edit_report: list = []
+    edit_out: dict = {}
     if edits:  # the user's / the assistant's CAD edits, replayed on the imported file (in the frame it is shown in)
         progress(0.1, f"Applying {len(edits)} CAD edit(s)")
         edit_report = cad_edit.apply(gmsh, edits, lambda i, n, op: progress(0.1 + 0.02 * i / n, f"CAD edit {i + 1} of {n}: {op}"),
-                                    workdir=out)
+                                    workdir=out, out=edit_out)
         occ = gmsh.model.occ   # (the model was rebuilt without the STEP labels, which would rename the bodies again)
 
     vols = [t for d, t in gmsh.model.getEntities(3)]
@@ -541,6 +542,8 @@ def _prepare(job: dict, heal: bool) -> dict:
                     f["domain_role"] = "symmetry"
                 break
 
+    patches = _mark_patches(faces, edit_out.get("patches") or [], L)
+
     progress(0.65, "Tessellating faces for display")
     allbb = _union_bbox([b["bbox"] for b in out_bodies])
     diag = math.dist(allbb[:3], allbb[3:])
@@ -570,12 +573,51 @@ def _prepare(job: dict, heal: bool) -> dict:
     }
     if edit_report:
         info["edit_report"] = edit_report
+    if patches:
+        info["patches"] = patches
     if planes:
         info["symmetry"] = {"planes": [{"id": pl_.get("id"), "faces": [f["id"] for f in faces if f.get("symmetry") == k_]}
                                        for k_, pl_ in enumerate(planes)], "parts_removed": n_removed}
     (out / "domain_info.json").write_text(json.dumps(info, indent=1))
     progress(1.0, "Geometry ready")
     return info
+
+
+def _mark_patches(faces: list, records: list, L: float) -> list:
+    """The faces the face_patch edits made are marked in the face list: face["patch"] = the patch's name. A face is found by where it is: it lies
+    in the plane of the patch, its middle is inside the box of the piece the edit made, and it is no larger than that piece (a symmetry plane
+    may have cut it smaller). Returns what the project keeps of each patch: name, edit number, the face ids, areas (m2), whether the drawn
+    shape was cut to the face, and where it is."""
+    tol = max(1e-4 * L, 1e-6)
+    out, taken = [], set()
+    for rec in records:
+        n0 = np.asarray(rec["normal"], float)
+        n0 = n0 / (np.linalg.norm(n0) or 1.0)
+        ids = []
+        for fc in rec["faces"]:
+            bb = fc["bbox"]
+            best, ba = None, -1.0
+            for f in faces:
+                if f["id"] in taken or f["id"] in ids or "Plane" not in str(f.get("surface_type", "")) or f.get("interface"):
+                    continue
+                n1 = np.asarray(f.get("normal") or [0, 0, 0], float)
+                if abs(float(n1 @ n0)) / (np.linalg.norm(n1) or 1.0) < 0.999:
+                    continue
+                if abs(float((np.asarray(f["centroid"]) - np.asarray(fc["centroid"])) @ n0)) > tol:
+                    continue
+                if not all(bb[k] - tol <= f["centroid"][k] <= bb[k + 3] + tol for k in range(3)) or f["area"] > fc["area"] * 1.001 + 1e-12:
+                    continue
+                if f["area"] > ba:
+                    best, ba = f, f["area"]
+            if best is not None:
+                ids.append(best["id"])
+        for i in ids:
+            next(f for f in faces if f["id"] == i)["patch"] = rec["name"]
+        taken.update(ids)
+        out.append({"name": rec["name"], "edit": rec.get("edit"), "faces": ids, "body": rec["body"], "on": rec["on"],
+                    "area": rec["area"], "drawn_area": rec["drawn_area"], "clipped": rec["clipped"],
+                    "found": bool(ids), "centroid": rec["faces"][0]["centroid"]})
+    return out
 
 
 def _prepare_triangle_mesh(job: dict) -> dict:

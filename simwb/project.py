@@ -833,6 +833,7 @@ class Project:
             d["flow_dir"] = self._flow_dir().tolist()  # free-stream direction (drawn on the air volume)
             d["hex_unsupported"] = self.hex_unsupported()  # why the hex-dominant mesh cannot be used (None = it can)
         d["edits"] = self.cad_edits()
+        d["patches"] = self.patches()
         d["checks"] = self.check()
         if d["solve"].get("status") in ("stale", "interrupted", "failed", "done") and self.data.get("case_setup"):
             d["setup_changes"] = self.setup_changes()  # what differs from the case on disk (empty: nothing)
@@ -878,6 +879,9 @@ class Project:
         lines.append(f"Faces: {len(self.faces())} (use find_faces to locate them)")
         for e in self.cad_edits():
             lines.append(f"CAD edit {e['index']}: {e['text']}")
+        for pt_ in self.patches():
+            lines.append(f"Face patch '{pt_['name']}' ({pt_['shape']}) on {pt_['on']}: face(s) {pt_['faces'] or 'not found'}, {pt_['area_mm2']:g} mm2"
+                         + (" (cut to the face)" if pt_["clipped"] else ""))
         for pl in self.data.get("symmetry") or []:
             n = np.asarray(pl["normal"], float)
             a = int(np.argmax(np.abs(n)))
@@ -998,7 +1002,10 @@ class Project:
             cur.insert(at(index, True) if index is not None else len(cur), cad_edit.validate(op or {}))
         elif action == "update":
             i = at(index)
-            cur[i] = cad_edit.validate({**cur[i], **(op or {}), "op": cur[i]["op"]})
+            old = cur[i]
+            if old["op"] == "face_patch" and (op or {}).get("shape") not in (None, old["shape"]):   # (a new shape: the old shape's numbers go)
+                old = {k: v for k, v in old.items() if k not in ("center", "size", "u", "radius_mm", "points")}
+            cur[i] = cad_edit.validate({**old, **(op or {}), "op": old["op"]})
         elif action == "remove":
             cur.pop(at(index))
         elif action == "clear":
@@ -1008,6 +1015,74 @@ class Project:
         else:
             raise ValueError("action must be add, update, remove or clear")
         return self.prepare_geometry(edits=cur)
+
+    # ------------------------------------------------------------------ face patches
+    PATCH_FIELDS = ("name", "body", "at", "normal", "shape", "center", "size", "u", "radius_mm", "points")
+
+    def patches(self) -> list:
+        """The face patches of the geometry, in the order of the edits: [{name, number (of the CAD edit), shape, on (where), faces (the face ids
+        now), area_mm2, drawn_area_mm2, clipped (the drawn shape was cut to the face), found, edit (the edit itself)}]. A patch is a face of its own: a
+        boundary condition goes on it like on any face."""
+        info = {int(q.get("edit") or 0): q for q in (self.data["geometry"].get("info") or {}).get("patches") or []}
+        out = []
+        for i, e in enumerate(self.data["geometry"].get("edits") or []):
+            if e.get("op") != "face_patch":
+                continue
+            q = info.get(i + 1) or {}
+            out.append({"name": e.get("name") or q.get("name") or f"Patch {len(out) + 1}", "number": i + 1, "shape": e["shape"],
+                        "on": q.get("on") or "a face", "faces": list(q.get("faces") or []), "found": bool(q.get("found")),
+                        "area_mm2": round(float(q.get("area") or 0.0) * 1e6, 3), "drawn_area_mm2": round(float(q.get("drawn_area") or 0.0) * 1e6, 3),
+                        "clipped": bool(q.get("clipped")), "body": q.get("body"), "edit": e})
+        return out
+
+    def _patch(self, patch) -> dict:
+        ps = self.patches()
+        if isinstance(patch, int) or str(patch).strip().isdigit():
+            hit = [q for q in ps if q["number"] == int(patch)]
+        else:
+            hit = [q for q in ps if q["name"].lower() == str(patch).strip().lower()]
+        if not hit:
+            raise ValueError(f"There is no patch '{patch}'. Patches: " + (", ".join(q["name"] for q in ps) or "none yet"))
+        return hit[0]
+
+    def add_patch(self, shape: str, at, normal, center=None, size=None, u=None, radius_mm=None, points=None, name: str | None = None,
+                  body: str | None = None) -> Job:
+        """Draw a rectangle, circle or polygon on a flat face: the shape becomes a face of its own and the rest of the face stays a face. at: a
+        point on the face (mm); normal: the direction of the face; the shape is given in model coordinates (mm) in the plane of the face:
+        rectangle (center, size [width, height], u: the direction of the width), circle (center, radius_mm), polygon (points). Part of the shape
+        beyond the face is cut off. A job: the geometry is rebuilt; the patch is kept only if it can be made."""
+        names = {q["name"].lower() for q in self.patches()}
+        if name is None or not str(name).strip():
+            k = 1
+            while f"patch {k}" in names:
+                k += 1
+            name = f"Patch {k}"
+        elif str(name).strip().lower() in names:
+            raise ValueError(f"A patch named '{name}' exists already: choose another name")
+        op = {"op": "face_patch", "name": str(name).strip(), "shape": shape, "at": at, "normal": normal, "center": center, "size": size, "u": u,
+              "radius_mm": radius_mm, "points": points, "body": body}
+        return self.edit_geometry("add", op={k: v for k, v in op.items() if v is not None})
+
+    def update_patch(self, patch, **changes) -> Job:
+        """Move, resize, turn or rename a patch (the same fields as add_patch). To change the shape, give the new shape's own fields."""
+        q = self._patch(patch)
+        bad = set(changes) - set(self.PATCH_FIELDS)
+        if bad:
+            raise ValueError(f"A patch has no {', '.join(sorted(bad))}. Fields: {', '.join(self.PATCH_FIELDS)}")
+        new = {k: v for k, v in changes.items() if v is not None}
+        if "name" in new and str(new["name"]).strip().lower() != q["name"].lower() and \
+                str(new["name"]).strip().lower() in {x["name"].lower() for x in self.patches()}:
+            raise ValueError(f"A patch named '{new['name']}' exists already: choose another name")
+        if new.get("shape") and new["shape"] != q["shape"]:
+            base = {k: v for k, v in q["edit"].items() if k not in ("center", "size", "u", "radius_mm", "points")}
+        else:
+            base = dict(q["edit"])
+        return self.edit_geometry("update", op={**base, **new}, index=q["number"])
+
+    def remove_patch(self, patch) -> Job:
+        """Take a patch away: the face it split is whole again. A condition that was on the patch is lost; one on the rest of the face stays."""
+        q = self._patch(patch)
+        return self.edit_geometry("remove", index=q["number"])
 
     def find_edges(self, body=None, near=None, radius_mm=None, parallel=None, length_mm=None, edge_type=None,
                    in_box=None, limit=60) -> dict:
@@ -1491,6 +1566,11 @@ class Project:
                         self.data.setdefault("notes", []).append(msg)
                 self._remap_after_geometry(old_faces, old_bodies, allow_cut=turn is None, old_planes=old_planes)
                 if edits != old_edits:
+                    for pt_ in info.get("patches") or []:
+                        if pt_.get("clipped") and not any(e.get("name") == pt_["name"] and e in old_edits for e in edits if e.get("op") == "face_patch"):
+                            self.data.setdefault("notes", []).append(
+                                f"{pt_['name']} reaches over the edge of the face: it was cut to the face "
+                                f"({100 * pt_['area'] / max(pt_['drawn_area'], 1e-30):.0f} % of the drawn shape is on the face).")
                     gone = sum(len(b.get("lost") or []) for b in self.data["bcs"] if not b.get("plane_id"))
                     emptied = [b["name"] for b in self.data["bcs"] if not b.get("plane_id") and not b["faces"]]
                     if gone or emptied:
@@ -1536,6 +1616,44 @@ class Project:
                         normal=(R @ np.asarray(of["normal"], float)).tolist(),
                         bbox=[*corners.min(0).tolist(), *corners.max(0).tolist()])
 
+        new_patches = {f["patch"]: f["id"] for f in new_faces if f.get("patch")}
+
+        def split_pieces(of):
+            """The faces a face_patch split this face into: the faces that lie in its plane inside its box and together (with the
+            patches) have exactly its area. Returns the ids of the pieces that are not patches (a condition on the whole face stays on them)."""
+            if not new_patches or not of.get("bbox") or not of.get("normal") or "Plane" not in str(of.get("surface_type", "")):
+                return []
+            n0 = np.asarray(of["normal"], float)
+            if np.linalg.norm(n0) < 1e-9:
+                return []
+            n0 = n0 / np.linalg.norm(n0)
+            tol = max(1e-4 * L, 1e-6)
+            inside = lambda pt, bb: all(bb[k] - tol <= pt[k] <= bb[k + 3] + tol for k in range(3))  # noqa: E731
+            cands = []
+            for nf in new_faces:
+                n1 = np.asarray(nf.get("normal") or [0, 0, 0], float)
+                if (np.linalg.norm(n1) < 1e-9 or nf.get("surface_type") != of.get("surface_type")
+                        or abs(float(n1 @ n0)) / np.linalg.norm(n1) < 0.999 or nf.get("interface")
+                        or abs(float((np.asarray(nf["centroid"]) - np.asarray(of["centroid"])) @ n0)) > tol
+                        or not inside(nf["centroid"], of["bbox"])):
+                    continue
+                cands.append(nf)
+            if len(cands) < 2 or not any(c.get("patch") for c in cands):
+                return []
+            if abs(sum(c["area"] for c in cands) - of["area"]) > 1e-3 * of["area"] + 1e-12:
+                return []
+            return [c["id"] for c in cands if not c.get("patch")]
+
+        def match_all(of):
+            """The new faces that stand for an old face: the face of the same patch; the pieces a patch left of it; or what match() finds."""
+            if of.get("patch"):               # a patch keeps its condition when it is moved, resized or edited; a removed patch loses it
+                return [new_patches[of["patch"]]] if of["patch"] in new_patches else []
+            pieces = split_pieces(of)
+            if pieces:
+                return pieces
+            m = match(of)
+            return [] if m is None else [m]
+
         def match(of):
             m = exact(of)
             if m is not None or not allow_cut:
@@ -1578,10 +1696,10 @@ class Project:
             # faces that were lost earlier (cut away by a symmetry plane) come back when the geometry does
             new, lost = [], []
             for sg in sigs + (bc.get("lost") or []):
-                m = match(sg)
-                if m is not None:
-                    new.append(m)
-                elif sg.get("bbox") and sg.get("normal"):
+                m = match_all(sg)
+                if m:
+                    new.extend(m)
+                elif sg.get("bbox") and sg.get("normal") and not sg.get("patch"):
                     lost.append({k: sg[k] for k in ("centroid", "area", "normal", "bbox", "surface_type") if k in sg})
             bc["faces"] = sorted(set(new))
             bc["signature"] = [self._sig(f) for f in bc["faces"]]
@@ -1597,7 +1715,7 @@ class Project:
                 new = [f["id"] for f in new_faces if f.get("part") == r["part"]
                        and f["kind"] not in ("farfield", "enclosure")]
             else:
-                new = [m for m in (match(old_faces[f]) for f in r["faces"] if f in old_faces) if m is not None]
+                new = [m for f in r["faces"] if f in old_faces for m in match_all(old_faces[f])]
             if new:
                 kept.append(dict(r, faces=sorted(set(new))))
             else:
@@ -1843,7 +1961,7 @@ class Project:
 
     def _sig(self, fid):
         f = self.face_map()[fid]
-        return {"centroid": f["centroid"], "area": f["area"]}
+        return {"centroid": f["centroid"], "area": f["area"], **({"patch": f["patch"]} if f.get("patch") else {})}
 
     def set_domain(self, **kw) -> Job:
         clean = {}
@@ -2598,7 +2716,7 @@ class Project:
         return [{"id": f["id"], "kind": f.get("kind"), "part": f.get("part"), "type": f.get("surface_type"),
                  "area_mm2": round(f["area"] * 1e6, 2), "centroid_mm": [round(c * 1000, 2) for c in f["centroid"]],
                  "normal": [round(x, 3) for x in f["normal"]], "bodies": f["volumes"],
-                 "bc": assigned.get(f["id"])} for f in fs]
+                 "bc": assigned.get(f["id"]), **({"patch": f["patch"]} if f.get("patch") else {})} for f in fs]
 
     # ------------------------------------------------------------------ checks
     def rename(self, name):
