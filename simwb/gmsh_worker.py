@@ -615,7 +615,7 @@ def _mark_patches(faces: list, records: list, L: float) -> list:
             next(f for f in faces if f["id"] == i)["patch"] = rec["name"]
         taken.update(ids)
         out.append({"name": rec["name"], "edit": rec.get("edit"), "faces": ids, "body": rec["body"], "on": rec["on"],
-                    "area": rec["area"], "drawn_area": rec["drawn_area"], "clipped": rec["clipped"],
+                    "area": (sum(f["area"] for f in faces if f["id"] in ids) if ids else rec["area"]), "drawn_area": rec["drawn_area"], "clipped": rec["clipped"],
                     "found": bool(ids), "centroid": rec["faces"][0]["centroid"]})
     return out
 

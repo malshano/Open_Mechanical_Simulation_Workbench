@@ -1,0 +1,16 @@
+{
+ "reference_file": "bench_mbb_beam_60x20.step",
+ "reference_compliance": 185.11798223705992,
+ "drawn_compliance": 184.93438047676045,
+ "difference_percent": -0.0991809429212287,
+ "published_andreassen_2011": 189.14,
+ "drawn_vs_published_percent": -2.223548442021539,
+ "reference_vs_published_percent": -2.1264765586021306,
+ "tolerance_percent": 2.0,
+ "cells_reference": 9974,
+ "cells_drawn": 9935,
+ "stiffness_kept_reference": 0.6169877396493447,
+ "stiffness_kept_drawn": 0.6167983471535381,
+ "load_patch_area_mm2_after_cut": 4.0,
+ "roller_patch_area_mm2_after_cut": 2.0
+}

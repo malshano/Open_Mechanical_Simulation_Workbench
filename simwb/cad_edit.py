@@ -983,10 +983,10 @@ def op_face_patch(M, p):
         flat2 = [(float((q - p0) @ u), float((q - p0) @ w)) for q in corners]
         drawn_area = 0.5 * abs(sum(flat2[i][0] * flat2[(i + 1) % len(flat2)][1] - flat2[(i + 1) % len(flat2)][0] * flat2[i][1]
                                    for i in range(len(flat2))))
-        if drawn_area < 1e-9 * size * size:
-            raise EditError("The corners of the shape are on one line: it has no area.")
         if not _simple_polygon(flat2):
             raise EditError("The polygon crosses itself: draw it so that its sides do not cross.")
+        if drawn_area < 1e-9 * size * size:
+            raise EditError("The corners of the shape are on one line: it has no area.")
         ids = [M.occ.addPoint(*q) for q in corners]
         lines = [M.occ.addLine(ids[i], ids[(i + 1) % len(ids)]) for i in range(len(ids))]
         drawn = M.occ.addPlaneSurface([M.occ.addCurveLoop(lines)])
