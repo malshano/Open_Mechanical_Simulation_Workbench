@@ -155,7 +155,27 @@ def main():
     # ---------------------------------------------------------------- topology optimisation: a plain beam, a load patch on the top and a support patch
     if WHICH in ("topopt", "all"):
         study("Beam", "topology_optimization", beam)
-        look("01_topopt_plain_beam.png")
+        look("01_topopt_plain_beam.png")                       # (the first line of the panel points to the tool)
+        out["link_text"] = c.widget_do("setup.patch.link")["text"]
+        fp.reveal()
+        sp.redo()
+        pump(600)
+        look("01b_dark_the_segmented_choice.png")
+        c.do("theme.set", {"mode": "light"})
+        pump(500)
+        fp.reveal()
+        sp.redo()
+        pump(600)
+        look("01c_light_the_segmented_choice.png")
+        mode.set_simple(True)
+        sp.redo()
+        fp.reveal()
+        pump(600)
+        look("01d_simple_the_segmented_choice.png")
+        mode.set_simple(False)
+        c.do("theme.set", {"mode": "dark"})
+        sp.redo()
+        pump(400)
         out["faces_before"] = len(eng.project().faces())
         press("setup.patch.shape.rectangle")
         out["drawing_on"] = fp.drawing and view.patch_tool.on
