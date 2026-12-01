@@ -641,9 +641,9 @@ class MainWindow(QMainWindow):
         lab.setObjectName("muted")
         lab.setToolTip(f"{q['name']}: a patch on {q.get('on', 'a face')}")
         row.addWidget(lab, 1)
-        for key, text, tip, fn in (("show", "◉", "Show the patch: select it in the 3D view", lambda: self._patch_do("show", q["name"])),
-                                   ("edit", "✎", "Edit the patch: its handles appear in the 3D view", lambda: self._patch_do("edit", q["name"])),
-                                   ("remove", "✕", "Remove the patch: the face is whole again", lambda: self._patch_do("remove", q["name"]))):
+        for key, text, tip, fn in (("show", "Show", "Show the patch: select it in the 3D view", lambda: self._patch_do("show", q["name"])),
+                                   ("edit", "Edit", "Edit the patch: its handles appear in the 3D view", lambda: self._patch_do("edit", q["name"])),
+                                   ("remove", "Remove", "Remove the patch: the face is whole again", lambda: self._patch_do("remove", q["name"]))):
             b = wid(QToolButton(), f"outline.patch.{i}.{key}")
             b.setText(text)
             b.setToolTip(tip)

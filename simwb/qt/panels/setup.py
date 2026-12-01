@@ -173,6 +173,9 @@ class SetupPanel(_Panel):
         self._sig = sig
         clear_layout(self.holder)
         spec = st["study_spec"]
+        lk = self.patches.link(st)
+        if lk is not None:                                   # (a plain block with no face for the load: one line, first thing in the panel)
+            self.holder.addWidget(lk)
         self._about(st, spec)
         if st.get("benchmark"):                           # a literature benchmark example: the problem, the published value, what to press next
             self.holder.addWidget(benchmarkui.note_section(st["benchmark"]))
@@ -376,6 +379,8 @@ class SetupPanel(_Panel):
                  else (spec.get("default_face_bc") or {}).get("label", ""))
         if other:
             self.holder.addWidget(wid(_muted(f"Other faces: {other}"), "setup.bc.other"))
+        for w in self.patches.build(st, self.engine.project().busy()):          # (a condition on part of a face: draw a patch on it first; above the cards, the same place in every study)
+            self.holder.addWidget(w)
         if st["study"] == "cht_enclosure" and not nat:
             io = wid(QPushButton("✨ Auto-detect inlet & outlet"), "setup.bc.auto_io")
             io.setObjectName("ghostBorder")
@@ -443,8 +448,7 @@ class SetupPanel(_Panel):
         if not (st.get("bcs") or []):
             self.holder.addWidget(_muted("Select faces in the 3D view first (click; Ctrl adds), then choose the type here: the condition takes the "
                                          "selected faces. Faces with no condition take the study's default."))
-        for w in self.patches.build(st, self.engine.project().busy()):          # (a condition on part of a face: draw a patch on it first)
-            self.holder.addWidget(w)
+
 
     def _add_from_combo(self, combo):
         key = combo.currentData()

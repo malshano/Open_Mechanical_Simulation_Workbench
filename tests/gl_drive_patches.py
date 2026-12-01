@@ -157,7 +157,7 @@ def main():
         study("Beam", "topology_optimization", beam)
         look("01_topopt_plain_beam.png")
         out["faces_before"] = len(eng.project().faces())
-        press("setup.patch.draw")
+        press("setup.patch.shape.rectangle")
         out["drawing_on"] = fp.drawing and view.patch_tool.on
         pump(200)
         f = top_face()
@@ -219,7 +219,6 @@ def main():
         look("08_load_patch_condition.png")
         # a circle patch for the support on the same face (left end): draw it with the mouse
         press("setup.patch.shape.circle")
-        press("setup.patch.draw")
         ctr = np.array([0.012, 0.010, 0.02])
         drag(px(ctr), px(ctr + np.array([0.0, 0.006, 0.0])), shot=None)
         out["circle_radius_mm"] = None if fp.draft is None else round(fp.draft["radius"] * 1000, 2)
@@ -231,7 +230,6 @@ def main():
         settle()
         # a polygon: click corners, close by clicking the first
         press("setup.patch.shape.polygon")
-        press("setup.patch.draw")
         pts = [[0.090, 0.004, 0.02], [0.104, 0.004, 0.02], [0.110, 0.012, 0.02], [0.097, 0.016, 0.02]]
         for p in pts:
             click_view(px(p))
@@ -270,7 +268,6 @@ def main():
         view.ren.ResetCameraClippingRange()
         pump(400)
         press("setup.patch.shape.circle")
-        press("setup.patch.draw")
         f = top_face()
         ctr = np.array([0.04, 0.02, 0.03])
         drag(px(ctr), px(ctr + np.array([0.0, 0.009, 0.0])))

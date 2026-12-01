@@ -25,7 +25,7 @@ from . import theme
 from .forms import ParamForm, fmt_num
 from .gizmo import nice_step_mm
 from .ids import wid
-from .panels.common import FlowLayout, _h, _muted
+from .panels.common import ClickLabel, _h, _muted
 from .patchtool import DRAFT_COLOUR, PATCH_COLOUR, PatchHandles, PatchTool
 
 SHAPES = (("rectangle", "▭ Rectangle"), ("circle", "◯ Circle"), ("polygon", "⬠ Polygon"))
@@ -34,6 +34,19 @@ HELP = ("Draw a rectangle, a circle or a polygon on a flat face. It becomes a fa
 DRAW_HINT = {"rectangle": "Drag from one corner of the patch to the opposite corner, on a flat face of the model",
              "circle": "Press at the centre of the patch and drag out to its rim, on a flat face of the model",
              "polygon": "Click the corners of the patch on a flat face of the model; click the first corner again (or press Enter) to close the shape"}
+
+
+def face_words(n, body) -> str:
+    """Where a face is, in plain words: 'the top face of Body 1'."""
+    n = np.asarray(n, float)
+    a = int(np.argmax(np.abs(n)))
+    word = ({(0, 1): "right", (0, -1): "left", (1, 1): "back", (1, -1): "front", (2, 1): "top", (2, -1): "bottom"}[(a, 1 if n[a] > 0 else -1)]
+            if abs(n[a]) > 0.995 else "sloped")
+    return f"the {word} face" + (f" of {body}" if body else "")
+
+
+def upper(text: str) -> str:
+    return text[:1].upper() + text[1:]
 
 
 def _item(active: bool = False) -> QFrame:
@@ -124,6 +137,15 @@ class FacePatches:
         else:
             self.panel.say(text)
 
+    def _clear_toasts(self):
+        """The toasts of what was done before (the patch was dropped, ...) go: a shape is being drawn now."""
+        t = getattr(self.panel.win, "toasts", None)
+        if t is not None:
+            try:
+                t.close_all()
+            except Exception:  # noqa: BLE001
+                pass
+
     def reveal(self):
         """Scroll the panel to the patch block (the card of the shape being drawn, or the Draw button) so that its numbers and buttons are in view."""
         self._reveal = True
@@ -149,7 +171,7 @@ class FacePatches:
             owners = [names[v] for v in f.get("volumes") or [] if v in names]
             body = owners[0] if len(owners) == 1 else None
         p = np.asarray(point, float)
-        return {"n": n.tolist(), "p0": p.tolist(), "at": p.tolist(), "body": body, "face": int(fid)}
+        return {"n": n.tolist(), "p0": p.tolist(), "at": p.tolist(), "body": body, "face": int(fid), "on": face_words(n, body)}
 
     def plane_resolver(self, d: dict):
         """The function a handle uses to follow the pointer on the face's plane: (x, y) in device pixels -> a point, or None."""
@@ -172,6 +194,7 @@ class FacePatches:
         self.draft = None
         self.handles.base = None
         self.drawing = True
+        self._clear_toasts()
         self.panel.active = None
         self.panel.axis_pick = None
         self.panel.sym.picking = False
@@ -204,7 +227,7 @@ class FacePatches:
             raise ValueError(plane)
         n = np.asarray(plane["n"], float)
         p0 = np.asarray(plane["p0"], float)
-        base = {"n": plane["n"], "p0": plane["p0"], "at": plane["at"], "body": plane["body"], "face": plane["face"], "shape": shape}
+        base = {"n": plane["n"], "p0": plane["p0"], "at": plane["at"], "body": plane["body"], "face": plane["face"], "on": plane.get("on"), "shape": shape}
         c = G.on_plane(mm(center_mm) if center_mm is not None else np.asarray(f["centroid"], float), n, p0)
         ext = float(max(f["bbox"][k + 3] - f["bbox"][k] for k in range(3)))
         if shape == "rectangle":
@@ -231,6 +254,7 @@ class FacePatches:
         d["name"] = self.free_name()
         d["edit"] = None
         self.draft = d
+        self._clear_toasts()
         self.notice("Move, resize or turn the patch with its handles, or type its numbers; then press Apply. Nothing is stored until Apply.", quiet=True)
         self.reveal()
         self.panel.redo()
@@ -361,9 +385,9 @@ class FacePatches:
         if ids:
             self.panel.last_selection = list(ids)
             self.view.set_selection(ids)
-        notes = [n for n in (self.pr().data.get("notes") or [])[-3:] if n.startswith(w["name"] + " ")]
+        notes = [n for n in (self.pr().data.get("notes") or [])[-4:] if n.startswith(w["name"] + " ")]
         self.panel.say((f"{w['name']} changed." if w["edit"] else f"{w['name']} is a face now and it is selected: choose the condition to put on it (Add boundary condition).")
-                       + (" " + notes[-1] if notes else ""))
+                       + "".join(" " + n for n in notes))
 
     def faces_of(self, name: str) -> list:
         for q in self.panel.engine.state().get("patches") or []:
@@ -393,9 +417,11 @@ class FacePatches:
         self.drawing = False
         self.panel.active = None
         d = G.from_edit(q["edit"], (q["faces"] or [None])[0])
+        d["on"] = q.get("on")
         d["edit"] = q["name"]
         d["name"] = q["name"]
         self.draft = d
+        self._clear_toasts()
         self.notice(f"Editing {q['name']}: move, resize or turn it with its handles, or type its numbers; then press Apply.", quiet=True)
         self.reveal()
         self.panel.redo()
@@ -499,34 +525,58 @@ class FacePatches:
     def sig(self):
         return (self.shape, self.drawing, self.draft, bool(self.waiting))
 
+    def link(self, st):
+        """One line at the top of the Setup panel for a model that probably has no face where the load or the support goes (a plain block, or a condition with no
+        face): "No face where the load goes? Draw a patch on a face." Pressing it starts the tool. None when it is not needed."""
+        faces = [f for f in self.pr().faces() if f.get("kind") not in ("farfield", "enclosure")]
+        none_yet = any(not (b.get("faces") or []) for b in st.get("bcs") or [] if not b.get("plane_id"))
+        if self.active() or st.get("patches") or not faces or not (len(faces) <= 10 or none_yet):
+            return None
+        lab = ClickLabel("No face where the load or the support goes? Draw a patch on a face.")
+        lab.setObjectName("link")
+        wid(lab, "setup.patch.link")
+        lab.setToolTip("A rectangle, circle or polygon drawn on a flat face becomes a face of its own: a condition can go on it. Press here, then draw on the model.")
+        lab.clicked.connect(lambda: self._safe(lambda: self.start()))
+        return lab
+
     def build(self, st, busy: bool) -> list:
         out = []
         out.append(_h("Face patches"))
         out.append(_muted(HELP))
         why_busy = "A job is running: wait until it has finished" if busy else ""
+        title = QLabel("Draw a patch on a face")
+        title.setStyleSheet("font-weight: 600;")
+        title.setToolTip("Choose a shape, then draw it on a flat face of the model: it becomes a face of its own, and a condition can go on it")
+        self._anchor = title
+        out.append(title)
         row = QWidget()
-        hl = FlowLayout(row)
-        db = _btn("Draw a patch on a face", "setup.patch.draw", why_busy or "Draw a rectangle, circle or polygon on a flat face of the model: it becomes a face of its own, "
-                                                                     "and a condition can go on it. Press it, then draw on the model.")
-        db.setCheckable(True)
-        db.setObjectName("toggle")
-        db.setChecked(self.drawing)
-        db.setEnabled(not busy)
-        self._anchor = db
-        db.toggled.connect(lambda on: self.start() if on and not self.drawing else (self.stop_drawing() if not on and self.drawing else None))
-        hl.addWidget(db)
+        hl = QHBoxLayout(row)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.setSpacing(0)
         for key, label in SHAPES:
-            b = _btn(label, f"setup.patch.shape.{key}", why_busy or {"rectangle": "Drag from corner to corner", "circle": "Drag from the centre out to the rim",
-                                                                  "polygon": "Click the corners; click the first one again to close"}[key])
+            b = wid(QPushButton(label), f"setup.patch.shape.{key}")
+            b.setObjectName("seg")
             b.setCheckable(True)
-            b.setObjectName("toggle")
-            b.setChecked(self.shape == key)
+            b.setChecked(self.drawing and self.shape == key)                      # (armed: the shape that will be drawn is lit)
             b.setEnabled(not busy)
-            b.clicked.connect(lambda _=False, k=key: self.choose_shape(k))
-            hl.addWidget(b)
+            b.setToolTip(why_busy or {"rectangle": "Arm the tool, then drag from one corner to the opposite one on a flat face",
+                                      "circle": "Arm the tool, then drag from the centre out to the rim on a flat face",
+                                      "polygon": "Arm the tool, then click the corners on a flat face; click the first one again to close"}[key]
+                         + (". Press again to stop." if self.drawing and self.shape == key else ""))
+            b.clicked.connect(lambda _=False, k=key: self._safe(lambda: self.choose_shape(k)))
+            hl.addWidget(b, 1)
         out.append(row)
         if self.drawing:
-            out.append(wid(_muted(DRAW_HINT[self.shape] + ". The face under the pointer is lit. Esc stops."), "setup.patch.hint"))
+            line = QWidget()
+            lh = QHBoxLayout(line)
+            lh.setContentsMargins(0, 0, 0, 0)
+            msg = wid(_muted(f"Drawing a {self.shape}. " + DRAW_HINT[self.shape] + ". The face under the pointer is lit. Esc stops."),
+                      "setup.patch.drawing")
+            lh.addWidget(msg, 1)
+            stop = _btn("Stop", "setup.patch.draw", "Stop drawing (the tool is put away; nothing is stored)")
+            stop.clicked.connect(lambda: self._safe(self.stop_drawing))
+            lh.addWidget(stop)
+            out.append(line)
         self._card = None
         if self.draft:
             self._card = self._draft_card(busy)
@@ -540,7 +590,7 @@ class FacePatches:
         for i, q in enumerate(patches):
             out.append(self._patch_card(i, q, bc_of, busy))
         if not patches and not self.draft and not self.drawing:
-            out.append(_muted("No patches yet. A patch is the way to put a load or a support on part of a face, for example on a plain block in a topology optimisation."))
+            out.append(_muted("No patches yet."))
         return out
 
     def _scroll_to(self):
@@ -556,11 +606,11 @@ class FacePatches:
             pass
 
     def choose_shape(self, key: str):
-        self.shape = key
-        if self.drawing:
-            self.start(key)
+        """A shape of the segmented choice was pressed: the tool is armed with it; pressing the armed one again puts the tool away."""
+        if self.drawing and self.shape == key:
+            self.stop_drawing()
         else:
-            self.panel.redo()
+            self.start(key)
 
     def _draft_card(self, busy: bool):
         d = self.draft
@@ -581,7 +631,7 @@ class FacePatches:
         head.addWidget(x)
         v.addLayout(head)
         what = {"rectangle": "rectangle", "circle": "circle", "polygon": "polygon"}[d["shape"]]
-        v.addWidget(wid(_muted(f"A {what} on the {'face' if not d.get('face') else 'face ' + str(d['face'])}. It is the amber shape in the 3D view: drag the ball to move it"
+        v.addWidget(wid(_muted(f"A {what} on {d.get('on') or 'the face'}. It is the amber shape in the 3D view: drag the ball to move it"
                                + (", the square-ended arrows to resize it, the ring to turn it" if d["shape"] == "rectangle" else
                                   ", the square-ended arrow to change the radius" if d["shape"] == "circle" else ", the balls on the corners to move them, the ring to turn it")
                                + ". Hold Shift for round steps. Or type the numbers. Part of the shape beyond the face is cut off."), "setup.patch.draft.what"))
@@ -631,7 +681,7 @@ class FacePatches:
         head.addWidget(nm, 1)
         v.addLayout(head)
         cond = sorted({bc_of[f] for f in q["faces"] if f in bc_of})
-        txt = (f"{q['on'].capitalize()} · {round(q['area_mm2'], 1):g} mm² · " + ("carries " + ", ".join(cond) if cond else "no condition yet")) if q["found"] else \
+        txt = (f"{upper(q['on'])} · {round(q['area_mm2'], 1):g} mm² · " + ("carries " + ", ".join(cond) if cond else "no condition yet")) if q["found"] else \
             "Its face is not in the model now (the model was changed after it was drawn): remove it and draw it again"
         v.addWidget(wid(_muted(txt + (" · cut to the face" if q.get("clipped") else "")), f"setup.patch.{i}.info"))
         row = QHBoxLayout()

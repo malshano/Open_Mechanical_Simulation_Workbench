@@ -358,7 +358,7 @@ def test_the_condition_keeps_its_patch_when_the_patch_changes_and_is_lost_when_i
     assert pr.patches()[0]["name"] == "Load pad" and pr.data["bcs"][0]["faces"] == pr.patches()[0]["faces"] and pr.face_map()[pr.patches()[0]["faces"][0]]["patch"] == "Load pad"
     wait(pr.remove_patch("Load pad"))
     assert pr.patches() == [] and pr.data["bcs"][0]["faces"] == [] and len(pr.faces()) == 6      # the face is whole again; the patch's condition is not moved onto it
-    assert any("no faces left" in n for n in pr.data.get("notes", []))
+    assert any("no faces are left on" in n for n in pr.data.get("notes", []))
 
 
 def test_a_condition_on_the_rest_of_a_face_covers_it_again_when_the_patch_goes(block):
@@ -455,6 +455,28 @@ def test_the_project_names_the_true_reason_for_a_patch_on_a_shared_face_and_for_
     j = pr.add_patch("rectangle", at=[80, 10, 20], normal=[0, 0, 1], center=[83, 10, 20], size=[10, 10], name="Second")
     assert j.wait(300) and j.status == "failed" and "overlaps Pad" in (j.error or "") and "edge of the face" not in (j.error or "")
     assert [q["name"] for q in pr.patches()] == ["Pad"] and pr.patches()[0]["area_mm2"] == pytest.approx(100.0)     # (the earlier patch is as it was)
+
+
+def test_a_tiny_patch_is_warned_about_when_it_is_made_and_in_the_mesh_estimate(block):
+    pr = block
+    wait(pr.add_patch("rectangle", at=[50, 10, 20], normal=[0, 0, 1], center=[50, 10, 20], size=[20, 10], name="Pad"))
+    assert not any("is small" in n for n in pr.data.get("notes", [])) and not pr.patch_mesh_notes()               # (a sensible patch: no warning)
+    wait(pr.add_patch("rectangle", at=[20, 10, 20], normal=[0, 0, 1], center=[20, 10, 20], size=[0.5, 0.5], name="Dot"))
+    note = next(n for n in pr.data["notes"] if n.startswith("Dot is small"))
+    assert "mm across" in note and "cell count can rise a lot" in note
+    est = pr.mesh_estimate()
+    assert est["available"] and any(n.startswith("Dot is small") for n in est["notes"]) and not any(n.startswith("Pad is small") for n in est["notes"])
+
+
+def test_the_readiness_messages_and_the_notes_use_plain_words(block):
+    pr = block
+    text = " ".join(c["message"] for c in pr.check())
+    assert "Add a support" in text and "Draw a patch on a face" in text
+    wait(pr.add_patch("rectangle", at=[50, 10, 20], normal=[0, 0, 1], center=[50, 10, 20], size=[20, 10]))
+    pr.add_bc("Load", "force", pr.patches()[0]["faces"], {"fz_N": -5})
+    wait(pr.remove_patch(1))
+    note = [n for n in pr.data["notes"] if n.startswith("The CAD edit")][-1]
+    assert "0 face" not in note and "no faces are left on: Load" in note
 
 
 # ------------------------------------------------------------------------------------------------------------ the tools of the assistant and the MCP server

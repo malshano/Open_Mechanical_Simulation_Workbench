@@ -480,7 +480,8 @@ class Shell(QObject):
                 return ("pick", "Probe is on: click the coloured result to read its value there", 0, "Stop probing",
                         lambda: rp.probe_btn.setChecked(False), "Turn the probe off (the pinned values stay)")
         if v.pick_mode == "face":
-            return ("pick", "Click a face to select it; Ctrl-click adds more faces" + (". To put faces on a condition, press its Faces button" if w.step == "setup" else ""),
+            return ("pick", "Click a face to select it; Ctrl-click adds more faces" + (". To put faces on a condition, press its Faces button. No face where the load "
+                                                                                    "goes? Draw a patch (Face patches)" if w.step == "setup" else ""),
                     -1, None, None, None)
         return None
 

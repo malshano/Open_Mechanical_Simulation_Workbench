@@ -727,6 +727,11 @@ def _attach_help():
 
 _attach_help()
 
+# A condition on part of a face (or a model with no face where it goes): the face patch, the same in every study that has conditions on faces.
+PATCH_SENTENCE = " A load or support on part of a face, or on a plain block that has no face for it: draw a face patch (Setup step, Face patches)."
+for _k in ("static_structural", "vibration_modal", "heat_conduction", "topology_optimization", "external_aero", "cht_enclosure"):
+    STUDIES[_k]["explain"] = STUDIES[_k]["explain"].rstrip() + PATCH_SENTENCE
+
 
 def sync_fluids():
     """The fluid choices of every study from the materials library (the built-in fluids and the user's own), in place: the lists are shared

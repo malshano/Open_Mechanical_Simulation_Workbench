@@ -620,7 +620,8 @@ def evaluate(pr, ms: dict, rc: dict | None, surf: Surface | None = None) -> dict
     sz = sizing(pr.study, pr.faces(), info, ms, rc, rotors=pr._rotors_with_wake() if pr.study == "external_aero" else (), zones=_zones(pr), surf=surf)
     edge = edge_extra_cells(pr, sz, ms, rc)
     out = estimate_sizing(sz, edge)
-    out.update(h_wall=sz["h_wall"], h_body=sz["h_body"], far=sz["far"], growth=sz["growth"], notes=list(sz["notes"]) + ([edge["note"]] if edge.get("note") else []))
+    out.update(h_wall=sz["h_wall"], h_body=sz["h_body"], far=sz["far"], growth=sz["growth"], notes=list(sz["notes"]) + ([edge["note"]] if edge.get("note") else [])
+               + pr.patch_mesh_notes(sz["h_body"]))
     if pr.study in SOLID_STUDIES:
         out["ram"]["solve_mb"] = out["ram"]["solve_low_mb"] = out["ram"]["solve_high_mb"] = None      # (the run of a finite element study is not measured)
     return out

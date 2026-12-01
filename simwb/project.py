@@ -496,6 +496,9 @@ def setup_differences(old: dict, new: dict, labels: dict | None = None) -> list:
     return out
 
 
+PATCH_HINT = " No face where it goes? Draw a patch on a face (Setup step, Face patches)."
+
+
 class Project:
     def __init__(self, path: Path):
         self.dir = Path(path)
@@ -1034,6 +1037,28 @@ class Project:
                         "area_mm2": round(float(q.get("area") or 0.0) * 1e6, 3), "drawn_area_mm2": round(float(q.get("drawn_area") or 0.0) * 1e6, 3),
                         "clipped": bool(q.get("clipped")), "body": q.get("body"), "edit": e})
         return out
+
+    def body_cell_size(self) -> float | None:
+        """The cell size the mesher aims at in the body (m), from the mesh settings: a rough figure (smart sizing of a flow study may choose another)."""
+        info = self.data["geometry"].get("info") or {}
+        if not info.get("ref_length"):
+            return None
+        from .gmsh_worker import PRESETS
+        ms = self.data["mesh"]
+        n_per, _ = PRESETS.get(ms.get("preset", "medium"), PRESETS["medium"])
+        return float(ms.get("size_max") or float(info["ref_length"]) / n_per)
+
+    def patch_size_note(self, name: str, area_m2: float, h: float | None = None) -> str | None:
+        """A warning in plain words when a patch is much smaller than the cells of the mesh: the mesher then makes small cells there and the count can rise a lot."""
+        h = h or self.body_cell_size()
+        side = math.sqrt(max(float(area_m2), 0.0))
+        if not h or side >= 0.5 * h:
+            return None
+        return (f"{name} is small ({side * 1e3:.2g} mm across) next to the mesh cell size ({h * 1e3:.2g} mm). The mesher makes small cells on and round it, and the cell "
+                "count can rise a lot: check the estimate in the Mesh step, or make the patch larger or the mesh coarser.")
+
+    def patch_mesh_notes(self, h: float | None = None) -> list:
+        return [n for n in (self.patch_size_note(q["name"], q["area_mm2"] * 1e-6, h) for q in self.patches() if q["found"]) if n]
 
     def _patch(self, patch) -> dict:
         ps = self.patches()
@@ -1599,13 +1624,18 @@ class Project:
                             self.data.setdefault("notes", []).append(
                                 f"{pt_['name']} reaches over the edge of the face: it was cut to the face "
                                 f"({100 * pt_['area'] / max(pt_['drawn_area'], 1e-30):.0f} % of the drawn shape is on the face).")
+                    for pt_ in info.get("patches") or []:
+                        if not any(e.get("name") == pt_["name"] and e in old_edits for e in edits if e.get("op") == "face_patch"):
+                            small = self.patch_size_note(pt_["name"], pt_["area"])
+                            if small:
+                                self.data.setdefault("notes", []).append(small)
                     gone = sum(len(b.get("lost") or []) for b in self.data["bcs"] if not b.get("plane_id"))
                     emptied = [b["name"] for b in self.data["bcs"] if not b.get("plane_id") and not b["faces"]]
                     if gone or emptied:
+                        what = ([f"{gone} face{'s' if gone != 1 else ''} of a condition {'are' if gone != 1 else 'is'} gone"] if gone else []) + \
+                               ([f"no faces are left on: {', '.join(emptied)}"] if emptied else [])
                         self.data.setdefault("notes", []).append(
-                            f"The CAD edit changed faces that had boundary conditions ({gone} face(s) gone"
-                            + (f"; no faces left on: {', '.join(emptied)}" if emptied else "")
-                            + "): check them, assign the new faces (find_faces) or undo the edit.")
+                            f"The CAD edit changed faces that had boundary conditions ({'; '.join(what)}): check them, assign the new faces (find_faces) or undo the edit.")
                 self.data["mesh"]["status"] = "none" if self.data["mesh"].get("status") == "none" else "stale"
                 self.data["solve"]["status"] = "none"
                 self._results = None
@@ -2892,14 +2922,14 @@ class Project:
                      "unless the sweep reaches it", "setup", '[data-setting="speed_max_ms"]')
         elif st == "topology_optimization":
             if not any(t in types for t in ("fixed_support", "frictionless_support")):
-                err("Add a support (fixed, or frictionless/pin) so the part is held: the optimiser keeps material where the part is held and loaded", "setup")
+                err("Add a support (fixed, or frictionless/pin) so the part is held: the optimiser keeps material where the part is held and loaded." + PATCH_HINT, "setup")
             elif "fixed_support" not in types:
                 warn("Only frictionless supports: check they stop the part sliding and turning in every direction (otherwise the run reports that the part is not held)", "setup")
             loads = [b for b in self.data["bcs"] if b["faces"] and (
                 (b["type"] == "force" and any(float(b["params"].get(k) or 0) for k in ("fx_N", "fy_N", "fz_N")))
                 or (b["type"] == "pressure" and float(b["params"].get("pressure_Pa") or 0)))]
             if not loads:
-                err("Add a load: a force or a pressure on a face. The optimiser shapes the part around the loads it has to carry", "setup")
+                err("Add a load: a force or a pressure on a face. The optimiser shapes the part around the loads it has to carry." + PATCH_HINT, "setup")
             elif len(loads) == 1:
                 warn("One load only: the shape is the best one for this load alone. If the real part sees other loads or directions, check the result against them "
                      "(several load cases are not available yet)", "setup")
@@ -2907,7 +2937,7 @@ class Project:
                 err("Set the mass to keep (for example 30 %)", "setup")
         elif st == "static_structural":
             if not any(t in types for t in ("fixed_support", "frictionless_support", "displacement")):
-                err("Add a support (fixed, frictionless/pin or prescribed displacement) so the part is held", "setup")
+                err("Add a support (fixed, frictionless/pin or prescribed displacement) so the part is held." + PATCH_HINT, "setup")
             elif "fixed_support" not in types and "displacement" not in types:
                 warn("Only frictionless supports: check they stop the part sliding and turning in every direction "
                      "(otherwise the solve reports that the part is not held)", "setup")
@@ -2917,7 +2947,7 @@ class Project:
                 or (b["type"] == "displacement" and any(b["params"].get(k) not in (None, "", 0, 0.0)
                                                         for k in ("ux_mm", "uy_mm", "uz_mm"))))]
             if not loads and self.data["settings"].get("gravity", "off") == "off":
-                err("Add a load: a force, a pressure, a non-zero displacement, or switch on gravity", "setup")
+                err("Add a load: a force, a pressure, a non-zero displacement, or switch on gravity." + PATCH_HINT, "setup")
         elif st == "external_aero" and self.data["rotors"]:
             fixed = [r.get("thrust_N") for r in self.data["rotors"]]
             if all(t not in (None, "") for t in fixed):

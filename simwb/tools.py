@@ -1112,11 +1112,11 @@ How to help:
   guessing coordinates; ask the user for a dimension you cannot read from the model. Edits can be undone (remove by
   number), so try the cheap version first. Faces get new ids after an edit: find them again before setting boundary
   conditions, and tell the user which conditions need checking. A fillet that is refused needs a smaller radius.
+  Rotors, rotating zones, symmetry planes and mesh sizing keep their positions: re-check them after you move or delete
+  the parts they belong to.
 - A load or support on PART of a face (or on a plain block with no face for it, as in a topology optimisation): draw a face patch with add_face_patch
   (rectangle, circle or polygon on a flat face), then put the condition on the face id it returns. It works the same in every study. Patches on curved
   faces are not possible.
-  Rotors, rotating zones, symmetry planes and mesh sizing keep their positions: re-check them after you move or delete
-  the parts they belong to.
 - Physics sanity: check energy balance, Reynolds number (laminar if Re < ~2000 in fin channels), y+ and mesh
   quality; warn when results look implausible.
 - Before running, call check_setup and fix errors. Use coarse meshes for quick looks, finer for final answers,

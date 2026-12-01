@@ -1012,10 +1012,9 @@ class Control(QObject):
             if action == "draw":
                 if shape not in ("rectangle", "circle", "polygon"):
                     raise ValueError("shape must be rectangle, circle or polygon")
-                click(f"setup.patch.shape.{shape}")
+                if not (fp.drawing and fp.shape == shape):                  # (a shape of the segmented choice arms the tool; the armed one pressed again would stop it)
+                    click(f"setup.patch.shape.{shape}")
                 if from_px is not None or corners_px is not None:           # (with the mouse's own path: pixels of the 3D view)
-                    if not fp.drawing:
-                        click("setup.patch.draw")
                     d = fp.tool_().simulate(shape, from_px, to_px, corners_px)
                     if d is None:
                         raise ValueError(p.status.text() or "Nothing was drawn: the press must be on a flat face of the model")

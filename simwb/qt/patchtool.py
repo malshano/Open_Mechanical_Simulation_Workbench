@@ -312,7 +312,7 @@ class PatchTool:
             return None
         n = np.asarray(self.plane["n"], float)
         u, v = G.frame(n)
-        base = {"n": n.tolist(), "p0": list(self.plane["p0"]), "at": list(self.plane["at"]), "body": self.plane.get("body"), "face": self.plane.get("face")}
+        base = {"n": n.tolist(), "p0": list(self.plane["p0"]), "at": list(self.plane["at"]), "body": self.plane.get("body"), "face": self.plane.get("face"), "on": self.plane.get("on")}
         a, b = np.asarray(self.start, float), np.asarray(self.cursor, float)
         if self.shape == "rectangle":
             dd = b - a
@@ -328,7 +328,7 @@ class PatchTool:
     def close_polygon(self):
         plane, pts = self.plane, [np.asarray(p, float) for p in self.points]
         self.reset()
-        d = {"shape": "polygon", "n": list(plane["n"]), "p0": list(plane["p0"]), "at": list(plane["at"]), "body": plane.get("body"), "face": plane.get("face"),
+        d = {"shape": "polygon", "n": list(plane["n"]), "p0": list(plane["p0"]), "at": list(plane["at"]), "body": plane.get("body"), "face": plane.get("face"), "on": plane.get("on"),
              "points": [p.tolist() for p in pts], "closed": True}
         why = G.valid(d)
         if why:
