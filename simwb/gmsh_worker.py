@@ -77,6 +77,7 @@ def _face_record(gmsh, tag: int) -> dict:
         "normal": normal,
         "bbox": bb,
         "surface_type": stype,
+        "flat": bool(stype == "Plane" or cad_edit.surface_is_flat(gmsh, tag)),       # (a flat face that came from a scaling is a BSpline surface)
         "volumes": [int(v) for v in up],
     }
 
@@ -598,7 +599,7 @@ def _mark_patches(faces: list, records: list, L: float) -> list:
             bb = fc["bbox"]
             best, ba = None, -1.0
             for f in faces:
-                if f["id"] in taken or f["id"] in ids or "Plane" not in str(f.get("surface_type", "")) or f.get("interface"):
+                if f["id"] in taken or f["id"] in ids or not f.get("flat", "Plane" in str(f.get("surface_type", ""))) or f.get("interface"):
                     continue
                 n1 = np.asarray(f.get("normal") or [0, 0, 0], float)
                 if abs(float(n1 @ n0)) / (np.linalg.norm(n1) or 1.0) < 0.999:

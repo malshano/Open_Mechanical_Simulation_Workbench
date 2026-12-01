@@ -1649,7 +1649,7 @@ class Project:
         def split_pieces(of):
             """The faces a face_patch split this face into: the faces that lie in its plane inside its box and together (with the
             patches) have exactly its area. Returns the ids of the pieces that are not patches (a condition on the whole face stays on them)."""
-            if not new_patches or not of.get("bbox") or not of.get("normal") or "Plane" not in str(of.get("surface_type", "")):
+            if not new_patches or not of.get("bbox") or not of.get("normal") or not of.get("flat", "Plane" in str(of.get("surface_type", ""))):
                 return []
             n0 = np.asarray(of["normal"], float)
             if np.linalg.norm(n0) < 1e-9:
@@ -1660,7 +1660,7 @@ class Project:
             cands = []
             for nf in new_faces:
                 n1 = np.asarray(nf.get("normal") or [0, 0, 0], float)
-                if (np.linalg.norm(n1) < 1e-9 or nf.get("surface_type") != of.get("surface_type")
+                if (np.linalg.norm(n1) < 1e-9 or not nf.get("flat", nf.get("surface_type") == of.get("surface_type"))
                         or abs(float(n1 @ n0)) / np.linalg.norm(n1) < 0.999 or nf.get("interface")
                         or abs(float((np.asarray(nf["centroid"]) - np.asarray(of["centroid"])) @ n0)) > tol
                         or not inside(nf["centroid"], of["bbox"])):

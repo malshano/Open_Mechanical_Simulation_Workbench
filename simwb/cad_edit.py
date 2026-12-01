@@ -366,18 +366,26 @@ class _Model:
     def names(self) -> dict:
         return {t: self.name(t) for t in self.vols()}
 
-    def move_patches(self, body_names, fn, area_scale: float = 1.0):
-        """The faces of the patches on these bodies, where they are after a move, turn or scaling of the body (fn maps a point, in metres)."""
+    def move_patches(self, body_names, fn, area_factor=None, normal_fn=None):
+        """The faces of the patches on these bodies, where they are after a move, turn or scaling of the body (fn maps a point, in metres; area_factor(unit normal)
+        gives how much the area of a face with that normal changes; normal_fn maps a normal)."""
         for rec in self.patches:
             if rec["body"] not in body_names:
                 continue
+            n = np.asarray(rec["normal"], float)
+            n = n / (np.linalg.norm(n) or 1.0)
+            k = 1.0 if area_factor is None else float(area_factor(n))
             for fc in rec["faces"]:
                 b = np.asarray(fc["bbox"], float)
-                corners = np.array([fn(np.array([b[i], b[j], b[k]])) for i in (0, 3) for j in (1, 4) for k in (2, 5)])
+                corners = np.array([fn(np.array([b[i_], b[j_], b[k_]])) for i_ in (0, 3) for j_ in (1, 4) for k_ in (2, 5)])
                 fc["bbox"] = [*corners.min(0).tolist(), *corners.max(0).tolist()]
                 fc["centroid"] = [float(c) for c in fn(np.asarray(fc["centroid"], float))]
-                fc["area"] *= area_scale
-            rec["normal"] = [float(c) for c in (fn(np.asarray(rec["normal"], float)) - fn(np.zeros(3)))]
+                fc["area"] *= k
+            rec["area"] *= k
+            rec["drawn_area"] *= k
+            rec["face_area"] *= k
+            m = normal_fn(n) if normal_fn is not None else fn(n) - fn(np.zeros(3))
+            rec["normal"] = [float(c) for c in (np.asarray(m, float) / (np.linalg.norm(m) or 1.0))]
 
     def free_name(self, name: str) -> str:
         """The name for a new body: the one asked for, which must not be taken."""
@@ -701,7 +709,8 @@ def op_scale(M, p):
         c = [(min(b[i] for b in bbs) + max(b[i + 3] for b in bbs)) / 2 for i in range(3)]
     c_ = np.asarray(c, float)
     f_ = np.asarray(f, float)
-    M.move_patches([M.name(t) for t in ids], lambda x: c_ + f_ * (x - c_), float(np.prod(f_)) ** (2.0 / 3.0))
+    M.move_patches([M.name(t) for t in ids], lambda x: c_ + f_ * (x - c_), lambda n_: abs(float(np.prod(f_))) * float(np.linalg.norm(n_ / f_)),
+                   lambda n_: n_ / f_)
     M.occ.dilate([(3, t) for t in ids], *c, *f)
     M.sync()
 
@@ -893,16 +902,68 @@ def _simple_polygon(pts2) -> bool:
 
 
 def _where(n) -> str:
-    """'+z' for a direction along an axis, else the direction in numbers."""
+    """Where a face is, in words: 'top', 'bottom', 'left', 'right', 'front', 'back' for a face across an axis, else 'sloped'."""
     n = np.asarray(n, float)
     a = int(np.argmax(np.abs(n)))
     if abs(n[a]) > 0.995:
-        return f"{'+' if n[a] > 0 else '-'}{'xyz'[a]}"
-    return "(" + ", ".join(f"{c:.2f}" for c in n) + ")"
+        return {(0, 1): "right", (0, -1): "left", (1, 1): "back", (1, -1): "front", (2, 1): "top", (2, -1): "bottom"}[(a, 1 if n[a] > 0 else -1)]
+    return "sloped"
+
+
+def surface_is_flat(gmsh, tag: int) -> bool:
+    """True when the face lies on a plane. A face that came from a scaling (or any general transformation) is a BSpline surface even when it is flat, so the type
+    name 'Plane' is not enough: the surface is sampled, and it is flat when its normal does not turn and its points stay on one plane."""
+    m = gmsh.model
+    try:
+        if m.getType(2, tag) == "Plane":
+            return True
+        lo, hi = m.getParametrizationBounds(2, tag)
+        pts, nrm = [], []
+        for a in (0.1, 0.35, 0.65, 0.9):
+            for b in (0.1, 0.35, 0.65, 0.9):
+                uv = [lo[0] + a * (hi[0] - lo[0]), lo[1] + b * (hi[1] - lo[1])]
+                pts.append(m.getValue(2, tag, uv))
+                nrm.append(m.getNormal(tag, uv))
+        pts, nrm = np.asarray(pts, float).reshape(-1, 3), np.asarray(nrm, float).reshape(-1, 3)
+        n0 = nrm[0] / (np.linalg.norm(nrm[0]) or 1.0)
+        nn = nrm / np.linalg.norm(nrm, axis=1)[:, None]
+        if float(np.min(np.abs(nn @ n0))) < 1.0 - 1e-6:
+            return False
+        ext = float(np.ptp(pts, axis=0).max())
+        return float(np.max(np.abs((pts - pts[0]) @ n0))) <= 1e-6 * max(ext, 1e-6) + 1e-9
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _overlap_area(M, a: list, b: list) -> float:
+    """The area the faces `a` and `b` (lists of face tags) have in common. Copies are used: the faces themselves are not changed."""
+    try:
+        out, _ = M.occ.intersect(M.occ.copy([(2, t) for t in a]), M.occ.copy([(2, t) for t in b]))
+    except Exception:  # noqa: BLE001
+        return 0.0
+    total = sum(M.occ.getMass(2, t) for d, t in out if d == 2)
+    if out:
+        M.occ.remove(out, recursive=True)
+    M.sync()
+    return total
+
+
+def _patch_faces_now(M, rec) -> list:
+    """The faces of the model that an earlier face_patch made (found by where they are and their area)."""
+    out = []
+    for fc in rec["faces"]:
+        c = np.asarray(fc["centroid"], float)
+        for _, t in M.g.model.getEntities(2):
+            if abs(M.occ.getMass(2, t) - fc["area"]) <= 1e-5 * fc["area"] and float(np.linalg.norm(np.asarray(M.occ.getCenterOfMass(2, t)) - c)) <= 1e-5 * max(
+                    math.dist(fc["bbox"][:3], fc["bbox"][3:]), 1e-9) + 1e-9:
+                out.append(int(t))
+                break
+    return out
 
 
 def _find_patch_face(M: "_Model", p: dict):
-    """-> (face tag, volume tag, point on the face (m), unit normal) of the flat face the patch goes on."""
+    """-> [(distance, face tag, volume tag, point on the face (m), unit normal)] of the flat faces that have the point on them and face the way given (one, or
+    several when bodies lie side by side with faces in one plane: the one the shape lies on is chosen later)."""
     at = np.asarray([c * MM for c in p["at"]], float)
     want = _unit(p["normal"])
     vols = M.pick([p["body"]]) if p.get("body") else M.vols()
@@ -930,7 +991,7 @@ def _find_patch_face(M: "_Model", p: dict):
     close = [x for x in near if x[0] <= near[0][0] + 1e-6 * max(diag, 1e-3)]
     flat = []
     for d, f, v in close:
-        if M.g.model.getType(2, f) != "Plane":
+        if not surface_is_flat(M.g, f):
             continue
         cp, _ = M.g.model.getClosestPoint(2, f, list(at))
         uv = M.g.model.getParametrization(2, f, list(cp))
@@ -942,20 +1003,19 @@ def _find_patch_face(M: "_Model", p: dict):
         raise EditError("A patch goes on a flat face, and the face at that point is not flat "
                         f"({kinds.lower() or 'no face'}), or it does not face the way you said. Patches on curved faces are not possible in "
                         "this version: put the condition on the whole curved face, or add a flat pad to the model first.")
-    owners = {v for _, _, v, _, _ in flat}
-    if len(owners) > 1:
-        names = ", ".join(f"'{M.name(v)}'" for v in sorted(owners))
-        raise EditError(f"Two bodies have a face there ({names}): name the body the patch goes on.")
-    d, f, v, cp, n = flat[0]
-    return f, v, cp, n
+    return flat
+
+
+SHARED = ("This face is shared by two bodies: patches on shared faces are not possible. (A condition cannot go on a contact face either.) "
+          "Draw the patch on a face that touches the air or nothing.")
 
 
 def op_face_patch(M, p):
     shape = p["shape"]
-    f, vol, p0, n = _find_patch_face(M, p)
+    cands = _find_patch_face(M, p)
+    _, f0, _, p0, n = cands[0]
     u, w = patch_frame(n, p.get("u"))
-    face_area = M.occ.getMass(2, f)
-    bb = M.g.model.getBoundingBox(2, f)
+    bb = M.g.model.getBoundingBox(2, f0)
     size = max(bb[3] - bb[0], bb[4] - bb[1], bb[5] - bb[2])
 
     def to_plane(pt_mm, what):
@@ -991,25 +1051,60 @@ def op_face_patch(M, p):
         lines = [M.occ.addLine(ids[i], ids[(i + 1) % len(ids)]) for i in range(len(ids))]
         drawn = M.occ.addPlaneSurface([M.occ.addCurveLoop(lines)])
     M.sync()
-    # the part of the drawn shape that lies on the face (a copy of the face is used: the body is not touched yet)
-    face_copy = M.occ.copy([(2, f)])
-    try:
-        out, _ = M.occ.intersect([(2, drawn)], face_copy, removeObject=True, removeTool=True)
-    except Exception as e:  # noqa: BLE001
-        raise EditError(f"the shape could not be fitted to the face ({e}).") from None
-    M.sync()
-    pieces = [t for d, t in out if d == 2 and M.occ.getMass(2, t) > 1e-9 * face_area]
-    stray = [(2, t) for d, t in out if d == 2 and t not in pieces]
-    if stray:
-        M.occ.remove(stray, recursive=True)
+    # an earlier patch is never changed by a later one: a shape that lies on it, or over it, is refused
+    for rec in M.patches:
+        tags = _patch_faces_now(M, rec)
+        if not tags:
+            continue
+        common = _overlap_area(M, [drawn], tags)
+        if common > 1e-4 * min(drawn_area, rec["area"]):
+            same = abs(common - drawn_area) <= 1e-3 * drawn_area and abs(common - rec["area"]) <= 1e-3 * rec["area"]
+            nm = rec.get("name") or "an earlier patch"
+            if same:
+                raise EditError(f"It lies on {nm}: that patch is already there. Change {nm} instead, or draw this one somewhere else.")
+            raise EditError(f"It overlaps {nm}. Draw it beside {nm}, or change {nm} instead.")
+    # the part of the drawn shape that lies on a face of the model (a copy of the face is used: the body is not touched yet); with bodies side by side
+    # in one plane the face that holds most of the shape takes it
+    best = None
+    for _, f, vol, _, _ in cands:
+        face_area = M.occ.getMass(2, f)
+        try:
+            out, _ = M.occ.intersect(M.occ.copy([(2, drawn)]), M.occ.copy([(2, f)]))
+        except Exception as e:  # noqa: BLE001
+            raise EditError(f"the shape could not be fitted to the face ({e}).") from None
         M.sync()
+        pieces = [t for d, t in out if d == 2 and M.occ.getMass(2, t) > 1e-9 * face_area]
+        stray = [(2, t) for d, t in out if d == 2 and t not in pieces]
+        if stray:
+            M.occ.remove(stray, recursive=True)
+        kept = sum(M.occ.getMass(2, t) for t in pieces)
+        if best is None or kept > best[0]:
+            if best is not None:
+                M.occ.remove([(2, t) for t in best[2]], recursive=True)
+            best = (kept, f, pieces, vol, face_area)
+        else:
+            M.occ.remove([(2, t) for t in pieces], recursive=True)
+    M.sync()
+    kept_area, f, pieces, vol, face_area = best
     if not pieces:
-        raise EditError("The shape is not on the face: nothing is left of it. Draw it on the face, or move it onto the face.")
-    kept_area = sum(M.occ.getMass(2, t) for t in pieces)
+        raise EditError("The shape is not on the face. Draw it on the face, or move it onto the face.")
     if kept_area > (1.0 - 1e-6) * face_area:
         M.occ.remove([(2, t) for t in pieces], recursive=True)
         M.sync()
         raise EditError("The shape covers the whole face. Put the condition on the face itself: a patch splits a face into two or more.")
+    # a face another body lies against is a contact face: no condition can go on it
+    for v2 in M.vols():
+        if v2 == vol:
+            continue
+        for _, g2 in M.g.model.getBoundary([(3, v2)], oriented=False):
+            if surface_is_flat(M.g, int(g2)):
+                cp, _ = M.g.model.getClosestPoint(2, int(g2), list(p0))
+                uv = M.g.model.getParametrization(2, int(g2), list(cp))
+                n2 = _unit(M.g.model.getNormal(int(g2), list(uv)))
+                if abs(float(n2 @ n)) > 0.999 and abs(float((np.asarray(cp) - p0) @ n)) <= 1e-6 * max(size, 1e-3) + 1e-9 \
+                        and _overlap_area(M, pieces, [int(g2)]) > 1e-4 * kept_area:
+                    M.occ.remove([(2, t) for t in pieces], recursive=True)
+                    raise EditError(SHARED)
     name = M.name(vol)
     try:
         _, mp = M.occ.fragment([(3, vol)], [(2, t) for t in pieces], removeObject=True, removeTool=True)
@@ -1034,7 +1129,7 @@ def op_face_patch(M, p):
         raise EditError("the face was not split: the shape lies along the edge of the face. Draw it a little inside the face.")
     M.patches.append({"name": p.get("name"), "body": name, "normal": [float(c) for c in n], "faces": faces, "drawn_area": float(drawn_area),
                       "area": float(kept_area), "face_area": float(face_area), "clipped": bool(kept_area < (1.0 - 1e-4) * drawn_area),
-                      "on": f"the {_where(n)} face of '{name}'"})
+                      "on": f"the {_where(n)} face of {name}"})
 
 
 OPS = {
@@ -1105,7 +1200,7 @@ def apply(gmsh, edits: list, progress=None, workdir=None, out: dict | None = Non
                 M.patches[-1]["name"] = op.get("name") or f"Patch {n_patches + 1}"
         except EditError as e:
             if op["op"] == "face_patch":
-                raise EditError(f"The patch could not be made: {e} Nothing was changed.") from None
+                raise EditError(f"{op.get('name') or 'The patch'} could not be made: {e} Nothing was changed.") from None
             raise EditError(f"CAD edit {i + 1} ({op['op']}) failed: {e} The edit was not applied; the geometry is as it was.") from None
         except Exception as e:  # noqa: BLE001 - the CAD kernel
             raise EditError(f"CAD edit {i + 1} ({op['op']}) failed in the CAD kernel: {e}. The edit was not applied; "

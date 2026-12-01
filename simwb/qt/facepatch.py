@@ -139,7 +139,7 @@ class FacePatches:
             return "That is a wall of the air volume. Draw the patch on a face of the model."
         if f.get("interface"):
             return "That face is a contact between two bodies: no condition can go on it, so no patch either. Draw it on an outer face."
-        if "Plane" not in str(f.get("surface_type", "")):
+        if not f.get("flat", "Plane" in str(f.get("surface_type", ""))):
             return ("That face is curved. A patch goes on a flat face in this version: put the condition on the whole curved face, or add a flat pad "
                     "to the model first (Geometry step).")
         n = G.unit(f["normal"])

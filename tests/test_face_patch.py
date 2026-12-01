@@ -110,7 +110,7 @@ def test_refusals_say_why_and_change_nothing(gm, edit, message):
     bar(gm)
     with pytest.raises(EditError, match=message) as e:
         cad_edit.apply(gm, [edit])
-    assert "Nothing was changed" in str(e.value) and "patch could not be made" in str(e.value)
+    assert "Nothing was changed" in str(e.value) and "could not be made" in str(e.value)
 
 
 def test_a_curved_face_is_refused_in_plain_words(gm):
@@ -177,6 +177,106 @@ def test_later_edits_move_the_record_of_a_patch(gm):
     cad_edit.apply(gm, [RECT, {"op": "move", "by": [0, 0, 5]}], out=out)
     c = out["patches"][0]["faces"][0]["centroid"]
     assert c == pytest.approx([0.05, 0.01, 0.025])
+
+
+# ------------------------------------------------------------------------------------------------------------ scaled faces, shared faces, overlapping patches
+def fresh(gm, *boxes):
+    """A new model with the bar (and more named boxes: (name, x0, y0, z0, dx, dy, dz) in mm)."""
+    gm.clear()
+    gm.model.add("x")
+    bar(gm)
+    for name, *b in boxes:
+        t = gm.model.occ.addBox(*(v * 1e-3 for v in b))
+        gm.model.occ.synchronize()
+        gm.model.setEntityName(3, t, name)
+
+
+def test_a_scaled_flat_face_is_still_flat_and_takes_a_patch(gm):
+    bar(gm)
+    cad_edit.apply(gm, [{"op": "scale", "factor": 2.0}])                              # (the kernel makes every face of the scaled body a BSpline surface)
+    top_tag = next(f for _, f in gm.model.getEntities(2) if abs(gm.model.occ.getCenterOfMass(2, f)[2] - 0.03) < 1e-9)
+    assert gm.model.getType(2, top_tag) != "Plane" and cad_edit.surface_is_flat(gm, top_tag)
+    out = {}
+    cad_edit.apply(gm, [patch(at=[50, 10, 30], center=[50, 10, 30], size=[40, 20])], out=out)
+    assert out["patches"][0]["area"] / MM2 == pytest.approx(800.0)
+
+
+def test_a_curved_surface_is_not_flat(gm):
+    t = gm.model.occ.addCylinder(0, 0, 0, 0, 0, 0.02, 0.01)
+    s = gm.model.occ.addSphere(0.1, 0, 0, 0.01)
+    gm.model.occ.synchronize()
+    curved = [f for _, f in gm.model.getEntities(2) if gm.model.getType(2, f) != "Plane"]
+    assert curved and not any(cad_edit.surface_is_flat(gm, f) for f in curved)
+
+
+def test_a_patch_follows_a_later_scaling_even_when_it_is_not_the_same_in_every_direction(gm):
+    bar(gm)
+    out = {}
+    cad_edit.apply(gm, [RECT, {"op": "scale", "factor": [2.0, 1.0, 3.0], "about": [0, 0, 0]}], out=out)
+    rec = out["patches"][0]
+    assert rec["faces"][0]["centroid"] == pytest.approx([0.1, 0.01, 0.06])
+    assert rec["area"] / MM2 == pytest.approx(200.0 * 2.0)                            # (a face across z grows by the factors along x and y)
+    assert rec["normal"] == pytest.approx([0, 0, 1])
+
+
+def test_a_patch_on_a_face_two_bodies_share_is_refused_and_a_body_name_does_not_help(gm):
+    contact = patch(at=[40, 10, 20], center=[40, 10, 20], size=[10, 10])
+    for edit in (contact, dict(contact, body="Lower"), dict(contact, body="Block", normal=[0, 0, -1])):
+        fresh(gm, ("Block", 20, 0, 20, 40, 20, 10))                                  # (a block standing on the top face of the bar)
+        gm.model.setEntityName(3, gm.model.getEntities(3)[0][1], "Lower")
+        with pytest.raises(EditError, match="shared by two bodies") as e:
+            cad_edit.apply(gm, [edit])
+        assert "name the body" not in str(e.value)
+    fresh(gm, ("Block", 20, 0, 20, 40, 20, 10))
+    gm.model.setEntityName(3, gm.model.getEntities(3)[0][1], "Lower")
+    out = {}
+    cad_edit.apply(gm, [patch(at=[80, 10, 20], center=[80, 10, 20], size=[10, 10])], out=out)       # (the free part of the same face is fine)
+    assert out["patches"][0]["area"] / MM2 == pytest.approx(100.0)
+
+
+def test_a_patch_over_the_joint_of_two_bodies_side_by_side_goes_on_the_body_that_holds_most_of_it(gm):
+    def scene():
+        gm.clear()
+        gm.model.add("x")
+        a = gm.model.occ.addBox(0, 0, 0, 0.05, 0.02, 0.02)
+        b = gm.model.occ.addBox(0.05, 0, 0, 0.05, 0.02, 0.02)
+        gm.model.occ.synchronize()
+        gm.model.setEntityName(3, a, "Left")
+        gm.model.setEntityName(3, b, "Right")
+    scene()
+    out = {}
+    cad_edit.apply(gm, [patch(at=[50, 10, 20], center=[52, 10, 20], size=[10, 6])], out=out)        # (3 mm of it lie on Left, 7 mm on Right)
+    rec = out["patches"][0]
+    assert rec["body"] == "Right" and rec["area"] / MM2 == pytest.approx(7 * 6) and rec["clipped"]
+    scene()
+    out = {}
+    cad_edit.apply(gm, [patch(at=[50, 10, 20], center=[50, 10, 20], size=[10, 6])], out=out)        # (exactly on the joint: no refusal about two bodies)
+    assert out["patches"][0]["area"] / MM2 == pytest.approx(5 * 6)
+
+
+def test_a_second_patch_may_not_overlap_an_earlier_one_and_the_reason_is_named(gm):
+    first = dict(RECT, name="Patch A")
+    fresh(gm)
+    with pytest.raises(EditError, match="overlaps Patch A") as e:
+        cad_edit.apply(gm, [first, patch(center=[58, 10, 20], size=[10, 10], name="Patch B")])
+    assert str(e.value).startswith("Patch B could not be made") and "edge of the face" not in str(e.value)
+    fresh(gm)
+    with pytest.raises(EditError, match="lies on Patch A"):
+        cad_edit.apply(gm, [first, dict(RECT, name="Patch B")])                             # (the same patch twice)
+    fresh(gm)
+    with pytest.raises(EditError, match="overlaps Patch A"):
+        cad_edit.apply(gm, [first, patch(center=[50, 10, 20], size=[6, 4], name="Patch B")])      # (a small one inside it)
+    fresh(gm)
+    out = {}
+    cad_edit.apply(gm, [first, patch(at=[72, 10, 20], center=[72, 10, 20], size=[10, 10], name="Patch B")], out=out)  # (beside it: fine)
+    assert [r["area"] / MM2 for r in out["patches"]] == pytest.approx([200.0, 100.0])
+
+
+def test_the_refusal_of_an_empty_shape_does_not_say_nothing_is_left(gm):
+    bar(gm)
+    with pytest.raises(EditError) as e:
+        cad_edit.apply(gm, [patch(center=[200, 10, 20], size=[10, 5])])
+    assert "not on the face" in str(e.value) and "nothing is left" not in str(e.value)
 
 
 # ------------------------------------------------------------------------------------------------------------ the project
@@ -319,6 +419,42 @@ def test_the_model_turned_takes_its_patches_and_conditions_along(block):
     assert q["found"] and q["area_mm2"] == pytest.approx(200.0) and pr.data["bcs"][0]["faces"] == q["faces"]
     f = pr.face_map()[q["faces"][0]]
     assert abs(f["normal"][1]) > 0.99                                    # it was on the top (z); the model turned about x, so it faces along y now
+
+
+def test_a_patch_and_its_condition_survive_a_later_scaling_and_a_patch_can_be_drawn_after_it(block):
+    pr = block
+    wait(pr.add_patch("rectangle", at=[50, 10, 20], normal=[0, 0, 1], center=[50, 10, 20], size=[20, 10]))
+    pr.add_bc("Load", "force", pr.patches()[0]["faces"], {"fz_N": -5})
+    wait(pr.edit_geometry("add", op={"op": "scale", "factor": 2.0}))
+    q = pr.patches()[0]
+    assert q["found"] and q["area_mm2"] == pytest.approx(800.0, rel=1e-4)                            # (the patch is 4 times as large; its face is a BSpline surface now)
+    assert pr.data["bcs"][0]["faces"] == q["faces"]                                                  # (and it still carries its condition)
+    assert pr.face_map()[q["faces"][0]].get("flat") and pr.face_map()[q["faces"][0]]["surface_type"] != "Plane"
+    wait(pr.add_patch("circle", at=[20, 10, 30], normal=[0, 0, 1], center=[20, 10, 30], radius_mm=4))      # (after the scaling: the flat top is not refused as 'not flat')
+    assert [p["name"] for p in pr.patches()] == ["Patch 1", "Patch 2"] and all(p["found"] for p in pr.patches())
+
+
+def test_the_scaling_before_the_patch_works_too(block):
+    pr = block
+    wait(pr.edit_geometry("add", op={"op": "scale", "factor": 3.0}))
+    top_ = max((f for f in pr.faces() if f["normal"][2] > 0.9), key=lambda f: f["area"])
+    assert top_["surface_type"] != "Plane" and top_["flat"]
+    c = [v * 1000 for v in top_["centroid"]]
+    wait(pr.add_patch("rectangle", at=c, normal=[0, 0, 1], center=c, size=[30, 10]))
+    q = pr.patches()[0]
+    assert q["found"] and q["area_mm2"] == pytest.approx(300.0, rel=1e-4)
+
+
+def test_the_project_names_the_true_reason_for_a_patch_on_a_shared_face_and_for_an_overlap(P, tmp_path):
+    pr = P.create_project("Two", "static_structural", str(tmp_path / "two"))
+    wait(pr.import_step(make_step(tmp_path, name="two.step", more=[(20, 0, 20, 40, 20, 10)])))        # (a block standing on the bar)
+    j = pr.add_patch("rectangle", at=[40, 10, 20], normal=[0, 0, 1], center=[40, 10, 20], size=[10, 10])
+    assert j.wait(300) and j.status == "failed" and "shared by two bodies" in (j.error or "") and "name the body" not in (j.error or "")
+    wait(pr.add_patch("rectangle", at=[80, 10, 20], normal=[0, 0, 1], center=[80, 10, 20], size=[10, 10], name="Pad"))
+    assert pr.patches()[0]["found"]
+    j = pr.add_patch("rectangle", at=[80, 10, 20], normal=[0, 0, 1], center=[83, 10, 20], size=[10, 10], name="Second")
+    assert j.wait(300) and j.status == "failed" and "overlaps Pad" in (j.error or "") and "edge of the face" not in (j.error or "")
+    assert [q["name"] for q in pr.patches()] == ["Pad"] and pr.patches()[0]["area_mm2"] == pytest.approx(100.0)     # (the earlier patch is as it was)
 
 
 # ------------------------------------------------------------------------------------------------------------ the tools of the assistant and the MCP server
