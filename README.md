@@ -114,7 +114,7 @@ claude mcp add simwb -- C:\path\to\Open_Mechanical_Simulation_Workbench\.venv\Sc
 - [User manual](docs/USER_MANUAL.md)
 - [Technical manual](docs/TECHNICAL_MANUAL.md)
 - [Validation report](docs/benchmarks/index.html) and [references](docs/benchmarks/REFERENCES.md)
-- [Which document to read](docs/DOCUMENT_GUIDE.md)
+- [Which document to read](docs/INDEX.md)
 - [Contributing](CONTRIBUTING.md) and [security](SECURITY.md)
 
 ## Project layout

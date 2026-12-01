@@ -92,13 +92,18 @@ Terminology (same words are used in code and in the user manual):
 
 **Open results.** Cavity Nu at Ra 10^5 is 8 % high. Cylinder drag is 6.5 to 8 % high against Dennis and Chang. Topology compliance is about 5 % from the same-load reference. The causes are not known. Wall layers on the cylinder slab stop `simpleFoam` in the first iteration. A NACA 0012 benchmark was not run. Flutter has no benchmark.
 
-## Documentation site (GitHub Pages)
+## Documentation wiki
 
-- The site source is the `docs/` folder of the `staging` branch. `docs/_config.yml` sets the theme and the list of excluded files.
-- `docs/index.md` is **generated** from `README.md`. Do not edit it by hand. Run `python benchmarks/ui/make_pages_index.py` after you change the README. `tests/test_pages_site.py` fails if the two differ.
-- GitHub Pages renders the `.md` files without front matter. A relative link to a `.md` file becomes a link to the `.html` page.
-- Internal files (`HANDOVER.md`, `HANDOVER_FULL.md`, `PARALLEL_WORK.md`) are excluded from the site.
-- The file `docs/index.md` is the home page. The older guide `docs/INDEX.md` is now `docs/DOCUMENT_GUIDE.md`: Windows treats `index.md` and `INDEX.md` as one file.
+The documentation is also in the GitHub wiki of the repository (https://github.com/malshano/Open_Mechanical_Simulation_Workbench/wiki). The wiki is a separate git repository: `Open_Mechanical_Simulation_Workbench.wiki.git`.
+
+- The wiki pages are **generated**. Do not edit them in the wiki. Edit `README.md` and the files in `docs/`.
+- To update the wiki:
+  1. Clone the wiki repository to a folder.
+  2. Run `python benchmarks/ui/make_wiki.py <that folder>`.
+  3. In that folder, run `git add -A`, `git commit`, and `git push`.
+- Pages: Home (from the README), Validation, References, User-Manual, Technical-Manual, Document-Guide, and the sidebar and footer.
+- The script changes the links. A link to a document that is a wiki page goes to that page. A picture goes to its raw file on the `staging` branch. Any other file goes to its page on GitHub.
+- `tests/test_wiki_pages.py` checks that all pages exist and that no link works only inside the repository.
 
 ---
 
