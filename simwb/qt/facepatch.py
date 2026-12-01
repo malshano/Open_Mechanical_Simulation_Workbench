@@ -534,6 +534,7 @@ class FacePatches:
         if self._reveal:
             self._reveal = False
             QTimer.singleShot(60, self._scroll_to)
+            QTimer.singleShot(350, self._scroll_to)
         patches = st.get("patches") or []
         bc_of = {f: b["name"] for b in st.get("bcs") or [] for f in b.get("faces") or []}
         for i, q in enumerate(patches):

@@ -245,6 +245,21 @@ def main():
         out["outline_rows"] = [w["id"] for w in c.widgets("outline.patch.")["widgets"]]
         look("12_setup_with_two_patches.png")
         out["bcs_final"] = [(b["name"], b["type"], b["faces"]) for b in eng.state()["bcs"]]
+        # the same in the light look, and with a draft in Simple mode
+        c.do("theme.set", {"mode": "light"})
+        pump(500)
+        c.widget_do("setup.patch.0.edit", "click")
+        pump(400)
+        look("13_light_mode_draft.png")
+        mode.set_simple(True)
+        win.update_view()
+        pump(300)
+        out["simple_mode_has_numbers"] = c._index().get("setup.patch.draft.f.w") is not None
+        look("14_simple_mode_draft.png")
+        mode.set_simple(False)
+        press("setup.patch.draft.cancel2")
+        c.do("theme.set", {"mode": "dark"})
+        pump(300)
 
     # ---------------------------------------------------------------- an external flow: a patch on a face of the body, a wall that slips there
     if WHICH in ("flow", "all"):
