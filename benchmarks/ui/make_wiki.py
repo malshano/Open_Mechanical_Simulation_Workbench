@@ -39,11 +39,14 @@ LINK = re.compile(r'(!?\[[^\]]*\]\()([^)\s]+)((?:\s+"[^"]*")?\))')
 HTML_ATTR = re.compile(r'((?:src|href)=")([^"]+)(")')
 
 
+YAML_BLOCK = re.compile(r"^---\n(?:[A-Za-z_]+:.*\n(?:[ \t]+.*\n)*)+---\n\n?", re.M)
+
+
 def front_matter_removed(text: str) -> str:
-    if text.startswith("---\n"):
-        end = text.find("\n---\n", 4)
-        if end != -1:
-            return text[end + 5:].lstrip("\n")
+    """Removes the YAML block (title, audience, ...) that the manuals have at the top. It may come after a note."""
+    m = YAML_BLOCK.search(text)
+    if m and text.count("\n", 0, m.start()) < 30:
+        return text[:m.start()] + text[m.end():]
     return text
 
 

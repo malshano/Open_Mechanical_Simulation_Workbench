@@ -48,7 +48,7 @@ def test_pictures_come_from_the_repository_and_exist(tmp_path):
     mk.build(tmp_path)
     home = (tmp_path / "Home.md").read_text(encoding="utf-8")
     pics = re.findall(r'src="([^"]+)"', home)
-    assert len(pics) >= 9
+    assert len(pics) >= 8
     for p in pics:
         assert p.startswith(mk.RAW), p
         assert (ROOT / p[len(mk.RAW):]).exists(), p
@@ -66,3 +66,10 @@ def test_the_manuals_keep_their_text(tmp_path):
         a = len(re.findall(r"^#{1,3} ", (ROOT / src).read_text(encoding="utf-8"), flags=re.M))
         b = len(re.findall(r"^#{1,3} ", (tmp_path / f"{page}.md").read_text(encoding="utf-8"), flags=re.M))
         assert a == b, (src, a, b)
+
+
+def test_no_raw_front_matter_is_left_in_a_page(tmp_path):
+    mk.build(tmp_path)
+    for page in tmp_path.glob("*.md"):
+        text = page.read_text(encoding="utf-8")
+        assert "how_to_use_this_file" not in text and "\naudience:" not in text, page.name

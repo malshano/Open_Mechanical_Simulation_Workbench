@@ -2,8 +2,6 @@
 
 Open-source desktop software for engineering simulation. Import a CAD file. Click faces to set supports and loads. Mesh the model. Solve. Look at the results. A Claude assistant can do the setup for you.
 
-https://github.com/user-attachments/assets/729b3f70-68c9-4c16-a749-821662b5661a
-
 ## Validation
 
 Each study type has a test against a published result. A script operated the application with real mouse clicks and typed values. It did not call the solver directly.
@@ -38,19 +36,20 @@ Error = (result − reference) / reference. A positive error means the result is
 
 <table>
 <tr>
-<td width="33%"><img src="docs/benchmarks/img/example_cantilever_slender_3_mesh.jpg" alt="Mesh of the cantilever beam"><br>Beam mesh: 19,705 cells.</td>
-<td width="33%"><img src="docs/benchmarks/img/example_cantilever_slender_4_result_card.jpg" alt="Beam stress and the comparison with the published value"><br>Beam stress. The card shows the result and the published value.</td>
-<td width="33%"><img src="docs/benchmarks/img/modal_cantilever_bar_5_mode1.jpg" alt="First bending mode of the bar"><br>Bar, first bending mode.</td>
+<td width="50%"><img src="docs/readme_img/readme_beam_mesh.jpg" alt="Mesh of the cantilever beam"><br>Beam mesh: 19,705 cells.</td>
+<td width="50%"><img src="docs/readme_img/readme_beam_stress.jpg" alt="Stress in the beam"><br>Beam stress: maximum 132.1 MPa.</td>
 </tr>
 <tr>
-<td><img src="docs/benchmarks/img/heat_fin_adiabatic_medium_4_results.jpg" alt="Temperature in a fin"><br>Fin temperature.</td>
-<td><img src="docs/benchmarks/img/topopt_mbb_150x50_r4p5_6_shape.jpg" alt="Optimised shape of the MBB beam"><br>Topology optimisation: MBB beam shape.</td>
-<td><img src="docs/benchmarks/img/cht_cavity_Ra1e4_1.5mm_3_mesh.jpg" alt="Mesh of the heated cavity"><br>Heated cavity mesh: 67,388 cells.</td>
+<td width="50%"><img src="docs/readme_img/readme_beam_card.jpg" alt="Result card with the published value"><br>The result card: this run, the published value, and the difference.</td>
+<td width="50%"><img src="docs/readme_img/readme_cavity_mesh.jpg" alt="Mesh of the heated cavity"><br>Heated cavity mesh: 67,388 cells, coloured by cell quality.</td>
 </tr>
 <tr>
-<td><img src="docs/benchmarks/img/cht_cavity_Ra1e4_1.5mm_5_results.jpg" alt="Air speed in the heated cavity"><br>Air speed in the cavity, Ra 10⁴.</td>
-<td><img src="docs/benchmarks/img/aero_plate_coarse_4c_layers.jpg" alt="Wall layers on the flat plate"><br>Flat plate: wall layers.</td>
-<td><img src="docs/benchmarks/img/aero_cylinder_re40_medium_4_mesh_cut_size.jpg" alt="Cut through the cylinder mesh"><br>Cylinder mesh: cell size near the body.</td>
+<td width="50%"><img src="docs/readme_img/readme_cavity_speed.jpg" alt="Air speed in the heated cavity"><br>Air speed in the cavity, Ra 10⁴.</td>
+<td width="50%"><img src="docs/readme_img/readme_cylinder_mesh.jpg" alt="Cut through the cylinder mesh"><br>Cylinder mesh: small cells near the body, cell size in mm.</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/readme_img/readme_topopt_shape.jpg" alt="Optimised shape of the MBB beam"><br>Topology optimisation: the MBB beam shape.</td>
+<td width="50%"><img src="docs/readme_img/readme_plate_layers.jpg" alt="Wall layers on the flat plate"><br>Flat plate: layers of thin cells at the wall.</td>
 </tr>
 </table>
 

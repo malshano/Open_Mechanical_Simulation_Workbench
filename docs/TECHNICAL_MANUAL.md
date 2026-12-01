@@ -3,7 +3,7 @@
 ---
 title: Mechanical Simulation Workbench - Technical Manual
 audience: developers and LLM coding agents that change the software (users: read USER_MANUAL.md)
-product_version: 0.1.0
+product_version: 0.4.0b6
 document_version: 1
 language_stack: Python 3.10+ (FastAPI), JavaScript ES modules (three.js r170, no build step), gmsh, OpenFOAM v2606
 how_to_use_this_file_with_an_llm: >
@@ -19,7 +19,7 @@ how_to_use_this_file_with_an_llm: >
 | Item | Value |
 |---|---|
 | Purpose | General Ansys-Workbench-like tool: import STEP/STL/OBJ -> tag faces -> mesh -> solve -> results, in a desktop window (Qt + VTK). Not tuned to any one example. |
-| Architecture | One Python process (FastAPI + uvicorn) serving a static single-page GUI and a REST + websocket API. Heavy work runs in background threads and subprocesses (gmsh, OpenFOAM, mpiexec). |
+| Architecture | One Python process (FastAPI + uvicorn) serving the REST and websocket API that the desktop window uses (the old browser GUI is removed). Heavy work runs in background threads and subprocesses (gmsh, OpenFOAM, mpiexec). |
 | Persistence | One folder per study with a `project.json` (plain JSON) plus mesh, case and result files. No database. |
 | Front end | `simwb/qt/` - the desktop application (Qt for Python and VTK). There is no browser version. (Old text kept below: `simwb/web/` no longer exists.) |
 | Front end, old | `simwb/web/` - `index.html`, `app.js` (UI state and panels), `viewer.js` (three.js scene), `style.css`. No bundler, no npm; `three.module.js` is vendored in `simwb/web/vendor/`. |
