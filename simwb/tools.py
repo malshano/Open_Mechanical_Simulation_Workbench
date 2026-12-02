@@ -274,6 +274,14 @@ def run_simulation(pr, a):
             "note": "OpenFOAM runs can take minutes to hours; call wait_for_run to wait for it."}
 
 
+def sliding_from_mrf(pr, a):
+    new = pr.sliding_from_mrf(a.get("name") or None)
+    return {"new_project_id": new.id, "name": new.data["name"], "start_from": pr.id,
+            "analysis": "transient", "end_time_s": new.data["settings"]["end_time"],
+            "next": f"call run_simulation with project_id='{new.id}' and init_from='{pr.id}': the transient sliding-mesh run then starts from the "
+                    "converged MRF solution and needs about two revolutions"}
+
+
 def get_run_status(pr, a):
     j = P.JOBS.latest(pr.id, "solve")
     if not j:
@@ -834,6 +842,11 @@ TOOLS = [
      {"type": "object", "properties": {"export_only": {"type": "boolean"}, "continue_iterations": INT,
                                        "init_from": STR}},
      run_simulation),
+    ("sliding_from_mrf", "After a CONVERGED steady MRF run of an external aerodynamics study: make the study for the transient sliding-mesh run that "
+                         "follows it (a new study with the same parts, mesh and setup, the MRF zones turned into sliding zones, Analysis transient, end "
+                         "time two revolutions). The MRF study is not changed. Then call run_simulation on the new study with init_from=<the MRF "
+                         "study's id>: starting from the MRF solution saves the start-up revolutions and so run time.",
+     {"type": "object", "properties": {"name": STR}}, sliding_from_mrf),
     ("get_run_status", "Progress of the latest solver run (iteration, residuals, log tail).",
      {"type": "object", "properties": {"log_lines": INT}}, get_run_status),
     ("get_results", "Engineering summary of the latest results (temperatures, forces, pressure drop, convergence).",

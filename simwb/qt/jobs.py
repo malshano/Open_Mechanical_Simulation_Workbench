@@ -299,6 +299,18 @@ def register(ctl):
         s = eng.state()["settings"]
         return {"cores": s.get("n_procs"), "iterations": s.get("iterations"), "init_from": p.init_from}
 
+    def sliding_from_mrf():
+        src = eng.project()
+        sp()
+        why = src.sliding_from_mrf_problem()
+        if why:
+            raise ValueError(why)
+        ctl._click("solve.sliding")
+        ctl._settle()
+        s = eng.state()
+        return {"project": s["id"], "name": s["name"], "start_from": src.id, "analysis": s["settings"].get("analysis"),
+                "end_time_s": s["settings"].get("end_time"), "next": "check the setup, then run the simulation (solve.run): it starts from the MRF solution"}
+
     def carry(iterations=None, end_time=None, write_interval=None):
         sp()
         if end_time is not None:
@@ -364,6 +376,9 @@ def register(ctl):
                        "the run ('' = uniform flow).",
       {"cores": (N, "0 = Auto, else 1..N", False), "iterations": (N, "max iterations of a steady run", False),
        "init_from": (S, "study id or name to start from; '' for uniform flow", False)}, run_opts)
+    R("solve.sliding_from_mrf", "After a converged steady MRF run: make the study for the transient sliding-mesh run that follows it (same parts, mesh "
+                                "and setup; MRF zones become sliding, Analysis transient, end time two revolutions) and open it on the Solve step "
+                                "with Start from set to this study. This study is not changed.", {}, sliding_from_mrf)
     R("solve.continue", "Carry the last OpenFOAM run on: more iterations (steady), resume a stopped transient run, or extend a finished "
                         "transient run to a later end time; a job.",
       {"iterations": (N, "extra iterations (steady)", False), "end_time": (N, "new end time in s (transient)", False),
