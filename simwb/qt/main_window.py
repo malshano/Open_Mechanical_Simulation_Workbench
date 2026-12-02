@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QKeySequence, QPainter, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDockWidget, QFileDialog, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QHeaderView,
                                QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollArea,
                                QStackedWidget, QStatusBar, QToolBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -84,7 +84,8 @@ class MainWindow(QMainWindow):
             sc = QScrollArea()
             sc.setWidgetResizable(True)
             sc.setFrameShape(QScrollArea.NoFrame)
-            sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)      # (panels wrap their text; nothing scrolls sideways)
+            sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)       # (panels wrap their text and fit the column; when the column is made
+                                                                        # narrower than a row needs, the panel scrolls sideways: nothing is cut off)
             sc.setWidget(self.panels[k])
             self._keep_scroll(self.panels[k], sc)
             self.stack.addWidget(sc)
@@ -93,6 +94,11 @@ class MainWindow(QMainWindow):
         # ---- docks: outline + step panel on the left, assistant on the right, messages below
         self.tree = wid(QTreeWidget(), "outline.tree")
         self.tree.setHeaderHidden(True)
+        # a long name is not cut with "..." or at the edge: the column is as wide as its longest row and the Outline scrolls sideways when the panel is narrower
+        self.tree.header().setStretchLastSection(False)
+        self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.tree.setTextElideMode(Qt.ElideNone)
+        self.tree.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.tree.itemClicked.connect(self._tree_clicked)
         self.dock_tree = self._dock("Outline", self.tree, Qt.LeftDockWidgetArea, "outline")
         self.dock_panel = self._dock("Step", self.stack, Qt.LeftDockWidgetArea, "step")
@@ -389,10 +395,16 @@ class MainWindow(QMainWindow):
         y = min(max(self.y() if self.isVisible() else av.top() + (av.height() - h - ey) // 2, av.top()), av.bottom() - h - ey + 1)
         self.move(x, y)
 
+    def left_width(self) -> int:
+        """The width of the left column (Outline and Step): about a quarter of the window, but never less than the widest step panel asks for (and a
+        gutter for its scroll bar), so no row is cut or scrolled at the start; never more than 40 % of the window. The person can drag it."""
+        need = max((p.minimumSizeHint().width() for p in self.panels.values()), default=0) + 26
+        return max(min(430, int(self.width() * 0.27)), min(need, int(self.width() * 0.40)))
+
     def default_layout(self):
         """Sizes the docks sensibly for the window: the 3D view gets the width, the step panel the height."""
         w, h = self.width(), self.height()
-        self.resizeDocks([self.dock_tree, self.dock_chat], [min(430, int(w * 0.27)), min(380, int(w * 0.25))], Qt.Horizontal)
+        self.resizeDocks([self.dock_tree, self.dock_chat], [self.left_width(), min(380, int(w * 0.25))], Qt.Horizontal)
         self.resizeDocks([self.dock_tree, self.dock_panel], [250, max(h - 250 - 190, 340)], Qt.Vertical)
         self.resizeDocks([self.logdock], [190], Qt.Vertical)
 

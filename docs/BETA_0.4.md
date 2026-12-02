@@ -1,3 +1,19 @@
+# Version 0.4.0 beta 10
+
+The tenth test version. The side panels have a visible divider, start wide enough for their content, and scroll sideways instead of cutting a row, in every module.
+
+## What is new since beta 9
+- **Dividers you can see.** The divider between the left column, the 3D view, the Output and the Claude dock was a 1 px line. It is now a 6 px strip that turns blue under the pointer.
+- **The left column starts wide enough.** Its width is the width the widest step panel asks for (about a quarter of the window, at most 40 %). On a small screen the column was narrower than the Geometry step needs, and the rows were cut.
+- **Nothing is cut off.** A step panel that is narrower than a row now has a sideways scroll bar. The Outline scrolls sideways for a long study name (before: it ended with "..." or at the edge).
+- **Drop-downs** in the panels take the width of their row, not of their longest entry (one entry made the Geometry step 400 px wide). The open list is as wide as its longest entry.
+- **A test for every module.** It measures all step panels of four study types with real fonts and fails when one asks for more than 420 px, so a new control cannot bring the problem back.
+
+## Known limits of this change
+- The sizes of the panels are not remembered between runs (the fold of the Outline is).
+- Measured with Windows fonts at 100 % display scale. Other font sizes and display scales are not measured yet.
+- Rows of several controls (for example the part cards of the Geometry step) still ask for about 360 px: below that width the panel scrolls sideways.
+
 # Version 0.4.0 beta 9
 
 The ninth test version. A steady MRF run leads to a sliding-mesh run in one step. Studies from other people are safer to open. Drop-downs show their whole list.

@@ -654,6 +654,13 @@ To stop it click **Close** (top right): it stops every running solver.
 | 3D view | centre | Left button turns, the wheel zooms, the middle button (or Shift + left button) pans. Its bar: **Iso, X, Y, Z, Fit**, **Edges**, **Air box**, **Probe** and **Picture** (a PNG with the colour scale); a second bar, **Section**, on the Mesh and Results steps (15.8a). Click a face to select it; Ctrl-click adds. Resting the pointer on a face shows its number, kind, part, area and the condition it carries. The bar under the picture says what to click next. |
 | Output | below the 3D view | **Messages** and **Solver log**. |
 | Claude dock | right | The assistant. |
+
+**Resizing the panels.**
+- Drag the divider between two panels to resize them: the left column (Outline and Step) against the 3D view, the Outline against the Step, the 3D view against the Output and the Claude dock. The divider is a 6 px strip that turns blue when the pointer is on it.
+- The left column starts at least as wide as the widest step needs (about a quarter of the window, at most 40 %).
+- If you make a panel narrower than a row needs, the panel gets a sideways scroll bar. Nothing is cut off for good.
+- The Outline scrolls sideways for a long study name.
+- Click **Outline** in its title bar to fold it to the title bar: the Step panel then takes the whole left column.
 | Status bar | bottom | The study, its type, the mesh and solution state; while a job runs, what it is doing, a progress bar and **Cancel**. |
 | Notices | top right, over the window | Small **toasts** ("Saved at 12:30", "Mesh ready", "Cannot do that: ...") that fade after a few seconds, stay while the pointer is on them and close with their x or Esc. They are also in the log. |
 
