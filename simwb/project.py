@@ -2752,6 +2752,44 @@ class Project:
         z["length"] = float(ax.max() - ax.min()) + 2 * 0.6 * 2 * math.pi * z["radius"] / N
         return z
 
+    # ------------------------------------------------------------------ from a steady MRF run to a transient sliding-mesh run
+    def sliding_from_mrf_problem(self) -> str | None:
+        """None when this study's finished steady MRF run can be carried on as a transient sliding-mesh run, else the reason (short, plain)."""
+        s = self.data["settings"]
+        zs = [z for z in self.data.get("moving_zones") or [] if z.get("rpm")]
+        if self.study != "external_aero":
+            return "Only external aerodynamics studies have rotating zones with a sliding mesh."
+        if not any(z.get("method", "mrf") == "mrf" for z in zs):
+            return "This study has no MRF zone to turn into a sliding mesh."
+        if s.get("analysis", "steady") != "steady":
+            return "This is already a transient run."
+        sv = self.data["solve"]
+        if sv.get("status") != "done":
+            return "Run the steady MRF simulation first."
+        if not ((sv.get("summary") or {}).get("convergence") or {}).get("converged", False):
+            return "The MRF run has not settled yet: continue it until it converges, then start the sliding-mesh run from it."
+        if not (self.case_dir / "simwb_case.json").exists():
+            return "The solver case of the MRF run is not in the study folder."
+        return None
+
+    def sliding_from_mrf(self, name: str | None = None) -> "Project":
+        """A new study for the transient sliding-mesh run that follows this converged steady MRF run: the same parts, mesh and setup (the mesh is
+        kept: MRF and sliding zones are meshed the same way), the MRF zones switched to sliding, Analysis transient and an end time of two
+        revolutions (the start from the MRF solution replaces the start-up turns). This study is not changed. Run the new study with
+        init_from=<this study's id> (the Solve step offers it)."""
+        why = self.sliding_from_mrf_problem()
+        if why:
+            raise ValueError(why)
+        new = duplicate_project(self.id, name or f"{self.data['name']} (sliding mesh)")
+        zones = [dict(z, method="sliding") if z.get("method", "mrf") == "mrf" else dict(z) for z in self.data.get("moving_zones") or []]
+        new.set_moving_zones(zones)
+        revs = [60.0 / abs(z["rpm"]) for z in zones if z.get("rpm")]
+        t = 2.0 * max(revs)
+        end = float(f"{t:.2g}")
+        new.set_settings(analysis="transient", end_time=end if end >= t else float(f"{t * 1.05:.2g}"))
+        new.save()
+        return new
+
     def end_time_advice(self) -> dict | None:
         """A suggested end time of a transient external flow with sliding-mesh zones: the longest of 5 revolutions of the
         fastest zone (the start-up of the rotation), 2 of the slowest (when they differ) and 3 flow-through times of the

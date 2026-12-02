@@ -61,6 +61,7 @@ class SolvePanel(_Panel):
         self.foam: dict | None = None
         self.ccx: dict | None = None
         self.init_from = ""
+        self._start_from_next = ""          # (the study the next study to be shown starts from: set by "Make the sliding-mesh study")
         self.case_list: dict = {}
         self.case_open: str | None = None
         self.case_text = None
@@ -166,6 +167,23 @@ class SolvePanel(_Panel):
         row.addWidget(self.stop)
         row.addWidget(self.cancel)
         self.v.addLayout(row)
+        # ---- from a converged steady MRF run to a transient sliding-mesh run
+        self.slide_box = QWidget()
+        sl = QVBoxLayout(self.slide_box)
+        sl.setContentsMargins(0, 4, 0, 4)
+        sl.setSpacing(4)
+        self.slide_note = wid(_muted("• The MRF run has settled.\n• Next: a transient sliding-mesh run, started from this solution.\n"
+                                     "• It needs about 2 revolutions, not the start-up turns."), "solve.sliding.note")
+        self.slide_note.setWordWrap(True)
+        self.slide_btn = _btn("Make the sliding-mesh study  ›", "solve.sliding",
+                              "Makes a new study with the same parts, mesh and setup: the MRF zones become sliding zones, Analysis is transient "
+                              "and the end time is two revolutions. This study is not changed. The new study opens here with Start from set to "
+                              "this one: check it and press Run.")
+        self.slide_btn.clicked.connect(self._make_sliding)
+        sl.addWidget(self.slide_note)
+        sl.addWidget(_row(self.slide_btn, stretch=False))
+        self.slide_box.setVisible(False)
+        self.v.addWidget(self.slide_box)
         # ---- carrying a run on
         self.resume = _btn("Resume", "solve.resume", "Carries on from the last time the solver saved (the steps after it are run again) to the end time")
         self.resume.clicked.connect(lambda: self._carry(resume=True))
@@ -290,6 +308,25 @@ class SolvePanel(_Panel):
             self.log.clear()
             self.state.setText("Running…")
             self.engine.changed.emit()
+        except Exception as e:  # noqa: BLE001
+            self._fail(e)
+
+    def _sliding_card(self, st):
+        """The offer to go on from a converged steady MRF run with a transient sliding-mesh run (only when the study can do it now)."""
+        try:
+            ok = self.flow and st["study"] == "external_aero" and not self.running and self.engine.project().sliding_from_mrf_problem() is None
+        except Exception:  # noqa: BLE001
+            ok = False
+        self.slide_box.setVisible(bool(ok))
+
+    def _make_sliding(self):
+        try:
+            src = self.engine.project()
+            new = src.sliding_from_mrf()
+            self._start_from_next = src.id            # (the new study opens with Start from = this one)
+            self.engine.open_id(new.id)
+            self.win.go("solve")
+            self.win.toasts.ok(f"{new.data['name']}: transient, sliding mesh, to start from {src.data['name']}. Check the setup, then press Run.")
         except Exception as e:  # noqa: BLE001
             self._fail(e)
 
@@ -576,7 +613,8 @@ class SolvePanel(_Panel):
             self.state.setText("")
             self.resid.setText("")
             self.chart.set_data(None)
-            self.case_list, self.case_open, self.init_from, self._adv_sig = {}, None, "", None
+            self.case_list, self.case_open, self.init_from, self._adv_sig = {}, None, self._start_from_next, None
+            self._start_from_next = ""
         if self.flow and self.foam is None:
             try:
                 self.foam = J.foam_status()
@@ -626,6 +664,7 @@ class SolvePanel(_Panel):
             self.topnote.setVisible(False)
             self.topinfo.setVisible(False)
         self._options(st)
+        self._sliding_card(st)
         self._software()
         self._advanced(st)
         self._buttons()

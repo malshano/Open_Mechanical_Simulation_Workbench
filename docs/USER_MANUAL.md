@@ -321,6 +321,11 @@ To put a condition on part of a face, draw a **face patch** on it first (section
 4. Cancel a run with **Cancel** in the status bar. A cancelled run is marked interrupted. **Stop and keep results** ends a run cleanly and keeps what exists.
 5. **Advanced (OpenFOAM)**: convection scheme, non-orthogonal correctors, relaxation, PIMPLE outer correctors, Courant number, solver tolerances. **Case files** lists every OpenFOAM file of the case; edit one and your version replaces the generated file on every run until you revert it. Entries that make OpenFOAM run code or programs (`#codeStream`, `#calc`, `coded` conditions and function objects, `systemCall`, libraries given by path, `#include` of files outside the case) are refused: a study you receive from someone else could otherwise run programs on your computer. To use them, run the case by hand outside the workbench.
 6. **Start from** (external aerodynamics): *Uniform flow*, or the latest solution of another study of the same geometry. Use it to start a transient sliding-mesh run from a converged steady MRF run of the same propeller: the slipstream is already there, so one or two revolutions are enough instead of several. It also helps a steady run at a new speed started from a neighbouring speed. The cells are paired by position; on the same mesh the copy is exact.
+   **From a converged MRF run to a sliding-mesh run in one step:** when a steady MRF run has converged, the Solve step shows **Make the sliding-mesh study**.
+   - It makes a new study: the same parts, mesh and setup; the MRF zones turn into sliding zones; Analysis is transient; the end time is two revolutions.
+   - The new study opens on the Solve step with **Start from** set to the MRF study. Check the setup, then press **Run**.
+   - The MRF study is not changed. The button appears only after a converged steady run with an MRF zone; before that, continue the run until it converges.
+   - Claude does the same with the `sliding_from_mrf` tool (then `run_simulation` with `init_from`), and the control API with `solve.sliding_from_mrf`.
 7. **Write OpenFOAM case only** / download .zip exports the case so it can be run elsewhere (`./Allrun`).
 8. Time needed for transient flow runs: the run-time estimate of the Solve panel is unreliable for sliding-mesh runs. Judge from the **Solver log**: time reached, Courant number, step count.
 
@@ -504,8 +509,8 @@ Sliding-mesh results: the propeller turns in the view, when playing and in the v
 
 1. **External aerodynamics**, import the propeller (and frame).
 2. Setup -> **Moving zones**: add a zone, **Fit around part**, set rpm, method **MRF**, Analysis steady, Flow model kOmegaSST. Mesh and solve. Check the propeller thrust against a bench value or an empirical estimate (section 14). This run is fast.
-3. **Duplicate** the study. In the copy, set the method to **Sliding mesh**. Then Solve -> **Start from** = the steady study.
-4. Settings: Analysis **transient**, Flow model **kOmegaSSTDDES** or kOmegaSST, End time 1.5-2 revolutions when started from the steady run, at least 3 from uniform flow (one revolution = 60 / rpm seconds). Small air box ("minimal" preset) for tests.
+3. When the steady run has converged, press **Make the sliding-mesh study** on the Solve step. It makes the copy with sliding zones and Analysis transient, and sets **Start from** to the steady study. (By hand: **Duplicate** the study, set the method to **Sliding mesh**, then Solve -> **Start from** = the steady study.)
+4. Settings (the button has set Analysis to transient and the end time to 2 revolutions): Flow model **kOmegaSSTDDES** or kOmegaSST, End time 1.5-2 revolutions when started from the steady run, at least 3 from uniform flow (one revolution = 60 / rpm seconds). Small air box ("minimal" preset) for tests.
 5. Mesh (before step 2): **+ Wake behind rotating zones** and **+ Tip-vortex rings**. Check the cell estimates. Generate.
 6. Solve. Expect hours. Watch the Courant number in the log.
 7. Results: **Vortex surfaces** (on by default), **Volume rendering** with Field = Velocity or Q-criterion, **Vector arrows**, **Animated particles**.
