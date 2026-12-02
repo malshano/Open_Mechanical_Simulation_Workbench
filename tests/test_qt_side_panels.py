@@ -68,15 +68,21 @@ def test_a_column_narrower_than_a_row_scrolls_sideways_instead_of_cutting_it(ctl
     assert sa.horizontalScrollBar().maximum() > 0 and sa.horizontalScrollBar().isVisibleTo(sa)       # (the rest is one scroll away: the bar is there)
 
 
-def test_the_default_column_is_at_least_as_wide_as_the_widest_panel_up_to_40_percent(ctl):
+def test_the_default_column_grows_to_its_content_but_leaves_the_3d_view_its_room(ctl):
+    from simwb.qt.main_window import MIN_VIEW_W
+
     c = ctl
     _open(c)
     w = c.win
     for width in (1100, 1366, 1920):
         w.resize(width, 800)
         need = max(p.minimumSizeHint().width() for p in w.panels.values()) + 26
-        assert max(min(430, int(width * 0.27)), min(need, int(width * 0.40))) == w.left_width()
-        assert w.left_width() <= int(width * 0.40) or w.left_width() == min(430, int(width * 0.27))
+        base = w._base_widths()[0]
+        left = w.left_width()
+        assert left >= base and left <= max(base, int(width * 0.33))
+        assert left == base or (left <= need and width - w.chat_width() - left >= MIN_VIEW_W)      # (wider than before only with room to spare)
+    w.resize(1920, 900)
+    assert w.left_width() >= min(max(p.minimumSizeHint().width() for p in w.panels.values()) + 26, int(1920 * 0.33))
 
 
 @pytest.mark.skipif(not FONTS.is_dir(), reason="needs the Windows fonts (the offscreen platform has none of its own)")

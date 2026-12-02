@@ -26,6 +26,8 @@ from .viewtools import KEYS
 # the faces that make up the air box of a study (drawn translucent, with a toggle), and whether it is shown at first (the far field of
 # a flow study is big: off; the enclosure of a cooling study is part of the model: on)
 AIR_KINDS = {"cht_enclosure": ("enclosure",), "external_aero": ("farfield",)}
+SEP_EXTRA = 10            # (px the two wider dividers take from the 3D view: taken from the side docks, so the view keeps the width it had)
+MIN_VIEW_W = 560          # (px: the 3D view keeps at least this when the left column grows to fit its content)
 STEPS = [("geometry", "Geometry"), ("setup", "Setup"), ("mesh", "Mesh"), ("solve", "Solve"), ("results", "Results")]
 
 
@@ -396,17 +398,33 @@ class MainWindow(QMainWindow):
         self.move(x, y)
 
     def left_width(self) -> int:
-        """The width of the left column (Outline and Step): about a quarter of the window, but never less than the widest step panel asks for (and a
-        gutter for its scroll bar), so no row is cut or scrolled at the start; never more than 40 % of the window. The person can drag it."""
+        """The width of the left column (Outline and Step): about a quarter of the window, but wider - up to what the widest step panel asks for (and a
+        gutter for its scroll bar) - when the window has the room, so no row is cut or scrolled at the start. It never takes more than a third of the
+        window, and never what the 3D view needs (MIN_VIEW_W). The person can drag it."""
+        w = self.width()
         need = max((p.minimumSizeHint().width() for p in self.panels.values()), default=0) + 26
-        return max(min(430, int(self.width() * 0.27)), min(need, int(self.width() * 0.40)))
+        left, chat = self._base_widths()
+        return max(left, min(need, w - chat - MIN_VIEW_W, int(w * 0.33)))
+
+    def chat_width(self) -> int:
+        return self._base_widths()[1]
+
+    def _base_widths(self) -> tuple:
+        """(left column, Claude dock) as first asked for: a quarter and a quarter of the window, less what the two dividers take from the 3D view
+        more than the 1 px ones did (SEP_EXTRA). The Claude dock has a minimum width and cannot give all of its share: the left column gives the rest."""
+        w = self.width()
+        left0, chat0 = min(430, int(w * 0.27)), min(380, int(w * 0.25))
+        cmin = self.dock_chat.minimumSizeHint().width()
+        chat = max(chat0 - SEP_EXTRA // 2, cmin) if chat0 > cmin else chat0
+        given = max(chat0, cmin) - max(chat, cmin) if chat0 > cmin else 0
+        return left0 - (SEP_EXTRA - given), chat
 
     def default_layout(self):
         """Sizes the docks sensibly for the window: the 3D view gets the width, the step panel the height."""
         w, h = self.width(), self.height()
-        self.resizeDocks([self.dock_tree, self.dock_chat], [self.left_width(), min(380, int(w * 0.25))], Qt.Horizontal)
+        self.resizeDocks([self.dock_tree, self.dock_chat], [self.left_width(), self.chat_width()], Qt.Horizontal)
         self.resizeDocks([self.dock_tree, self.dock_panel], [250, max(h - 250 - 190, 340)], Qt.Vertical)
-        self.resizeDocks([self.logdock], [190], Qt.Vertical)
+        self.resizeDocks([self.logdock], [190 - SEP_EXTRA // 2], Qt.Vertical)      # (the divider above it is 5 px wider than it was)
 
     def showEvent(self, e):  # noqa: N802
         super().showEvent(e)

@@ -4,7 +4,7 @@ The tenth test version. The side panels have a visible divider, start wide enoug
 
 ## What is new since beta 9
 - **Dividers you can see.** The divider between the left column, the 3D view, the Output and the Claude dock was a 1 px line. It is now a 6 px strip that turns blue under the pointer.
-- **The left column starts wide enough.** Its width is the width the widest step panel asks for (about a quarter of the window, at most 40 %). On a small screen the column was narrower than the Geometry step needs, and the rows were cut.
+- **The left column starts wide enough.** Its width is the width the widest step panel asks for (about a quarter of the window; wider, up to a third, when the 3D view keeps at least 560 px). On a small screen the column was narrower than the Geometry step needs, and the rows were cut.
 - **Nothing is cut off.** A step panel that is narrower than a row now has a sideways scroll bar. The Outline scrolls sideways for a long study name (before: it ended with "..." or at the edge).
 - **Drop-downs** in the panels take the width of their row, not of their longest entry (one entry made the Geometry step 400 px wide). The open list is as wide as its longest entry.
 - **A test for every module.** It measures all step panels of four study types with real fonts and fails when one asks for more than 420 px, so a new control cannot bring the problem back.
