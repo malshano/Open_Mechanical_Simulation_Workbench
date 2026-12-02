@@ -49,6 +49,8 @@ def label_of(key: str) -> str:
 
 class MainWindow(QMainWindow):
     def __init__(self, engine: Engine, bridge: ChatBridge):
+        from . import safetext
+        safetext.install()          # (before any label is made: names from a study's files are shown as text, never as markup that loads files)
         super().__init__()
         self.engine, self.bridge = engine, bridge
         self.step = "geometry"
