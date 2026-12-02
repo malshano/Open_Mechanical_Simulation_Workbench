@@ -27,8 +27,17 @@ browser on the same computer.
   Claude terminal in the GUI accepts only a fixed list of commands.
 - **Study folders from other people.** An OpenFOAM case can run programs (`#codeStream`, `coded` conditions,
   `systemCall`, libraries loaded by path). The workbench refuses these in edited case files and checks every file of
-  the written case before a run. Still, treat a study folder or STEP file from an unknown source like any other
-  downloaded file.
+  a case it writes before a run. A study opened from a zip or a folder keeps the solver case its sender wrote: that
+  case is never continued, extended or loaded (these start OpenFOAM programs on it); a new run writes a new, checked
+  case. What a resumed run starts (the solver, its arguments, its log name) is looked up in the workbench, never read
+  from the case folder. Still, treat a study folder or STEP file from an unknown source like any other downloaded
+  file. The **Claude Code** button opens Claude Code in the study folder, where it loads the folder's own settings
+  (hooks, MCP servers): use it only for studies you trust.
+- The Claude terminal's `/ask` runs in an empty folder of the workbench, with only the user's own Claude settings and
+  no MCP servers from a folder. A zip's `.git` folder is not unpacked.
+- Names in a study (parts, patches, regions) are shown as text. Labels, tool tips and message boxes disarm markup that
+  loads files, and the assistant's transcript loads nothing (a picture path to a network share would send the Windows
+  login to that host).
 - Downloads made by the installers (uv, OpenFOAM, MS-MPI, micromamba for CalculiX) are pinned to exact versions and
   checked against SHA-256 checksums before they are run. CalculiX packages come from conda-forge through micromamba.
 

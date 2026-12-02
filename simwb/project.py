@@ -101,6 +101,49 @@ def replace_file(src, dst, tries: int = 40) -> None:
             time.sleep(min(0.02 * (i + 1), 0.25))
 
 
+# Studies that came from outside (a zip, a folder added with "Open folder"): their old solver case was written by someone else, so it is never
+# carried on or loaded (that would start OpenFOAM programs on files the sender wrote, see Project.require_own_case). A new run writes a new
+# case and ends the mark. The list lives in the workspace, not in the study: the study's own files are the sender's.
+def _untrusted_file() -> Path:
+    return WORKSPACE / "untrusted_studies.json"
+
+
+def _trust_key(d) -> str:
+    return os.path.normcase(str(Path(d).resolve()))
+
+
+def _untrusted() -> set:
+    try:
+        d = json.loads(_untrusted_file().read_text())
+        return {k for k in d if isinstance(k, str)} if isinstance(d, list) else set()
+    except (OSError, ValueError):
+        return set()
+
+
+def _save_untrusted(keys: set) -> None:
+    WORKSPACE.mkdir(parents=True, exist_ok=True)
+    f = _untrusted_file()
+    tmp = f.with_name(f.name + ".part")
+    tmp.write_text(json.dumps(sorted(keys), indent=1))
+    replace_file(tmp, f)
+
+
+def is_untrusted(d) -> bool:
+    return _trust_key(d) in _untrusted()
+
+
+def mark_untrusted(d) -> None:
+    with _LOCK:
+        _save_untrusted(_untrusted() | {_trust_key(d)})
+
+
+def clear_untrusted(d) -> None:
+    with _LOCK:
+        keys = _untrusted()
+        if _trust_key(d) in keys:
+            _save_untrusted(keys - {_trust_key(d)})
+
+
 _PID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$")
 
 
@@ -279,6 +322,8 @@ def save_project_as(pid: str, location: str, name: str | None = None, keep_resul
         data.pop(k, None)
     (d / "project.json").write_text(json.dumps(data, indent=1))
     _register(pid2, d)
+    if keep_results and is_untrusted(src.dir):        # (the copy holds the same foreign case)
+        mark_untrusted(d)
     write_claude_files(d)
     with _LOCK:
         _OPEN[pid2] = Project(d)
@@ -327,6 +372,8 @@ def is_device_name(part: str) -> bool:
 
 
 _AGENT_FILES = {".mcp.json", "claude.md", "claude.local.md"}   # (export leaves them out too: the importer writes its own)
+# A git folder (or its Windows short name GIT~1) is left out too: its config can name a program that git runs when anyone runs git in the folder.
+_GIT_DIR = re.compile(r"(\.git|git~\d+)\Z", re.I)
 
 
 def _one_line(text, limit: int = 120) -> str:
@@ -360,7 +407,7 @@ def _unpack_study(z, d: Path, label: str) -> None:
     written = 0
     for info in infos:
         parts = _member_parts(label, info.filename)
-        if parts[0].lower() == ".claude" or parts[-1].lower() in _AGENT_FILES:
+        if parts[0].lower() == ".claude" or parts[-1].lower() in _AGENT_FILES or any(_GIT_DIR.match(p) for p in parts):
             continue
         target = d.joinpath(*parts)
         real = target.resolve()                                   # (the name is plain text now: this stays inside d)
@@ -416,6 +463,7 @@ def import_project(zip_path: str, location: str | None = None, name: str | None 
         data.pop(k, None)
     (d / "project.json").write_text(json.dumps(data, indent=1))
     _register(pid, d)
+    mark_untrusted(d)
     write_claude_files(d)
     with _LOCK:
         _OPEN[pid] = Project(d)
@@ -436,6 +484,7 @@ def open_project_folder(path: str) -> "Project":
             return open_project(k)
     pid = _unique_id(slug(d.name), None)
     _save_locations({**_locations(), pid: str(d)})
+    mark_untrusted(d)               # (a folder met for the first time: whoever wrote its case, it was not this workbench just now)
     write_claude_files(d)
     return open_project(pid)
 
@@ -670,6 +719,15 @@ class Project:
         return setup_differences(base, setup_snapshot(self.data), self._setup_labels())
 
     LOAD_HINT = "The results already in the case folder can be loaded with 'Load results from case' (Solve step)."
+
+    def require_own_case(self, what: str) -> None:
+        """Refuse to start OpenFOAM programs on a solver case that someone else wrote (a study opened from a zip or a folder). Continuing a run,
+        extending it and loading its results run programs on the files of the case folder (controlDict and the others can load libraries or
+        run code), and those are checked only when this workbench writes a case. A new run writes one, and then this no longer applies."""
+        if is_untrusted(self.dir):
+            raise ValueError(f"{what}: this study was opened from a zip file or a folder from outside the workbench, so the solver case in "
+                             "it was not written by this workbench and is not carried on or loaded. Run the simulation again: that writes "
+                             "a new case (and checks it). The saved results can still be looked at.")
 
     def _locked_message(self, panel: bool = False) -> str:
         """Why an old case cannot be carried on, and what to do. panel: the short form for the Solve step (which adds its own advice
@@ -4622,6 +4680,7 @@ class Project:
                 raise ValueError("The built-in solver is direct - there is nothing to continue")
             if not (self.case_dir / "simwb_case.json").exists():
                 raise ValueError("No previous OpenFOAM run to continue")
+            self.require_own_case("Continue")
             if self.busy():
                 raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
             if self.data["solve"].get("status") in ("stale", "none") or self.data["solve"].get("setup_changed"):
@@ -5370,6 +5429,7 @@ class Project:
 
         if not (self.case_dir / "simwb_case.json").exists():
             raise ValueError("No previous OpenFOAM run to continue")
+        self.require_own_case("Extending the run")
         if self.busy():
             raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
         if self.data["solve"].get("status") in ("stale", "none") or self.data["solve"].get("setup_changed"):
@@ -5470,11 +5530,13 @@ class Project:
 
     def _solve_openfoam_inner(self, job: Job, export_only=False, continue_iterations=None, map_from=None,
                               keep_edit_flag=False, init_case=None, resume_transient=False, extend=None):
-        from .solvers.openfoam import cases, runner
+        from .solvers.openfoam import cases, resume, runner
         from .solvers.openfoam import results_loader
 
         from .solvers.openfoam import installer
 
+        if resume_transient or continue_iterations:
+            self.require_own_case("Continue")      # (checked again here: the job can be started from other places than solve())
         if not export_only:
             installer.wait_until_ready(JOBS, job)  # the built-in OpenFOAM may still be setting itself up
         det = runner.detect(refresh=True)
@@ -5492,7 +5554,8 @@ class Project:
         resume_steps = None
         t_from = 0.0  # (a continued transient run: progress counts from here)
         if resume_transient:
-            meta = json.loads((self.case_dir / "simwb_case.json").read_text())
+            raw = json.loads((self.case_dir / "simwb_case.json").read_text())
+            meta = resume.checked_meta(self.study, raw)     # (the solver and its step come from the workbench, not from this file)
             start = runner.saved_transient_time(self.case_dir, prune=True)  # (drops half-written later times)
             cd = self.case_dir / "system" / "controlDict"
             txt = re.sub(r"^startFrom\s+\w+;", "startFrom       latestTime;", cd.read_text(), flags=re.M)
@@ -5503,7 +5566,7 @@ class Project:
                     txt = re.sub(rf"^{key}\s+[^;]+;", f"{key:<16}{v:.8g};", txt, flags=re.M)
                 meta["transient"].update(end_time=end, write_interval=wi,
                                          n_frames=len(runner._time_dirs(self.case_dir)) + int(round((end - start) / wi)))
-                (self.case_dir / "simwb_case.json").write_text(json.dumps(meta, indent=1))
+                (self.case_dir / "simwb_case.json").write_text(json.dumps(dict(raw, transient=meta["transient"]), indent=1))
                 if not how:   # (a resume keeps the end time the user set: only a plain extension moves it)
                     self.data["settings"]["end_time"] = end
                 self.save()
@@ -5514,7 +5577,7 @@ class Project:
                 old.rename(self.case_dir / f"log.{meta['app']}.part{k}")
             # (an old join log would make runApplication skip the join of the new times)
             (self.case_dir / "log.reconstructPar").unlink(missing_ok=True)
-            solver = [dict(st, keep_logs=True) for st in meta["steps"] if st.get("app") == meta["app"]]
+            solver = [dict(resume.solver_step(meta["app"]), keep_logs=True)]
             n_split = runner.processor_count(self.case_dir)
             if det.get("backend") == "windows" and n_split > 1:
                 # the run is still split: carry on with the same pieces (no decomposePar - it would delete them)
@@ -5537,7 +5600,7 @@ class Project:
                    f"Resuming the interrupted run from t = {start:.4g} s to {meta['transient']['end_time']:.4g} s")
             JOBS.update(job, 0.05, msg, log=msg)
         elif continue_iterations:
-            meta = json.loads((self.case_dir / "simwb_case.json").read_text())
+            meta = resume.checked_meta(self.study, json.loads((self.case_dir / "simwb_case.json").read_text()))
             if det.get("backend") == "windows":  # a cancelled parallel run: its newest result is still split
                 runner.reconstruct_windows(self.case_dir, det, bool(meta["regions"]))
             start = float(results_loader.latest_time(self.case_dir, meta["regions"][0] if meta["regions"] else None) or 0)
@@ -5554,7 +5617,7 @@ class Project:
                 rd = self.case_dir / "system" / r / "decomposeParDict"
                 if rd.exists():
                     rd.write_text((self.case_dir / "system" / "decomposeParDict").read_text(), newline="\n")
-            solver_step = [dict(st, keep_logs=True) for st in meta["steps"] if st.get("app") == meta["app"]]
+            solver_step = [dict(resume.solver_step(meta["app"]), keep_logs=True)]
             meta = dict(meta, steps=solver_step)
             # keep the history: the new log continues where the old one ends
             old = self.case_dir / f"log.{meta['app']}"
@@ -5582,6 +5645,7 @@ class Project:
 
             advanced.apply(self.case_dir, data.get("foam_advanced"), data.get("foam_overrides"),
                            log=lambda m_: JOBS.update(job, None, None, log=m_))
+            clear_untrusted(self.dir)      # (the case folder was wiped and written again by this workbench, and every file of it was checked)
             if map_from and (Path(map_from) / "case.done").exists():
                 # initial fields interpolated from a previous solution on another mesh (same geometry)
                 maps = [{"app": "mapFields", "args": [str(Path(map_from).resolve()), "-sourceTime", "latestTime", "-consistent"]
@@ -5795,6 +5859,7 @@ class Project:
             raise ValueError("This study is solved by the built-in solver: there is no OpenFOAM case to load")
         if not (self.case_dir / "simwb_case.json").exists():
             raise ValueError("There is no OpenFOAM case in this study yet: run the simulation first")
+        self.require_own_case("Load results from case")
         if self.busy():
             raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
         return JOBS.start("solve", self.id, self._load_case_results_work)
@@ -5802,6 +5867,7 @@ class Project:
     def _load_case_results_work(self, job: Job):
         from .solvers.openfoam import results_loader, runner
 
+        self.require_own_case("Load results from case")     # (it runs reconstructPar on the case folder)
         case = self.case_dir
         meta = self._stop_rule(json.loads((case / "simwb_case.json").read_text()))
         det = runner.detect(refresh=True)
