@@ -23,24 +23,40 @@ def fit_popup(container) -> None:
     if not isinstance(combo, QComboBox) or view is None or not container.isVisible() or combo.count() == 0:
         return
     extra = min(combo.count(), MAX_VISIBLE) * view.sizeHintForRow(0) + 2 * view.frameWidth() - view.height()
-    if extra <= 0:
-        return
     g = container.geometry()
     avail = (combo.screen() or QApplication.primaryScreen()).availableGeometry()
-    height = min(g.height() + extra, avail.height())
+    # a drop-down is only as wide as its panel (see _narrow): the list is as wide as its longest entry needs, so no entry is cut off
+    want_w = view.sizeHintForColumn(0) + 2 * view.frameWidth() + 24
+    width = min(max(g.width(), want_w), avail.width())
+    if extra <= 0 and width == g.width():
+        return
+    height = min(g.height() + max(extra, 0), avail.height())
     if g.bottom() <= combo.mapToGlobal(QPoint(0, 0)).y():          # (opened above the drop-down: keep its bottom edge where it is)
         top = g.bottom() + 1 - height
     else:
         top = g.top()
     top = max(avail.top(), min(top, avail.bottom() + 1 - height))
-    container.setGeometry(g.x(), top, g.width(), height)
+    left = max(avail.left(), min(g.x(), avail.right() + 1 - width))
+    container.setGeometry(left, top, width, height)
+
+
+def _narrow(combo: QComboBox) -> None:
+    """A drop-down in a panel takes the width of its row, not of its longest entry (a long entry made the whole panel wider than its column)."""
+    from .wheelguard import scroll_area_of
+
+    if combo.sizeAdjustPolicy() != QComboBox.AdjustToMinimumContentsLengthWithIcon and scroll_area_of(combo) is not None:
+        combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        if combo.minimumContentsLength() < 8:
+            combo.setMinimumContentsLength(8)
 
 
 class Dropdowns(QObject):
     def eventFilter(self, obj, ev):  # noqa: N802
         t = ev.type()
-        if t in (QEvent.Polish, QEvent.Show) and isinstance(obj, QComboBox) and obj.maxVisibleItems() != MAX_VISIBLE:
-            obj.setMaxVisibleItems(MAX_VISIBLE)
+        if t in (QEvent.Polish, QEvent.Show) and isinstance(obj, QComboBox):
+            if obj.maxVisibleItems() != MAX_VISIBLE:
+                obj.setMaxVisibleItems(MAX_VISIBLE)
+            _narrow(obj)
         elif t == QEvent.Show and obj.metaObject().className() == CONTAINER:
             QTimer.singleShot(0, lambda c=obj: fit_popup(c))        # (after Qt has placed and filled the list)
         return False

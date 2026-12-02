@@ -125,7 +125,8 @@ QScrollArea, QScrollArea > QWidget > QWidget {{ background: {t['panel']}; }}
 QDockWidget {{ titlebar-close-icon: none; font-weight: 600; }}
 QDockWidget::title {{ background: {t['panel2']}; padding: 8px 12px; border-bottom: 1px solid {t['line']}; }}
 QDockWidget > QWidget {{ background: {t['panel']}; }}
-QMainWindow::separator {{ background: {t['line']}; width: 1px; height: 1px; }}
+QMainWindow::separator {{ background: {t['bg']}; width: 6px; height: 6px; }}
+QMainWindow::separator:hover {{ background: {t['accent']}; }}
 QMenuBar {{ background: {t['panel2']}; padding: 2px 6px; }}
 QMenuBar::item {{ padding: 5px 10px; border-radius: 5px; background: transparent; }}
 QMenuBar::item:selected {{ background: {t['raised']}; }}

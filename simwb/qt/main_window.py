@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QKeySequence, QPainter, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDockWidget, QFileDialog, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QHeaderView,
                                QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollArea,
                                QStackedWidget, QStatusBar, QToolBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -26,6 +26,8 @@ from .viewtools import KEYS
 # the faces that make up the air box of a study (drawn translucent, with a toggle), and whether it is shown at first (the far field of
 # a flow study is big: off; the enclosure of a cooling study is part of the model: on)
 AIR_KINDS = {"cht_enclosure": ("enclosure",), "external_aero": ("farfield",)}
+SEP_EXTRA = 10            # (px the two wider dividers take from the 3D view: taken from the side docks, so the view keeps the width it had)
+MIN_VIEW_W = 560          # (px: the 3D view keeps at least this when the left column grows to fit its content)
 STEPS = [("geometry", "Geometry"), ("setup", "Setup"), ("mesh", "Mesh"), ("solve", "Solve"), ("results", "Results")]
 
 
@@ -84,7 +86,8 @@ class MainWindow(QMainWindow):
             sc = QScrollArea()
             sc.setWidgetResizable(True)
             sc.setFrameShape(QScrollArea.NoFrame)
-            sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)      # (panels wrap their text; nothing scrolls sideways)
+            sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)       # (panels wrap their text and fit the column; when the column is made
+                                                                        # narrower than a row needs, the panel scrolls sideways: nothing is cut off)
             sc.setWidget(self.panels[k])
             self._keep_scroll(self.panels[k], sc)
             self.stack.addWidget(sc)
@@ -93,6 +96,11 @@ class MainWindow(QMainWindow):
         # ---- docks: outline + step panel on the left, assistant on the right, messages below
         self.tree = wid(QTreeWidget(), "outline.tree")
         self.tree.setHeaderHidden(True)
+        # a long name is not cut with "..." or at the edge: the column is as wide as its longest row and the Outline scrolls sideways when the panel is narrower
+        self.tree.header().setStretchLastSection(False)
+        self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.tree.setTextElideMode(Qt.ElideNone)
+        self.tree.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.tree.itemClicked.connect(self._tree_clicked)
         self.dock_tree = self._dock("Outline", self.tree, Qt.LeftDockWidgetArea, "outline")
         self.dock_panel = self._dock("Step", self.stack, Qt.LeftDockWidgetArea, "step")
@@ -389,12 +397,34 @@ class MainWindow(QMainWindow):
         y = min(max(self.y() if self.isVisible() else av.top() + (av.height() - h - ey) // 2, av.top()), av.bottom() - h - ey + 1)
         self.move(x, y)
 
+    def left_width(self) -> int:
+        """The width of the left column (Outline and Step): about a quarter of the window, but wider - up to what the widest step panel asks for (and a
+        gutter for its scroll bar) - when the window has the room, so no row is cut or scrolled at the start. It never takes more than a third of the
+        window, and never what the 3D view needs (MIN_VIEW_W). The person can drag it."""
+        w = self.width()
+        need = max((p.minimumSizeHint().width() for p in self.panels.values()), default=0) + 26
+        left, chat = self._base_widths()
+        return max(left, min(need, w - chat - MIN_VIEW_W, int(w * 0.33)))
+
+    def chat_width(self) -> int:
+        return self._base_widths()[1]
+
+    def _base_widths(self) -> tuple:
+        """(left column, Claude dock) as first asked for: a quarter and a quarter of the window, less what the two dividers take from the 3D view
+        more than the 1 px ones did (SEP_EXTRA). The Claude dock has a minimum width and cannot give all of its share: the left column gives the rest."""
+        w = self.width()
+        left0, chat0 = min(430, int(w * 0.27)), min(380, int(w * 0.25))
+        cmin = self.dock_chat.minimumSizeHint().width()
+        chat = max(chat0 - SEP_EXTRA // 2, cmin) if chat0 > cmin else chat0
+        given = max(chat0, cmin) - max(chat, cmin) if chat0 > cmin else 0
+        return left0 - (SEP_EXTRA - given), chat
+
     def default_layout(self):
         """Sizes the docks sensibly for the window: the 3D view gets the width, the step panel the height."""
         w, h = self.width(), self.height()
-        self.resizeDocks([self.dock_tree, self.dock_chat], [min(430, int(w * 0.27)), min(380, int(w * 0.25))], Qt.Horizontal)
+        self.resizeDocks([self.dock_tree, self.dock_chat], [self.left_width(), self.chat_width()], Qt.Horizontal)
         self.resizeDocks([self.dock_tree, self.dock_panel], [250, max(h - 250 - 190, 340)], Qt.Vertical)
-        self.resizeDocks([self.logdock], [190], Qt.Vertical)
+        self.resizeDocks([self.logdock], [190 - SEP_EXTRA // 2], Qt.Vertical)      # (the divider above it is 5 px wider than it was)
 
     def showEvent(self, e):  # noqa: N802
         super().showEvent(e)
@@ -508,6 +538,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ events from the engine
     def _on_opened(self, pid: str):
         self.show_home(not pid)
+        self._fit_left_pending = bool(pid)
         self.hidden_bodies = set()
         self.hidden_parts = set()
         self.view.set_hidden_bodies(set())
@@ -615,6 +646,19 @@ class MainWindow(QMainWindow):
             p.refresh(st)
         self.update_view()
         self.shell.sync(st, force=True)
+        if st and getattr(self, "_fit_left_pending", False):          # (a study was just opened: its panels exist now, so their width is known)
+            self._fit_left_pending = False
+            QTimer.singleShot(200, self._widen_left)
+
+    def _widen_left(self):
+        """Once, after a study is opened: the left column grows to what its panels ask for (left_width). The default layout is worked out before
+        the panels have their content, and at the window's first size, so on a real screen it left the column too narrow and cut the text. It
+        only widens: a column the person already made wider stays as it is."""
+        if self._at_home or not self.dock_panel.isVisible():
+            return
+        want = self.left_width()
+        if self.dock_panel.width() < want:
+            self.resizeDocks([self.dock_tree, self.dock_chat], [want, self.dock_chat.width()], Qt.Horizontal)
 
     # ------------------------------------------------------------------ steps
     def go(self, step: str):
