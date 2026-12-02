@@ -1,3 +1,31 @@
+# Version 0.4.0 beta 9
+
+The ninth test version. A steady MRF run leads to a sliding-mesh run in one step. Studies from other people are safer to open. Drop-downs show their whole list.
+
+## What is new since beta 8
+- **From a converged MRF run to a sliding-mesh run in one step** (external aerodynamics). When a steady MRF run has converged, the Solve step shows **Make the sliding-mesh study**.
+  - It makes a new study: the same parts, mesh and setup, the MRF zones as sliding zones, Analysis transient, and an end time of two revolutions.
+  - The new study opens on the Solve step with **Start from** set to the MRF study. Check the setup, then press **Run**. The run starts from the MRF solution, so it needs about two revolutions, not the start-up turns.
+  - The MRF study is not changed. The button is refused until the MRF run has converged.
+  - Assistant tool: `sliding_from_mrf`. Control action: `solve.sliding_from_mrf`.
+- **Studies from other people are safer** (security fixes).
+  - A study that you open from a zip, or a folder that you add, keeps the solver case its sender wrote. That case is not continued, extended or loaded (these steps start OpenFOAM programs on it). Run the simulation again: that writes a new case, which is checked.
+  - What a resumed run starts (the solver and its arguments) is looked up in the workbench, never read from the case folder.
+  - **/ask** in the Claude terminal runs in an empty folder, with your own Claude settings only. The hooks and MCP servers of a study folder do not run.
+  - A `.git` folder in a zip is not unpacked.
+  - Names of parts, patches and regions are shown as text: they cannot load pictures (a path to a network share would send your Windows login to that host).
+- **Drop-downs show their whole list.** Before, a list of more than 10 entries hid the rest behind a scroll arrow.
+- **A new boundary condition is shown.** After you add a condition from the **Add** drop-down, the panel shows the new card. Before, the panel scrolled down and the card slid out of view.
+- **Fold the Outline.** Click **Outline** in its title bar: the Outline folds to the title bar and the Step panel takes the whole left column. Click again to bring it back. The choice is remembered.
+
+## Known limits of this change
+- The MRF-to-sliding step is tested with a faked converged study. A real propeller run through both steps is not measured yet.
+- A study that you imported before beta 9 is not marked: its old case can still be continued. Only the solver step that the workbench builds can start, but the case files are not checked on a resume.
+- The check of every case file before a resume or a load is not built yet. The block on imported studies stays until it is.
+- The **Claude Code** button opens Claude Code in the study folder, where it loads the settings of that folder. Use it only for studies you trust.
+- The cover against names that load pictures removes the dangerous markup (a deny-list). It does not escape every name.
+- The Python packages are installed by version range, not by checksum.
+
 # Version 0.4.0 beta 8
 
 The eighth test version. A topology optimisation can keep or empty a shape, and the result can be saved as STEP.
