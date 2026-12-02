@@ -1,7 +1,7 @@
 """Fixes from the third review: the start screen opens at its top and fits the window, a done step with something to check shows the warning
 mark, the Probe tab is a real toggle whose buttons wait for data, sections look like headings, the step panel starts at its top."""
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from qt_support import ctl, from_thread  # noqa: F401
 from test_qt_results import solved  # noqa: F401
 
@@ -207,7 +207,9 @@ def test_the_outline_keeps_the_current_step_in_view_and_pending_results_are_not_
     ctl._settle()
     t = ctl.win.tree
     cur = t.currentItem()
-    assert cur is not None and t.viewport().rect().contains(t.visualItemRect(cur).center())
+    vr = t.visualItemRect(cur) if cur is not None else None
+    # (a row is as wide as its text and the Outline scrolls sideways: it is in view when its left end and its height are)
+    assert cur is not None and t.viewport().rect().contains(QPoint(vr.left() + 5, vr.center().y()))
     ctl.do("study.example", {"study": "heat_conduction"})
     items = {t.topLevelItem(0).child(i).text(0): t.topLevelItem(0).child(i) for i in range(t.topLevelItem(0).childCount())}
     pending = items["Results — run the simulation first"]

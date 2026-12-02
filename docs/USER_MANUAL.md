@@ -657,7 +657,7 @@ To stop it click **Close** (top right): it stops every running solver.
 
 **Resizing the panels.**
 - Drag the divider between two panels to resize them: the left column (Outline and Step) against the 3D view, the Outline against the Step, the 3D view against the Output and the Claude dock. The divider is a 6 px strip that turns blue when the pointer is on it.
-- The left column starts at least as wide as the widest step needs (about a quarter of the window, at most 40 %).
+- The left column starts at least as wide as the widest step needs (about a quarter of the window; wider, up to a third, when the 3D view keeps at least 560 px).
 - If you make a panel narrower than a row needs, the panel gets a sideways scroll bar. Nothing is cut off for good.
 - The Outline scrolls sideways for a long study name.
 - Click **Outline** in its title bar to fold it to the title bar: the Step panel then takes the whole left column.
