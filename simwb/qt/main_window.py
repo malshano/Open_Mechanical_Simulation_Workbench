@@ -57,6 +57,8 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QApplication
         from . import wheelguard
         wheelguard.install(QApplication.instance())     # (scrolling only scrolls: a control takes the wheel after it was clicked)
+        from . import dropdowns
+        dropdowns.install(QApplication.instance())      # (a drop-down opens its whole list: nothing to scroll to in a short one)
         self.setMinimumSize(1100, 700)
         self.view = wid(Viewport(), "view.canvas")
         wid(self.view.legend, "view.legend")
@@ -95,6 +97,8 @@ class MainWindow(QMainWindow):
         self.dock_tree = self._dock("Outline", self.tree, Qt.LeftDockWidgetArea, "outline")
         self.dock_panel = self._dock("Step", self.stack, Qt.LeftDockWidgetArea, "step")
         self.splitDockWidget(self.dock_tree, self.dock_panel, Qt.Vertical)
+        from .outlinebar import OutlineBar
+        self.outline_bar = OutlineBar(self, engine.settings)     # (a click on the Outline's title folds it: the step panel takes the column)
         self.assistant = AssistantPanel(bridge, settings=engine.settings)
         self.assistant.toolDone.connect(lambda *_: self.engine.changed.emit())
         self.dock_chat = self._dock("Claude assistant", self.assistant, Qt.RightDockWidgetArea, "assistant")
@@ -204,10 +208,19 @@ class MainWindow(QMainWindow):
                     same_old = same(k)
                     anchor = (k, same_old.index(w) if w in same_old else 0, top_of(w, vp))
             _orig(st)
-            if not keep:
+            reveal = getattr(panel, "reveal", None)      # (a control the panel wants shown after this redraw, by its id: the card just added)
+            if not keep and not reveal:
                 return
 
             def settle(b=bar, v=keep, an=anchor):
+                rv = getattr(panel, "reveal", None)
+                if rv:
+                    w = next((x for x in panel.findChildren(QWidget) if x.property("wid") == rv), None)
+                    if w is not None:                     # (the new card, not the control used: anchoring that one pushes the card out of view)
+                        _scroll.ensureWidgetVisible(w, 0, 140)
+                        return
+                if not v:
+                    return
                 if an is not None:
                     ws = same(an[0])
                     if ws:
@@ -218,6 +231,8 @@ class MainWindow(QMainWindow):
                     b.setValue(v)
             for ms in (0, 40, 150, 400):
                 QTimer.singleShot(ms, settle)
+            if reveal:
+                QTimer.singleShot(450, lambda: setattr(panel, "reveal", None) if getattr(panel, "reveal", None) == reveal else None)
         panel.refresh = refresh
 
     def _dock(self, title, widget, area, name=""):
