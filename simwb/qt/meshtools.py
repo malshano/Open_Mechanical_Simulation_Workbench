@@ -311,8 +311,8 @@ class AdvisorCard(QWidget):
         col = ok if sc["bad"] == 0 and sc["warn"] <= 2 else (warn if sc["bad"] == 0 else bad)
         self.score.setVisible(True)
         self.table.setVisible(True)
-        self.score.setText(f"<span style='color:{col}'><b>Mesh score {sc['score']:.2f}</b></span> · {sc['ok']} checks ok, {sc['warn']} to look at, "
-                           f"{sc['bad']} failed" + ("" if mesh_ready else " <span style='color:" + warn + "'>(the setup changed: generate the mesh again)</span>"))
+        self.score.setText(f"<span style='color:{col}'><b>Mesh score {sc['score']:.2f}</b></span> · {sc['ok']} checks ok, {sc['warn']} to check, "
+                           f"{sc['bad']} failed" + ("" if mesh_ready else " <span style='color:" + warn + "'>(setup changed: generate the mesh again)</span>"))
         sym = {"ok": ("✓", ok), "warn": ("⚠", warn), "bad": ("✗", bad), "info": ("•", mute)}
         rows = []
         for c in sc["checks"]:
@@ -614,7 +614,7 @@ class MeshCheck(QWidget):
             self.one.setText("Check again (one level finer)")
         else:
             self.table.setText("")
-            self.verdict.setText("No check yet: it re-runs the study one preset finer and compares the key results.")
+            self.verdict.setText("No check yet. It runs the study one preset finer and compares the key results.")
             self.verdict.setStyleSheet(f"color: {tokens['muted']};")
             self.one.setText("Run mesh-sensitivity check")
         if running:
@@ -630,4 +630,4 @@ class MeshCheck(QWidget):
         self.three.setToolTip(why3)
         self.note.setText(cs["note"] or ("" if ok else why))
         if not shown and not shown3:
-            self.note.setText("The mesh is already the finest preset: there is no finer level to compare with.")
+            self.note.setText("The mesh is on the finest preset. There is no finer level to compare.")

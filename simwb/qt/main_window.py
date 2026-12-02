@@ -449,7 +449,7 @@ class MainWindow(QMainWindow):
     def _ask_results(self) -> bool | None:
         b = QMessageBox(self)
         b.setWindowTitle("Include the results?")
-        b.setText("Include the solver case, results and videos?\nWithout them the file is much smaller; the mesh is kept and you can run again.")
+        b.setText("Include the solver case, results and videos?\nWithout them the file is much smaller. The mesh stays.")
         yes = b.addButton("Include them", QMessageBox.AcceptRole)
         no = b.addButton("Leave them out", QMessageBox.DestructiveRole)
         b.addButton(QMessageBox.Cancel)
@@ -940,7 +940,7 @@ class MainWindow(QMainWindow):
             for vol in [L["volume"]] + list(L.get("volume_mirrors") or []):
                 flowdraw.add_volume(self.view, vol, tab, win, t["volume"]["density"], t["volume"]["style"])
             if L.get("volume_skipped"):
-                self.statusBar().showMessage(f"The cloud is drawn on the solved part and the mirror images across planes normal to an axis; {L['volume_skipped']} image(s) across a slanted plane are not drawn.", 8000)
+                self.statusBar().showMessage(f"The cloud shows the solved part and its mirror images across planes normal to an axis. {L['volume_skipped']} image(s) across a slanted plane are not drawn.", 8000)
             if not legend:
                 self.view.legend.set_scalar(t["volume"]["field"], f.get("unit", ""), win[0], win[1], tab, log=bool(L["volume"].get("log")))
                 legend = True

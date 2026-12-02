@@ -727,10 +727,26 @@ def _attach_help():
 
 _attach_help()
 
-# A condition on part of a face (or a model with no face where it goes): the face patch, the same in every study that has conditions on faces.
-PATCH_SENTENCE = " A load or support on part of a face, or on a plain block that has no face for it: draw a face patch (Setup step, Face patches)."
-for _k in ("static_structural", "vibration_modal", "heat_conduction", "topology_optimization", "external_aero", "cht_enclosure"):
-    STUDIES[_k]["explain"] = STUDIES[_k]["explain"].rstrip() + PATCH_SENTENCE
+# What each study does, in short ASD-STE100 bullets (shown under "About this simulation"). A condition on part of a face, or on a model with no face for it: the face patch,
+# the same in every study that has conditions on faces.
+PATCH_SENTENCE = "\n• No face for a load or support? Draw a face patch (Setup, Face patches)."
+EXPLAIN_BULLETS = {
+    "heat_conduction": "• Heat conduction in solid parts (built-in solver, fast).\n• The air is not simulated. Give its cooling as a boundary condition (h, or still air).\n"
+                       "• Use it for heat spreaders, brackets and walls, steady or over time.",
+    "vibration_modal": "• Natural frequencies and mode shapes of the parts.\n• No loads. Give only the supports (none: free-free modes) and added masses.\n"
+                       "• Keep the frequencies away from what shakes the part (motor, rotor, road).",
+    "static_structural": "• Linear static stress: deformation, stress and safety factor under steady loads (force, pressure, gravity).\n• Small deformations. The material stays elastic.",
+    "topology_optimization": "• The stiffest shape for the mass you choose.\n• Material is removed where the load is small.\n• Keep a region solid or empty with Keep shapes.\n"
+                            "• One load case. Stress is not checked: use a Static structural study.",
+    "external_aero": "• External aerodynamics (OpenFOAM, RANS): drag, lift, side force, moments and the flow field of a body in air or water.\n"
+                     "• Optional rotors (actuator disks) and rotating zones.\n• Minutes to hours.",
+    "cht_enclosure": "• Conjugate heat transfer (OpenFOAM): air flow and heat conduction in the parts, solved together.\n• Forced (fan) or natural convection. Radiation is optional.\n• Minutes to hours.",
+    "aeroelastic_flutter": "• Flutter and divergence of a wing, blade, fin or plate (structure and air together).\n• The speed rises until the motion grows: the flutter speed.\n"
+                           "• Fast (seconds). Not a replacement for CFD at transonic speed or large motion.",
+}
+for _k, _v in EXPLAIN_BULLETS.items():
+    STUDIES[_k]["explain"] = _v + (PATCH_SENTENCE if _k != "aeroelastic_flutter" else "")
+STUDIES["aeroelastic_flutter"]["description"] = "Flutter speed of a wing, blade, fin or plate, with the frequency and shape of the motion."
 
 
 def sync_fluids():

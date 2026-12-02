@@ -18,6 +18,7 @@ from .. import benchmarkui, materialsui, mode, theme
 from .. import rotors as rotmod
 from .. import symmetry as symmod
 from ..facepatch import FacePatches
+from ..keepshapes import KeepShapes
 from ..forms import ParamForm, fmt_num
 from ..ids import wid
 from .common import ClickLabel, Section, _h, _muted, _Panel, clear_layout
@@ -51,6 +52,7 @@ class SetupPanel(_Panel):
         self.sym = symmod.Symmetry(self)
         self.rot = rotmod.Rotors(self)
         self.patches = FacePatches(self)
+        self.shapes = KeepShapes(self)
         self.status = wid(_muted(""), "setup.status")         # what the last action did (or why it could not), until the next one
         self.status.setVisible(False)
         self.v.addWidget(self.status)
@@ -84,6 +86,7 @@ class SetupPanel(_Panel):
 
     def left(self):
         self.patches.hide()
+        self.shapes.hide()
         self.rot.stop_preview()
         self.view.set_pick_mode(None)
         self.view.set_selection([])
@@ -137,6 +140,7 @@ class SetupPanel(_Panel):
             return
         self.sym.show_preview()
         self.patches.show()
+        self.shapes.show()
         st = self.engine.state()
         info = (st["geometry"].get("info") or {})
         bb = info.get("parts_bbox") or info.get("bbox")
@@ -164,7 +168,7 @@ class SetupPanel(_Panel):
         busy = self.engine.project().busy()
         sig = json.dumps([st["study"], st.get("bcs"), [(b["id"], b["name"], b.get("material"), b.get("material_is_default"), b.get("heat_W"))
                           for b in st["body_list"]], st.get("settings"), st.get("checks"), self.active, theme.effective(), hidden,
-                          st.get("symmetry"), st.get("rotors"), st.get("patches"), self.patches.sig(), (st.get("benchmark") or {}).get("example"), st.get("moving_zones"), (st.get("domain") or {}).get("enclosure_mode"),
+                          st.get("symmetry"), st.get("rotors"), st.get("patches"), self.patches.sig(), st.get("keep_shapes"), self.shapes.sig(), (st.get("benchmark") or {}).get("example"), st.get("moving_zones"), (st.get("domain") or {}).get("enclosure_mode"),
                           st["geometry"].get("updated"), busy, self.sym.draft, self.sym.picking, self.axis_pick, self.rot.oblique, self.rot.handle_zone, materials.VERSION],
                          default=str, sort_keys=True) + str(mode.simple())
         if sig == self._sig:
@@ -180,10 +184,12 @@ class SetupPanel(_Panel):
         if st.get("benchmark"):                           # a literature benchmark example: the problem, the published value, what to press next
             self.holder.addWidget(benchmarkui.note_section(st["benchmark"]))
         if busy:
-            self.holder.addWidget(wid(_muted("⏳ A job is running for this study: changes apply to the next run; the geometry tools wait for it."),
+            self.holder.addWidget(wid(_muted("⏳ A job is running. Changes apply to the next run. Geometry tools wait."),
                                       "setup.busy"))
         self._parts(st, spec)
         self._bcs(st, spec)
+        for w in self.shapes.build(st, busy):                    # (the shapes the optimiser keeps solid or empty: topology optimisation only)
+            self.holder.addWidget(w)
         for w in self.sym.build(st, busy):
             self.holder.addWidget(w)
         if st["study"] == "external_aero":
@@ -206,7 +212,7 @@ class SetupPanel(_Panel):
         s.body.addWidget(_muted(spec.get("explain", "") or spec.get("description", "")))
         needs = spec.get("needs") or []
         if needs:
-            s.body.addWidget(_muted("What it needs: " + "; ".join(needs) + "."))
+            s.body.addWidget(_muted("Needs: " + "; ".join(needs) + "."))
         sv = (st.get("settings") or {}).get("structural_solver")
         label = "CalculiX (the separate open-source program)" if str(sv or "").startswith("calculix") else spec.get("solver_label", "")
         sol = wid(_muted(f"Solver: {label}"), "setup.about.solver")
@@ -292,7 +298,7 @@ class SetupPanel(_Panel):
                 row.addWidget(cb, 1)
                 v.addLayout(row)
                 if b.get("material_is_default"):
-                    v.addWidget(_muted(f"Default material ({b.get('material_label')}): confirm it or choose another."))
+                    v.addWidget(_muted(f"Default material ({b.get('material_label')}). Confirm or change."))
                     ok = wid(QPushButton(f"✓ Use {b.get('material_label')}"), f"setup.body.{b['id']}.use_default")
                     ok.setToolTip("Keep this material (it was only a default)")
                     ok.clicked.connect(lambda _=False, bid=b["id"], c=cb: self._set_material(bid, c.currentData()) if c.currentData() != "__add__" else None)
@@ -426,7 +432,7 @@ class SetupPanel(_Panel):
             fb.clicked.connect(lambda checked, bid=b["id"]: self.pick_faces(bid if checked else None))
             v.addWidget(fb, 0, Qt.AlignLeft)
             if b["id"] == self.active:
-                v.addWidget(_muted("Click faces in the 3D view. Click a face again with Ctrl to remove it."))
+                v.addWidget(_muted("Click faces in the 3D view. Ctrl-click a face to remove it."))
             elif n == 0:
                 v.addWidget(_muted("No faces yet: press Faces, then click faces in the 3D view."))
             if bt.get("params"):
@@ -446,8 +452,7 @@ class SetupPanel(_Panel):
         add.currentIndexChanged.connect(lambda _=0, c=add: self._add_from_combo(c))
         self.holder.addWidget(add)
         if not (st.get("bcs") or []):
-            self.holder.addWidget(_muted("Select faces in the 3D view first (click; Ctrl adds), then choose the type here: the condition takes the "
-                                         "selected faces. Faces with no condition take the study's default."))
+            self.holder.addWidget(_muted("• Select faces in the 3D view (click; Ctrl adds).\n• Choose a type: the condition takes them.\n• Other faces use the default."))
 
 
     def _add_from_combo(self, combo):
@@ -510,7 +515,7 @@ class SetupPanel(_Panel):
             self._fail(e)
             return None
         self.say(f"Inlet ({len(res['inlet'])} face{'s' if len(res['inlet']) != 1 else ''}) and outlet ({len(res['outlet'])}) assigned "
-                 f"along {res['axis']}: set the inlet's speed or flow rate.")
+                 f"along {res['axis']}. Set the inlet speed or flow rate.")
         self.engine.changed.emit()
         return res
 
@@ -562,8 +567,7 @@ class SetupPanel(_Panel):
             self.holder.addWidget(f)
         if adv and not mode.simple():          # (Simple mode: the essentials only; Expert: shown open, as the web version lists them)
             s = Section("Advanced settings", "setup.advanced", expanded=True)
-            s.body.addWidget(_muted("Expert settings: the defaults suit a first run" +
-                                    (" (the solver program, the flow model, numerics)." if st["study"] not in ("static_structural", "topology_optimization") else (" (limits of the run)." if st["study"] == "topology_optimization" else " (the solver program)."))))
+            s.body.addWidget(_muted("Expert settings. The defaults suit a first run."))
             f = ParamForm(adv, vals, "setup.setting")
             f.changed.connect(self._setting)
             s.body.addWidget(f)
@@ -600,9 +604,9 @@ class SetupPanel(_Panel):
             use.clicked.connect(lambda _=False, t=a["t"]: self._setting("end_time", t))
             row.addWidget(use)
         v.addLayout(row)
-        v.addWidget(_muted(f"({a['revs']:.3g} revolutions of {a['fast']}, about {round(a['steps']):,} time steps.) Set by {a['why']}: the longest of 5 "
-                           "revolutions of the fastest zone, 2 of the slowest and 3 flow-through times of the model. Average the forces over the "
-                           "last revolution only."))
+        v.addWidget(_muted(f"({a['revs']:.3g} revolutions of {a['fast']}, about {round(a['steps']):,} steps.) Set by {a['why']}: the longest of 5 "
+                           "revolutions of the fastest zone, 2 of the slowest and 3 flow-through times. Average the forces over the "
+                           "last revolution."))
         if a["long"]:
             w = QLabel(f"⚠ Your end time of {fmt_time(a['cur'])} is {a['cur_revs']:.3g} revolutions of {a['fast']}: about "
                        f"{round(a['cur'] / a['t'] * a['steps']):,} time steps.")

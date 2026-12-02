@@ -3,7 +3,7 @@
 ---
 title: Mechanical Simulation Workbench - Technical Manual
 audience: developers and LLM coding agents that change the software (users: read USER_MANUAL.md)
-product_version: 0.4.0b6
+product_version: 0.4.0b8
 document_version: 1
 language_stack: Python 3.10+ (FastAPI), JavaScript ES modules (three.js r170, no build step), gmsh, OpenFOAM v2606
 how_to_use_this_file_with_an_llm: >
@@ -552,6 +552,47 @@ Limits: curved faces, a patch over two faces, a patch on a contact face or on th
   is the air, so `Project.parts()` (from `geometry.info.source_bodies`) gives the names of the solids, listed in
   `summary_text()`. Route: `POST /api/projects/{pid}/geometry/edits` `{action, edit, number}` (returns the prepare job);
   the Geometry panel lists the edits with undo and remove.
+
+### 8.6b Keep shapes (`simwb/keepshape.py`, `simwb/qt/keepshapes.py`)
+
+A keep shape is a closed triangle surface with a mode: `solid` or `empty`. No CAD change: geometry and mesh stay. The elements with their centre inside the surface are taken when the run starts.
+
+**`keepshape.py` (no Qt)**
+- `read_surface(path, scale)`: vertices in m, triangles.
+  - STL, OBJ: VTK reader, duplicate vertices merged, read as mm. Inside-out surfaces are turned round (`_outward`).
+  - STEP: subprocess `python -m simwb.keepshape --step in out.npz scale`. gmsh imports the solids and meshes the surface (`diag / 50`, at most 400,000 triangles).
+- `check_closed`: refuses boundary edges and a volume that is not positive.
+- `inside(points, v, t)`: `vtkSelectEnclosedPoints`, only for the points in the box of the shape.
+- `place(v, rot, shift)`: `x' = R x + shift`.
+- `make_manifold`: at an edge with four triangles, the triangles are paired by the material between them (angle sort) and the vertices are copied for each fan. Touching pieces become separate manifolds.
+- `pieces`: triangles that share an edge are one piece.
+- `write_step`: AP214, mm. One `MANIFOLD_SOLID_BREP` for each piece. A piece with negative volume is a cavity: a `BREP_WITH_VOIDS` void of the smallest solid that contains it. One `ADVANCED_FACE` and `PLANE` for each triangle.
+- `topopt.view.shape_surface` ends with `_split_touching`: pieces that share no face get their own vertices.
+
+**Project**
+- `data["keep_shapes"]`: `{id, name, mode, file, source, format, frame, scale, triangles, volume_m3, rot, shift, note}`. The surface is in `shapes/<id>.npz`.
+- `frame "model"` stores the model `rotation` and `translation`. `frame "view"` stores none. `_turn_setup` turns the shapes with the model.
+- `_shape_path`: only `<8 hex>.npz` in `shapes/` counts (project.json can come from a stranger).
+- Methods: `keep_shapes`, `add_keep_shape`, `add_keep_surface`, `update_keep_shape`, `remove_keep_shape`, `topopt_shape_surface` (also when the solve is stale), `_topopt_shapes` (masks).
+- A change marks the solve stale. At most 20 shapes. `update_keep_shape` checks the shape against `parts_bbox` again (`note`). `check()` warns for a shape outside the part and shows preflight errors about a shape.
+
+**Optimiser** (`problem.build(..., shapes=[{name, mode, mask}])`)
+- Solid: `passive |= mask`. The owner is the shape name.
+- Empty: `Problem.empty`.
+  - Refused on elements that own a support, a load or a Keep solid face.
+  - Refused if `check.held_pieces` finds no piece that joins a load to a support. The message names the shapes that cut alone.
+  - Kept-solid elements win, with a note.
+  - `weight = 0`, `E0 *= 1e-6`.
+- `Optimiser.void` starts from `Problem.empty`. `evaluate` and `mass_of` set the filtered density to 0 in empty elements.
+- The quadratic reference is skipped when a shape is empty.
+
+**Window**
+- `KeepShapes.build`: the block. `show`, `hide`: translucent solid and outline in the overlay layer `ren2` (not pickable; green `SOLID_COLOUR`, red `EMPTY_COLOUR`).
+- The selected shape has a `point` handle (`shape.move`). Callbacks shift the actors while dragging and call `move_by` on release.
+- Results: **Save as STEP…** (`Engine.topopt_export_step`), **Keep this shape…** (`Engine.topopt_keep_shape`, not smoothed).
+- Ids: `setup.shape.*` (`mode.solid|empty`, `mode.label`, `scale`, `frame`, `import`, `N.name`, `N.mode.*`, `N.handles`, `N.move`, `N.move.x|y|z`, `N.remove`), `results.topopt.step`, `results.topopt.keep`. Control action: `setup.shapes`.
+- Tools: `add_keep_shape`, `update_keep_shape`, `remove_keep_shape`, `list_keep_shapes`, `export_optimised_shape`. Paths: `tools._PATHS`.
+- Picture driver: `tests/gl_drive_shapes.py`.
 
 ### 8.2 Resampling (`simwb/resample.py`)
 

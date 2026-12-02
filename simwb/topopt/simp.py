@@ -99,11 +99,9 @@ def preflight(pb: Problem, s: Settings) -> dict:
                      "must be several cells wide, or the shape and its stiffness depend on the mesh. Use a finer mesh for finer members.")
         r = MIN_CELLS * pb.h
     elif r < GOOD_CELLS * pb.h:
-        notes.append(f"The smallest feature size is {r / pb.h:.1f} element sizes. It works, but the stiffness figure can still change by several per cent with the mesh; "
-                     f"{GOOD_CELLS:g} or more element sizes ({GOOD_CELLS * pb.h * 1e3:.2g} mm) makes it mesh-independent.")
+        notes.append(f"The smallest feature size is {r / pb.h:.1f} element sizes. The stiffness can change by several per cent with the mesh. Use {GOOD_CELLS:g} or more ({GOOD_CELLS * pb.h * 1e3:.2g} mm) for a result that does not.")
     if pb.thickness > 0 and r > 0.9 * pb.thickness:
-        notes.append(f"The walls are about {pb.thickness * 1e3:.1f} mm thick and the smallest feature is {r * 1e3:.1f} mm, so the optimiser cannot thin them. "
-                     "To thin walls use a finer mesh and a smaller smallest feature size.")
+        notes.append(f"Walls are about {pb.thickness * 1e3:.1f} mm thick. The smallest feature is {r * 1e3:.1f} mm: the optimiser cannot thin them. Use a finer mesh and a smaller feature.")
     pb.grow_kept(r)                                                              # (kept material gets real thickness before the share of the mass kept solid is judged)
     est = estimate(pb, r)
     if est["unknowns"] > est["dof_limit"]:
@@ -144,7 +142,7 @@ class Optimiser:
         self.Kpen = pb.penalty_matrix(self.kpen)
         self._solid = K1
         self.idx = np.flatnonzero(pb.design)
-        self.void = np.zeros(len(self.idx), bool)                     # (design elements emptied for good: the pieces that float)
+        self.void = (np.asarray(pb.empty, bool)[self.idx].copy() if pb.empty is not None else np.zeros(len(self.idx), bool))   # (design elements emptied for good: the pieces that float, and the elements in a 'keep empty' shape)
         self.sup_mask = np.zeros(len(pb.nodes), bool)
         self.sup_mask[np.unique(pb.fixed // 3)] = True
         self.load_mask = np.abs(pb.f.reshape(-1, 3)).sum(axis=1) > 0
@@ -235,6 +233,8 @@ class Optimiser:
         x[self.idx] = xd
         xt = self.P @ x
         xt[pb.passive] = 1.0
+        if pb.empty is not None:
+            xt[pb.empty] = 0.0                                   # (no material in a keep-empty shape, whatever the filter carries into it)
         xb, dxb = _proj(xt, beta) if s.projection else (xt, np.ones_like(xt))
         E = pb.E0 * (s.emin + (1 - s.emin) * xb ** p)
         u, _ = self.solve(xb, pb.asm.matrix(pb.Ke * E[:, None]))
@@ -243,6 +243,8 @@ class Optimiser:
         dc_dxb = -p * (1 - s.emin) * xb ** (p - 1) * pb.E0 * ce
         dxt = dxb.copy()
         dxt[pb.passive] = 0.0
+        if pb.empty is not None:
+            dxt[pb.empty] = 0.0
         dc = (self.PT @ (dc_dxb * dxt))[self.idx]
         dm = (self.PT @ (pb.weight * dxt))[self.idx]
         m = float((pb.weight * xb).sum())
@@ -253,6 +255,8 @@ class Optimiser:
         x[self.idx] = xd
         xt = self.P @ x
         xt[self.pb.passive] = 1.0
+        if self.pb.empty is not None:
+            xt[self.pb.empty] = 0.0
         xb = _proj(xt, beta)[0] if self.s.projection else xt
         return float((self.pb.weight * xb).sum())
 
@@ -286,7 +290,7 @@ class Optimiser:
         c_full = base["compliance"]
         self.c_full = c_full
         self.log(f"Solid part: compliance {c_full:.4g} J x 2; equation residual {base['balance']:.1e}")
-        xd = np.full(len(self.idx), min(max(s.volume_fraction, 0.05), 0.95))
+        xd = np.where(self.void, s.xmin, np.full(len(self.idx), min(max(s.volume_fraction, 0.05), 0.95)))
         beta = 1.0
         hist, since = [], 0
         stopped = converged = False
@@ -364,10 +368,9 @@ class Optimiser:
             "u": fin["u"], "element_energy": fin["ce"], "removed_floating_share": self.removed_share,
         }
         if not converged and not stopped:
-            self.notes.append(f"The iteration limit ({s.max_iter}) was reached before the shape settled, so it may still change: run more iterations before relying on it.")
+            self.notes.append(f"Iteration limit ({s.max_iter}) reached. The shape may still change: run more iterations.")
         if self.removed_share > 0:
-            self.notes.append(f"{self.removed_pieces} piece(s) that floated, joined to no support, were emptied ({100 * self.removed_share:.1f} % of the mass); that mass went to the load path.")
+            self.notes.append(f"{self.removed_pieces} floating piece(s) removed ({100 * self.removed_share:.1f} % of the mass). The mass went to the load path.")
         if out["grey_fraction"] > 0.25:
-            self.notes.append(f"{100 * out['grey_fraction']:.0f} % of the material is still grey (between solid and empty), so the threshold you pick changes the shape and its mass. "
-                              "A larger smallest feature size, a finer mesh or more iterations make it sharper.")
+            self.notes.append(f"{100 * out['grey_fraction']:.0f} % of the material is grey (not solid, not empty). The threshold changes the shape. Use a larger feature, a finer mesh or more iterations.")
         return out

@@ -155,8 +155,7 @@ def sizing_section(adv, st, m):
     sm = m.get("sizing_methods") or {}
     anyon = any(v.get("on") for v in sm.values())
     s = adv._sec("Sizing methods", "mesh.methods", anyon)
-    s.body.addWidget(_muted("Choose how the mesh is sized round what matters in this model. Each method is explained, estimates the cells it adds before the mesh is made, and "
-                            "keeps them under its cap (the cell sizes are made coarser until they fit)."))
+    s.body.addWidget(_muted("Choose how the mesh is sized round what matters. Each method estimates the cells it adds and keeps them under its cap."))
     pv = sizingmethods.preview(pr) if (anyon and adv.engine.pid) else {"info": {}}
     adv.methods_pv = pv
     for name in SHOWN:

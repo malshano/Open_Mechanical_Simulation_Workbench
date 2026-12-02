@@ -272,8 +272,7 @@ class AirVolumeBox:
     def _automatic(self, v: QVBoxLayout, dom: dict, info: dict, busy: bool):
         v.addWidget(_h("Automatic size (spans of the parts)"))
         ref = (info.get("ref_length") or 0) * 1000
-        v.addWidget(_muted(f"Distance from the parts to the air volume's faces, in spans of the parts ({fmt_num(ref)} mm). Compact boxes mesh and solve faster; "
-                           "the far-field faces then sit closer and can bias drag by a few per cent."))
+        v.addWidget(_muted(f"Distance from the parts to the air volume faces, in spans of the parts ({fmt_num(ref)} mm). A small box is faster but can change drag by a few per cent."))
         ff = dom.get("farfield") or {"upstream": 8, "downstream": 16, "side": 8}
         row = QGridLayout()
         for n, (name, vals) in enumerate(FF_PRESETS.items()):

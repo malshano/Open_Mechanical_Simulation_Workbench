@@ -44,8 +44,7 @@ class Recording:
         self._title = self.win.windowTitle()
         self.win.setWindowTitle("● Recording - " + self._title)
         self._bar()
-        self.win.toasts.warn(f"Recording {self.what}. Please keep this window open and do not minimise it: a minimised window records nothing. "
-                             "Stop recording (or Esc) ends it early.", 9.0)
+        self.win.toasts.warn(f"Recording {self.what}. Keep this window open and do not minimise it. Stop recording (or Esc) ends it early.", 9.0)
 
     def encoding(self):
         bar = self.win.view.banner
@@ -74,8 +73,7 @@ class Recording:
             self.paused = True
             self.pauses += 1
             self._bar()
-            self.win.toasts.warn("The window is minimised, so the recording is paused. Restore the window to carry on, or press Stop recording "
-                                 "in it to end the video here.", 9.0)
+            self.win.toasts.warn("The window is minimised, so the recording is paused. Restore it to continue, or press Stop recording to end the video.", 9.0)
             self.win.statusBar().showMessage("Recording paused: the window is minimised", 0)
             while self.hidden() and not self.stop_requested:
                 QApplication.processEvents()

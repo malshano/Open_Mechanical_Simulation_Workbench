@@ -148,9 +148,9 @@ class CadEditsBox:
         edits = self._pr().cad_edits()
         can = (g.get("info") or {}).get("source_format") not in ("stl", "obj")
         v.addWidget(_h("CAD edits"))
-        v.addWidget(_muted("Changes to the model: shapes added or cut, holes, fillets, chamfers, mirrored or repeated copies, moves. They are replayed "
-                           "on the imported file every time the geometry is built, so any of them can be removed again; the file is never changed. "
-                           "Faces get new numbers after an edit: check boundary conditions that sit on edited faces."))
+        v.addWidget(_muted("• Shapes added or cut, holes, fillets, chamfers, mirrors, copies, moves.\n"
+                           "• They are replayed on the imported file at every build. Remove any of them. The file does not change.\n"
+                           "• Faces get new numbers: check the conditions on edited faces."))
         if self.notice:
             v.addWidget(notice(*self.notice, name="geometry.cad.notice"))
         if not can:

@@ -29,8 +29,7 @@ from .panels.common import ClickLabel, _h, _muted
 from .patchtool import DRAFT_COLOUR, PATCH_COLOUR, PatchHandles, PatchTool
 
 SHAPES = (("rectangle", "Rectangle"), ("circle", "Circle"), ("polygon", "Polygon"))
-HELP = ("Draw a rectangle, a circle or a polygon on a flat face. It becomes a face of its own, so you can put a support or a load on just that part of the face. "
-        "The rest of the face stays a face (a condition that was on the whole face stays on the rest).")
+HELP = "• Draw a rectangle, circle or polygon on a flat face.\n• The patch is a face of its own: put a support or a load on it.\n• The rest of the face stays a face."
 DRAW_HINT = {"rectangle": "Drag from one corner of the patch to the opposite corner, on a flat face of the model",
              "circle": "Press at the centre of the patch and drag out to its rim, on a flat face of the model",
              "polygon": "Click the corners of the patch on a flat face of the model; click the first corner again (or press Enter) to close the shape"}
@@ -632,10 +631,10 @@ class FacePatches:
         head.addWidget(x)
         v.addLayout(head)
         what = {"rectangle": "rectangle", "circle": "circle", "polygon": "polygon"}[d["shape"]]
-        v.addWidget(wid(_muted(f"A {what} on {d.get('on') or 'the face'}. It is the amber shape in the 3D view: drag the ball to move it"
-                               + (", the square-ended arrows to resize it, the ring to turn it" if d["shape"] == "rectangle" else
-                                  ", the square-ended arrow to change the radius" if d["shape"] == "circle" else ", the balls on the corners to move them, the ring to turn it")
-                               + ". Hold Shift for round steps. Or type the numbers. Part of the shape beyond the face is cut off."), "setup.patch.draft.what"))
+        v.addWidget(wid(_muted(f"A {what} on {d.get('on') or 'the face'}. Drag the ball to move it"
+                               + (", the arrows to resize it, the ring to turn it" if d["shape"] == "rectangle" else
+                                  ", the arrow to change the radius" if d["shape"] == "circle" else ", the corner balls to move them, the ring to turn it")
+                               + ". Shift: round steps. Or type the numbers. The part beyond the face is cut off."), "setup.patch.draft.what"))
         self.form = ParamForm(self.params(d), self.values(d), "setup.patch.draft.f")
         self.form.changed.connect(self.typed)
         n = G.unit(d["n"])

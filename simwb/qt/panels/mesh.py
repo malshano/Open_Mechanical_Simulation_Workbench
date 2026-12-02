@@ -289,8 +289,7 @@ class MeshPanel(_Panel):
         self.slider.setToolTip("Where the cut is, from one end of the mesh to the other")
         self.slider.valueChanged.connect(lambda x: self._set(frac=x / 1000))
         self.v.addWidget(self.slider)
-        self.cut_hint = _muted("A cut shows the cells inside: the air around the object, where the object was cut out of it, "
-                               "and how the cells grow with distance (colour by Cell size).")
+        self.cut_hint = _muted("A cut shows the cells inside (colour by Cell size).")
         self.v.addWidget(self.cut_hint)
         self.hist_h = _h("Cell quality")
         self.v.addWidget(self.hist_h)

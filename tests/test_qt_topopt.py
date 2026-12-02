@@ -102,7 +102,7 @@ def test_the_shape_is_found_drawn_and_explained(topo):
     c.widget_do("solve.results", "click")
     assert c.state()["window"]["step"] == "results"
     head = _text(c, "results.topopt.headline")
-    assert "keeps" in head and "mass" in head and "stiffness" in head
+    assert "mass" in head and "stiffness" in head
     for wid_ in ("results.topopt.threshold", "results.topopt.chart", "results.topopt.next"):
         assert c.widget_do(wid_)["visible"] is True
     nxt = _text(c, "results.topopt.next")

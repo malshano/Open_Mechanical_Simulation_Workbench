@@ -1065,6 +1065,42 @@ class Control(QObject):
            "apply": (B, "press Apply too", False), "wait": (B, "wait for the rebuild (default true)", False), "from_px": ("any", "[x, y] 3D view pixels", False),
            "to_px": ("any", "[x, y]", False), "corners_px": ("any", "polygon: [[x, y], ...] after from_px", False)}, patch)
 
+        def shapes(action, shape=None, path=None, mode=None, scale=None, frame=None, name=None, shift_mm=None):
+            p = on_setup()
+            ks = p.shapes
+            idx = None
+            if action in ("mode", "rename", "move", "remove"):
+                names = [s["name"] for s in self.engine.state().get("keep_shapes") or []]
+                idx = next((i for i, n in enumerate(names) if str(shape) in (n, str(i))), None)
+                if idx is None:
+                    raise ValueError(f"No shape '{shape}'. Have: {names}")
+            if action == "import":
+                if not path:
+                    raise ValueError("Give the file (path): a STEP, STL or OBJ file of a closed solid")
+                ks.import_file(str(path), mode=mode, scale=scale, frame=frame, name=name)
+            elif action == "mode":
+                if mode not in ("solid", "empty"):
+                    raise ValueError("mode must be solid or empty")
+                click(f"setup.shape.{idx}.mode.{mode}")
+            elif action == "rename":
+                put(f"setup.shape.{idx}.name", str(name))
+            elif action == "move":
+                for ax, val in zip("xyz", list(shift_mm or [0, 0, 0])):
+                    put(f"setup.shape.{idx}.move.{ax}", str(val))
+                click(f"setup.shape.{idx}.move")
+            elif action == "remove":
+                click(f"setup.shape.{idx}.remove")
+            elif action != "list":
+                raise ValueError("action must be import, mode, rename, move, remove or list")
+            self._settle()
+            return {"shapes": self.engine.state().get("keep_shapes") or [], "status": p.status.text()}
+        R("setup.shapes", "Keep shapes (Setup > Keep shapes, topology optimisation): import (path of a STEP, STL or OBJ file; mode solid|empty; scale; frame model|view; name) | "
+                          "mode (shape, mode solid|empty) | rename (shape, name) | move (shape, shift_mm [dx, dy, dz]) | remove (shape) | list. 'solid': the material inside the "
+                          "shape stays; 'empty': no material goes inside it. A shape changes neither the geometry nor the mesh: the elements inside it are picked when the run starts.",
+          {"action": (S, "import|mode|rename|move|remove|list", True), "shape": (S, "an existing shape: name or number", False), "path": (S, "file to import", False),
+           "mode": (S, "solid|empty", False), "scale": (N, "units of the file against mm (STEP files carry their own)", False), "frame": (S, "model|view", False),
+           "name": (S, "name", False), "shift_mm": ("any", "[dx, dy, dz] mm", False)}, shapes)
+
         def rotors(action, index=None, radius_mm=None, thrust_N=None):
             p = on_setup()
             if action in ("detect", "add", "auto_thrust"):

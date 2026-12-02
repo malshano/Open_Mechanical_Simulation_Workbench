@@ -26,7 +26,7 @@ class FlowTools(QWidget):
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 6, 0, 0)
         v.setSpacing(8)
-        v.addWidget(_muted("Ways of looking at the flow. Switch on one or several: they are drawn together over the object (grey)."))
+        v.addWidget(_muted("Ways to look at the flow. Switch on one or more: they draw together over the object."))
         # ---- the region
         v.addWidget(_h("Region"))
         row = QHBoxLayout()
@@ -40,7 +40,7 @@ class FlowTools(QWidget):
         v.addLayout(row)
         # ---- contour planes
         v.addWidget(_h("Contour planes"))
-        v.addWidget(_muted("Cuts through the flow, coloured by a field. Add as many as you like; move each along its axis with its slider, its number, or by dragging its handle (the ball and arrow on its sheet) in the 3D view."))
+        v.addWidget(_muted("Cuts through the flow, coloured by a field. Add as many as you need. Move each with its slider, its number, or its handle in the 3D view."))
         self.planes: list = []                   # what each plane shows: {field, axis, frac 0..1 along the region, opacity 0.1..1}
         self._box = None                         # (the region in metres, for the positions in mm)
         self._plane_rows: list = []
@@ -67,7 +67,7 @@ class FlowTools(QWidget):
         iv.setContentsMargins(0, 0, 0, 0)
         iv.setSpacing(6)
         iv.addWidget(_h("Vortex surfaces (turbulence)"))
-        iv.addWidget(_muted("Surfaces of equal Q-criterion wrap the vortex cores: rotation beats strain there."))
+        iv.addWidget(_muted("Surfaces of equal Q-criterion wrap the vortex cores (rotation beats strain)."))
         self.iso_on = self._check("results.flow.iso.on", "Show vortex surfaces", "Draw the surfaces of the Q-criterion")
         iv.addWidget(self.iso_on)
         self.iso_k = self._slider("results.flow.iso.k", 2, 60, 48, "Weaker vortices shown: to the right, weaker (smaller) vortices appear too")
@@ -116,8 +116,7 @@ class FlowTools(QWidget):
         self.iso_smooth.valueChanged.connect(lambda *_: self._emit())
         iv.addLayout(self._row("Smooth the data first", self.iso_smooth))
         # (a hint you can see without hovering: averaging the data weakens thin vortices, so say so as soon as it is on)
-        self.iso_smooth_hint = _muted("Averaging the data weakens thin vortices (one pass can remove a third of one). "
-                                      "To make the surfaces look smoother, use Smooth the surfaces above and set this back to 0.")
+        self.iso_smooth_hint = _muted("Averaging weakens thin vortices. For smoother surfaces use Smooth the surfaces above, and set this to 0.")
         wid(self.iso_smooth_hint, "results.flow.iso.smooth_hint")
         self.iso_smooth_hint.setObjectName("warnText")             # (the theme's warning text colour, light and dark)
         self.iso_smooth_hint.setVisible(False)
@@ -126,7 +125,7 @@ class FlowTools(QWidget):
         v.addWidget(self.iso_box)
         # ---- volume rendering
         v.addWidget(_h("Volume rendering"))
-        v.addWidget(_muted("The whole flow as a see-through cloud: colour and opacity follow the value, so wakes and slipstreams show in 3D."))
+        v.addWidget(_muted("The whole flow as a see-through cloud. Colour and opacity follow the value."))
         self.vol_on = self._check("results.flow.volume.on", "Show the cloud", "Volume rendering of a field")
         v.addWidget(self.vol_on)
         self.vol_field = self._combo("results.flow.volume.field", [], "The field the cloud shows")
@@ -139,7 +138,7 @@ class FlowTools(QWidget):
         self.vol_scale = self._scale(v, "results.flow.volume.scale", "the cloud")
         # ---- vector arrows
         v.addWidget(_h("Vector arrows"))
-        v.addWidget(_muted("Arrows of the flow on a plane, pointing the way the air moves, coloured by speed. Move the plane with the slider, the number or its handle in the 3D view."))
+        v.addWidget(_muted("Arrows of the flow on a plane, coloured by speed. Move the plane with the slider, the number or its handle."))
         self.vec_on = self._check("results.flow.vectors.on", "Show arrows", "Arrows of the velocity on a plane")
         v.addWidget(self.vec_on)
         w, self.vec_axis_grp, self.vec_axis = _seg([("x", "X"), ("y", "Y"), ("z", "Z")], "y", prefix="results.flow.vectors.axis")
@@ -163,7 +162,7 @@ class FlowTools(QWidget):
         self.vec_scale = self._scale(v, "results.flow.vectors.scale", "the arrows")
         # ---- particle paths
         v.addWidget(_h("Particle paths"))
-        v.addWidget(_muted("Paths of particles carried by the flow (streamlines), coloured by speed."))
+        v.addWidget(_muted("Particle paths (streamlines), coloured by speed."))
         self.par_on = self._check("results.flow.streams.on", "Show paths", "Streamlines of the velocity")
         v.addWidget(self.par_on)
         self.par_n = QSpinBox()

@@ -1,3 +1,27 @@
+# Version 0.4.0 beta 8
+
+The eighth test version. A topology optimisation can keep or empty a shape, and the result can be saved as STEP.
+
+## What is new since beta 7
+- **Keep shapes** (topology optimisation, Setup step): import a closed shape (STEP, STL, OBJ).
+  - **Solid:** the material in the shape stays.
+  - **Empty:** no material goes in the shape.
+  - Drag the arrows or type numbers to move a shape. The 3D view shows it over the part (green, red).
+  - The geometry and the mesh do not change. The elements with their centre in the shape are taken when the run starts.
+  - Refused with a clear message: an open surface, a shape outside the part, an empty shape on a support or a load, an empty shape that cuts the part in two.
+- **Save as STEP…** (Results): one solid for each separate piece. A cavity is a void. The file is large (one flat face for each triangle).
+- **Keep this shape…** (Results): the run shape becomes a solid shape for the next run.
+- Assistant tools: `add_keep_shape`, `update_keep_shape`, `remove_keep_shape`, `list_keep_shapes`, `export_optimised_shape`.
+- **Shorter text** in short ASD-STE100 sentences: "About this simulation" of every study, the Setup checklist, the help blocks, and about 100 notes in the Mesh, Solve, Results and symmetry panels. The text of other places is still long (issue 74).
+- Fixed in the grading: a study file from somebody else can no longer make **Remove** delete a file outside the study; the STEP file has no edge with four faces.
+
+## Known limits of this change
+- The edge of a shape follows the mesh (one element). A solid shape adds no material outside the part.
+- The arrows move a shape along x, y or z. They do not turn it.
+- A real drag moves in pixel steps (hold Shift for round steps).
+- The grading of the keep shapes scored 5.5 (accuracy) and 6.0 (UX) in the second round: a third grading is open (issue 71), with the follow-ups (issue 73).
+- Two optimiser findings are open: results can differ between runs of one setup (issue 76); the saved shape is smaller than the elements at very high thresholds (issue 77).
+
 # Version 0.4.0 beta 7
 
 The seventh test version. You can now draw a face on a face. (The version number in the program is raised by the person who cuts the beta.)

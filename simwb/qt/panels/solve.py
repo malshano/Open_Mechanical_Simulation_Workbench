@@ -138,7 +138,7 @@ class SolvePanel(_Panel):
         self.cores.activated.connect(self._cores)
         self.cores_lab = QLabel("CPU cores")
         self.cores_lab.setToolTip(self.cores.toolTip())
-        self.serial = wid(_muted("CPU cores: 1 (parallel runs are not set up on this computer, so the run uses one core)"), "solve.cores.serial")
+        self.serial = wid(_muted("CPU cores: 1 (parallel runs are not set up here)."), "solve.cores.serial")
         self.cores_row = _row(self.cores_lab, self.cores)
         self.init_lab = QLabel("Start from")
         self.init = wid(QComboBox(), "solve.init_from")
@@ -257,8 +257,7 @@ class SolvePanel(_Panel):
         self.v.addWidget(self._sw_block)
         # ---- advanced OpenFOAM: numerics and case files
         self.adv = Section("Advanced (OpenFOAM)", "solve.advanced", expanded=False)
-        self.adv.body.addWidget(_muted("For experienced users. The defaults are chosen for each study; change these only when a run will not "
-                                       "converge or you need a specific method. 0 / default = keep the study's value."))
+        self.adv.body.addWidget(_muted("For experienced users. The defaults suit each study. Change them only if a run does not converge. 0 / default = the study value."))
         self.adv_box = QVBoxLayout()
         self.adv.body.addLayout(self.adv_box)
         self.v.addWidget(self.adv)
@@ -329,7 +328,7 @@ class SolvePanel(_Panel):
             if not bad and not self._confirm_adopt():
                 return
             pr.adopt_current_setup()
-            self.win.toasts.ok("The setup is taken as the one the case folder was made with: the old run can be carried on")
+            self.win.toasts.ok("The setup matches the case folder: the old run can continue.")
             self.engine.changed.emit()
         except Exception as e:  # noqa: BLE001
             self._fail(e)
@@ -647,7 +646,7 @@ class SolvePanel(_Panel):
             return
         h = live["history"]
         kept = 100.0 * live["c_full"] / h[-1]["compliance"] if live.get("c_full") and h[-1]["compliance"] > 0 else None
-        self.topinfo.setText(f"The shape is {100 * (1 - h[-1]['grey']):.0f} % sharp (solid or empty) and gets sharper as it settles. Stop keeps the shape as it is now.")
+        self.topinfo.setText(f"The shape is {100 * (1 - h[-1]['grey']):.0f} % sharp (solid or empty) and sharpens as it settles. Stop keeps the shape as it is.")
         self.topinfo.setVisible(True)
         self.topchart.set_data(self._topo_series(h, live.get("c_full")), xunit="iteration", yunit="%", ylim=(0, 105), legend=True)
         self.topchart.setVisible(True)
@@ -666,8 +665,8 @@ class SolvePanel(_Panel):
             self.blockers = list(getattr(self, "blockers", [])) + [pf["message"]]
         elif pf.get("ok"):
             e = pf["estimate"]
-            lines = [f"Ready: {e['elements']:,} elements, smallest feature {pf['radius_mm']:.1f} mm ({pf['radius_mm'] / pf['element_mm']:.1f} element sizes), "
-                     f"needs about {e['memory_bytes'] / 2 ** 30:.1f} GB of memory; {100 * pf['kept_solid_share']:.0f} % of the mass is kept solid round supports and loads."]
+            lines = [f"Ready: {e['elements']:,} elements · feature {pf['radius_mm']:.1f} mm ({pf['radius_mm'] / pf['element_mm']:.1f} elements) · "
+                     f"{e['memory_bytes'] / 2 ** 30:.1f} GB · {100 * pf['kept_solid_share']:.0f} % of the mass kept solid."]
             lines += [n for n in pf["notes"]]
             self.topnote.setText("<br>".join(lines))
             self.topnote.setStyleSheet(f"color: {t['muted']};")
@@ -783,8 +782,7 @@ class SolvePanel(_Panel):
         reset.clicked.connect(self._adv_reset)
         self.adv_box.addWidget(_row(reset))
         self.adv_box.addWidget(_h("Case files"))
-        self.adv_box.addWidget(_muted("Every OpenFOAM dictionary of this case. Open one to read or edit it: your version replaces the generated "
-                                      "file on every run (until you revert it), so any OpenFOAM feature can be used."))
+        self.adv_box.addWidget(_muted("Every OpenFOAM dictionary of this case. Open one to edit it. Your version replaces the generated file at every run until you revert it."))
         files = (self.case_list or {}).get("files") or []
         meshed = st["mesh"].get("status") in ("ready", "stale")
         show = _btn("↻ Refresh case files" if files else "Show case files", "solve.casefiles.show",
@@ -815,8 +813,7 @@ class SolvePanel(_Panel):
             cv = QVBoxLayout(card)
             cv.setContentsMargins(8, 6, 8, 6)
             cv.addWidget(wid(QLabel(f"<b>{d['path']}</b>" + (" (edited)" if d["overridden"] else "")), "solve.casefile.path"))
-            cv.addWidget(_muted("Saved edits replace the generated file before every run; settings in the panels that write this file then no "
-                                "longer reach it until you revert."))
+            cv.addWidget(_muted("Saved edits replace the generated file at every run. Panel settings for this file do not reach it until you revert."))
             self.case_text = wid(QPlainTextEdit(d["text"]), "solve.casefile.text")
             self.case_text.setMinimumHeight(220)
             self.case_text.setToolTip("The OpenFOAM dictionary: edit it here, then Save")

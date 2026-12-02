@@ -6,6 +6,7 @@ Handlers that need no project accept project=None.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from . import materials, project as P, studies
@@ -510,6 +511,65 @@ def remove_face_patch(pr, a):
     return _patch_result(pr, r)
 
 
+def list_keep_shapes(pr, a):
+    return {"shapes": pr.keep_shapes()}
+
+
+def add_keep_shape(pr, a):
+    """A closed solid from a file goes in the design space of a topology optimisation: its material stays ('solid') or no material goes inside it ('empty')."""
+    bad = set(a) - {"path", "mode", "name", "scale", "frame"}
+    if bad:
+        raise ValueError(f"Unknown field(s) {sorted(bad)}. Fields: path, mode, name, scale, frame")
+    if not a.get("path"):
+        raise ValueError("Give the file: 'path' of a STEP, STL or OBJ file of a closed solid")
+    s = pr.add_keep_shape(a["path"], mode=a.get("mode", "solid"), name=a.get("name"), scale=float(a.get("scale", 1.0)), frame=a.get("frame", "model"))
+    return {"shape": s, "shapes": pr.keep_shapes(), "hint": "The geometry and the mesh are unchanged: the elements inside the shape are picked when the run starts. Run check_setup, then solve."}
+
+
+def update_keep_shape(pr, a):
+    if "shape" not in a:
+        raise ValueError("Say which shape: 'shape' = its name (list_keep_shapes)")
+    s = pr.update_keep_shape(a["shape"], mode=a.get("mode"), name=a.get("name"), shift_mm=a.get("shift_mm"))
+    return {"shape": s, "shapes": pr.keep_shapes()}
+
+
+def remove_keep_shape(pr, a):
+    if "shape" not in a:
+        raise ValueError("Say which shape: 'shape' = its name (list_keep_shapes)")
+    pr.remove_keep_shape(a["shape"])
+    return {"shapes": pr.keep_shapes()}
+
+
+def export_optimised_shape(pr, a):
+    """Write the optimised shape of a topology optimisation as STL or STEP."""
+    from . import keepshape
+    from .topopt import view as tview
+
+    path = str(a.get("path") or "")
+    ext = os.path.splitext(path)[1].lstrip(".").lower()
+    fmt = str(a.get("format") or ext or "stl").lower()
+    if not path or not os.path.isabs(path):
+        raise ValueError("Give the full path of the file to write (for example C:\\Shapes\\bracket.step)")
+    if ext and {"stp": "step"}.get(ext, ext) != {"stp": "step"}.get(fmt, fmt):
+        raise ValueError(f"The file name ends in .{ext} but the format is {fmt}: make them the same")
+    try:
+        thr = float(a.get("threshold", 0.5))
+    except (TypeError, ValueError):
+        raise ValueError("The threshold must be a number between 0 and 1 (0.5 is the usual choice)") from None
+    if not 0.0 < thr < 1.0:
+        raise ValueError("The threshold must be between 0 and 1 (0.5 is the usual choice)")
+    v, t = pr.topopt_shape_surface(thr, bool(a.get("smooth", True)))
+    if fmt in ("step", "stp"):
+        try:
+            n = keepshape.write_step(path, v, t, name=pr.data.get("name") or "shape")
+        except keepshape.ShapeError as e:
+            raise ValueError(str(e)) from None
+        return {"path": path, "format": "step", "faces": int(n), "threshold": thr}
+    if fmt == "stl":
+        return {"path": path, "format": "stl", "triangles": int(tview.write_stl(path, v, t, name=pr.data.get("name") or "shape")), "threshold": thr}
+    raise ValueError("format must be 'step' or 'stl'")
+
+
 def find_edges(pr, a):
     return pr.find_edges(body=a.get("body"), near=a.get("near_mm"), radius_mm=a.get("radius_mm"),
                          parallel=a.get("parallel"), length_mm=a.get("length_mm"), edge_type=a.get("type"),
@@ -609,6 +669,21 @@ TOOLS = [
      {"type": "object", "properties": {"patch": STR}, "required": ["patch"]}, remove_face_patch),
     ("list_face_patches", "The face patches of the model: name, shape, where, the face id(s) each made, area, and whether the drawn shape was cut to the face.",
      {"type": "object", "properties": {}}, list_face_patches),
+    ("add_keep_shape", "Topology optimisation: put a closed solid from a STEP, STL or OBJ file in the design space. mode 'solid' (default): the material inside the shape "
+                       "stays (a boss, a pad, the shape of an earlier run); mode 'empty': no material goes inside it (a clearance, a cable path). path: the file. scale: the "
+                       "units of the file against the model (STEP files carry their own; STL and OBJ are read as mm). frame 'model' (default): the file is in the coordinates of "
+                       "the CAD file of the model, so it lines up with the part even if the model was turned; 'view': it is where it should be in the 3D view. name: optional. "
+                       "The surface must be closed. Only the part of the shape inside the design space has an effect; the geometry and the mesh are not changed.",
+     {"type": "object", "properties": {"path": STR, "mode": STR, "name": STR, "scale": NUM, "frame": STR}, "required": ["path"]}, add_keep_shape),
+    ("update_keep_shape", "Change a keep shape ('shape' = its name): mode 'solid' or 'empty', a new name, or shift_mm [dx, dy, dz] to move it (mm, axes of the 3D view).",
+     {"type": "object", "properties": {"shape": STR, "mode": STR, "name": STR, "shift_mm": {"type": "array", "items": NUM}}, "required": ["shape"]}, update_keep_shape),
+    ("remove_keep_shape", "Remove a keep shape ('shape' = its name).", {"type": "object", "properties": {"shape": STR}, "required": ["shape"]}, remove_keep_shape),
+    ("list_keep_shapes", "The keep shapes of the topology optimisation: name, mode (solid or empty), source file, size, volume, and where it is (bbox_mm).",
+     {"type": "object", "properties": {}}, list_keep_shapes),
+    ("export_optimised_shape", "Write the optimised shape of a finished topology optimisation to a file: 'path' (full path; .step or .stl, or give 'format'), 'threshold' "
+                               "(density above which material counts, default 0.5), 'smooth' (default true). STEP is a faceted solid in mm (one flat face for each triangle: large, "
+                               "opens in CAD); STL is the mesh in mm. The shape can be added to a design with add_keep_shape.",
+     {"type": "object", "properties": {"path": STR, "format": STR, "threshold": NUM, "smooth": {"type": "boolean"}}, "required": ["path"]}, export_optimised_shape),
     ("highlight_faces", "Highlight faces in the user's 3D view (to show them what you mean).",
      {"type": "object", "properties": {"faces": FACE_LIST}, "required": ["faces"]}, highlight_faces),
     ("set_body", "Set material (id from list_options), heat generated [W] and/or display name of a solid body.",
@@ -834,6 +909,9 @@ _PATHS = {  # tool or action: {argument: (where, allowed suffixes or None)}; whe
     "geometry.import": {"path": (False, _CAD)},
     "create_project": {"location": ("local", None), "step_path": (False, _CAD)},       # (MCP tools: the model names them for the user)
     "import_step": {"step_path": (False, _CAD)},
+    "add_keep_shape": {"path": (False, _CAD)},
+    "setup.shapes": {"path": (False, _CAD)},
+    "export_optimised_shape": {"path": (True, {".step", ".stp", ".stl"})},
 }
 _PATH_KEYS = {"path", "paths", "location", "folder", "file", "files", "dir", "directory", "target", "dest", "destination", "out",
               "step_path", "filename", "output", "output_path", "input", "input_path", "src", "url", "uri"}
@@ -1117,6 +1195,8 @@ How to help:
 - A load or support on PART of a face (or on a plain block with no face for it, as in a topology optimisation): draw a face patch with add_face_patch
   (rectangle, circle or polygon on a flat face), then put the condition on the face id it returns. It works the same in every study. Patches on curved
   faces are not possible.
+- A topology optimisation can keep or empty a shape: add_keep_shape imports a closed STEP/STL/OBJ solid ('solid': its material stays, 'empty': no material
+  goes inside it); export_optimised_shape writes the result as STEP or STL, and a result can be kept in the next design as a shape.
 - Physics sanity: check energy balance, Reynolds number (laminar if Re < ~2000 in fin channels), y+ and mesh
   quality; warn when results look implausible.
 - Before running, call check_setup and fix errors. Use coarse meshes for quick looks, finer for final answers,

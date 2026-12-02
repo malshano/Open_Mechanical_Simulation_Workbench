@@ -120,8 +120,7 @@ class MeshAdvanced(QWidget):
     def _parts(self, st, m):
         refs = m.get("refinements") or []
         s = self._sec(f"Part sizing ({len(refs)})", "mesh.parts", bool(refs))
-        s.body.addWidget(_muted("A cell size on the surface of a part, or on some of its faces, growing to the surrounding size within about ten cells: cheaper "
-                                "than a box round the part. Add as many sizings as you like: one for a whole part, one for each group of faces."))
+        s.body.addWidget(_muted("A cell size on a part or on some faces. Cells grow to the surrounding size within about ten cells. Add one sizing for each part or group of faces."))
         names = {b["id"]: b["name"] for b in st["body_list"]}
         for i, r in enumerate(refs):
             row = QHBoxLayout()
@@ -335,8 +334,7 @@ class MeshAdvanced(QWidget):
     def _regions(self, st, m):
         regs = m.get("regions") or []
         s = self._sec(f"Refinement regions ({len(regs)})", "mesh.regions", bool(regs))
-        s.body.addWidget(_muted("Boxes or cylinders of finer cells (bodies of influence), e.g. round a propeller, in a wake or a gap; the "
-                                "cells grow smoothly to the surrounding size outside them."))
+        s.body.addWidget(_muted("Boxes or cylinders of finer cells (for example round a propeller, in a wake or a gap). Cells grow to the surrounding size outside them."))
         sw = wid(QCheckBox("Show the regions in the 3D view"), "mesh.regions.show")
         sw.setChecked(self.show_regions)
         sw.setToolTip("Draw each region as a translucent box or cylinder over the model, in its own colour (the one you are editing is stronger)")
@@ -433,7 +431,7 @@ class MeshAdvanced(QWidget):
             row.addStretch(1)
             s.body.addLayout(row)
             if not zones:
-                s.body.addWidget(_muted("Wake and tip-vortex regions are made from the rotating zones: add one in Setup to use them."))
+                s.body.addWidget(_muted("Wake and tip-vortex regions come from rotating zones. Add a zone in Setup."))
         self.v.addWidget(s)
 
     def _xform_toggle(self, i: int, on: bool):
@@ -541,13 +539,10 @@ class MeshAdvanced(QWidget):
     def _layers(self, st, m):
         ly = m.get("layers") or {}
         s = self._sec("Wall layers (inflation / prism)", "mesh.layers", True)       # (open: this is where the layers are set)
-        s.body.addWidget(_muted("Thin cells stacked on the walls to resolve the boundary layer (friction, separation, y+). 0 layers = off. "
-                                + ("They are made together with the hex-dominant mesh (snappyHexMesh); the statistics report how much of the "
-                                   "wall got them." if m.get("method") == "hex" else
-                                   "For the tetrahedral mesh they are added when the mesh is generated (OpenFOAM, snappyHexMesh in its layer-only "
-                                   "mode: the same step the run would do), so the mesh you see and count is the mesh the solver runs; colour the mesh "
-                                   "by Wall layers to see them. Where the space is too tight it leaves them out; the statistics say how much of the "
-                                   "wall got them.")))
+        s.body.addWidget(_muted("Thin cells on the walls for the boundary layer (friction, separation, y+). 0 layers = off. "
+                                + ("Made with the hex-dominant mesh. The statistics say how much of the wall got them." if m.get("method") == "hex" else
+                                   "Added when the mesh is made (OpenFOAM, snappyHexMesh layer mode): the mesh you see is the mesh the solver runs. "
+                                   "Colour by Wall layers to see them. Tight spaces get none. The statistics say how much of the wall got them.")))
         f = ParamForm([{"key": "n", "label": "number of layers", "unit": "", "default": 0, "min": 0, "max": 20},
                        {"key": "growth", "label": "growth ratio", "unit": "", "default": 1.2, "min": 1.0, "max": 2.0},
                        {"key": "first", "label": "first layer thickness (0 = automatic)", "unit": "mm", "default": 0.0, "min": 0.0},

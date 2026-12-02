@@ -196,6 +196,21 @@ class Engine(QObject):
         n = tview.write_stl(path, v, t, name=self.project().data.get("name") or "shape")
         return {"path": str(path), "triangles": int(n), "threshold": self.topopt_threshold(), "smoothed": bool(smooth)}
 
+    def topopt_export_step(self, path: str, smooth: bool = True) -> dict:
+        """Write the shape at the threshold as a STEP file (millimetres): a solid with one planar face for each triangle of the smoothed surface."""
+        from .. import keepshape
+        v, t = self.project().topopt_shape_surface(self.topopt_threshold(), smooth)
+        try:
+            n = keepshape.write_step(path, v, t, name=self.project().data.get("name") or "shape")
+        except keepshape.ShapeError as e:
+            raise ValueError(str(e)) from None
+        return {"path": str(path), "faces": int(n), "threshold": self.topopt_threshold(), "smoothed": bool(smooth)}
+
+    def topopt_keep_shape(self, mode: str = "solid", name: str | None = None) -> dict:
+        """Put the shape at the threshold in the design space as a keep shape (for the next run). The surface is not smoothed, so the same elements are inside it."""
+        v, t = self.project().topopt_shape_surface(self.topopt_threshold(), smooth=False)
+        return self.project().add_keep_surface(v, t, mode=mode, name=name, source="a run", stem=f"Shape of the run at {100 * self.topopt_threshold():.0f} %")
+
     def topopt_live_payload(self):
         """The shape the running (or last) optimisation has now, as a surface payload; None when there is none."""
         from ..topopt import view as tview

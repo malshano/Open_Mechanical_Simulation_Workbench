@@ -63,10 +63,9 @@ def section(adv, st, m):
     s = adv._sec("Edge refinement", "mesh.edges", bool(e))
     s.head.toggled.connect(lambda on: QTimer.singleShot(0, lambda: adv.rebuild()))               # (opened: the edges are looked for, if that has not been done)
     aero = st["study"] == "external_aero"
-    s.body.addWidget(_muted(("Finer cells along the sharp edges that cross the flow (the leading and trailing edge of a wing, the corner of a box), where the flow "
-                             "changes fastest. " if aero else
-                             "Finer cells along the sharp edges of the parts (corners, knife edges, the rims of thin plates), where stress and heat flow change fastest. ")
-                            + "The extra cells are estimated before the mesh is made; the edge cells are made coarser until the estimate fits under the cap."))
+    s.body.addWidget(_muted(("Finer cells along sharp edges that cross the flow (leading and trailing edge, box corner). " if aero else
+                             "Finer cells along sharp edges (corners, knife edges, rims of thin plates), where stress and heat change fastest. ")
+                            + "The extra cells are estimated before meshing and kept under the cap."))
     want = bool(e) or adv.show_edges or adv._open.get("mesh.edges", False) or bool(_stats(m).get("edge_refine"))
     pv = edgepreview.preview(pr, scan=want)
     adv.edge_pv = pv

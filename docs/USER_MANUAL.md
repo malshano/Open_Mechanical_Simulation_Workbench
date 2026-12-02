@@ -1,7 +1,7 @@
 ---
 title: Mechanical Simulation Workbench - User Manual
 audience: engineers who use the workbench (not people who change its code; for that read TECHNICAL_MANUAL.md)
-product_version: 0.4.0b6
+product_version: 0.4.0b8
 document_version: 2
 format: Markdown, one topic per section, UI labels in **bold**, file names and commands in `code`
 how_to_use_this_file_with_an_llm: >
@@ -819,6 +819,7 @@ gravity too). A line at the top of the panel says what the last action did, or w
 - **Boundary conditions** says what the **Other faces** get. In a cooling study with a fan, **✨ Auto-detect inlet & outlet** puts the inlet and
   outlet on the two end faces of the air volume. The condition of a symmetry plane is listed greyed out: change it with its plane.
 - **Face patches** (under the boundary conditions): **Draw a patch on a face** with **Rectangle**, **Circle** or **Polygon**. The patch is a face of its own, so a condition goes on it like on any face. Section "Face patches" has the steps and the limits.
+- **Keep shapes** (topology optimisation): import a closed shape. **Solid:** the material stays. **Empty:** no material goes there. See "Keep shapes".
 - **Symmetry planes**: choose which way the plane cuts (**YZ plane, across x**, **XZ plane, across y**, **XY plane, across z**, or **Through a flat face**,
   then click the face). The plane is drawn in the 3D view at once: an amber sheet with an arrow into the side that is kept. Move it by
   dragging the arrow (hold Shift for round steps) or by typing the **Position [mm]** (for a face: the **Offset from the face**, positive into
@@ -1135,6 +1136,8 @@ shows its own stress (the stress jumps there in reality).
 6. **Results** says in words what was kept: "A stiff shape for these loads: it keeps 35 % of the mass and, by the optimiser's estimate, 70 % of the stiffness of the solid part". Under it are **Check stress and stiffness** and **Save as STL…**, and a box **Read before you rely on this shape** that names what looks odd: walls the smallest feature size cannot thin, a support that is not joined to the loaded part, pieces that float, the linear-element gap, a single load case. The slider **Show material denser than** decides which material the picture shows (50 % is the usual choice); colours are the density, 0 empty and 1 solid. The sections and cuts of the Results step work on the shape.
 7. **Check stress and stiffness** solves the shape shown (at the slider's threshold) again with the quadratic elements of the Static structural solver, with the same supports and loads: the maximum von Mises stress, the lowest safety factor, the largest movement against the solid part's, and the stiffness kept as the quadratic solver measures it, next to what the optimiser predicted. Pieces that do not carry the load to a support are left out and counted. Tick **also with CalculiX** (when CalculiX is installed) to solve it with a separate program as well and compare. If the slider is moved afterwards the card says the check belongs to another threshold.
 8. **Save as STL…** writes the shape at the threshold as a binary STL in millimetres, for CAD or 3D printing. The faces the optimiser made are smoothed; the part's own faces are left exactly as they are. Pieces that float are included: look at them first.
+9. **Save as STEP…** saves the shape as a STEP file (mm). The file is large: one flat face for each triangle.
+10. **Keep this shape…** adds the shape to the design as a solid shape. See "Keep shapes".
 
 **Reading the numbers.**
 
@@ -1224,6 +1227,49 @@ Each patch is listed in its card and in the Outline under Geometry, with **Show*
 - A condition on the whole face stays on what is left of the face. A condition on a patch follows the patch when you edit it. If you remove a patch, its condition is lost and a note says so.
 - A shape beyond the edge of the face is cut off, and a note says how much is left. A very small patch gets a warning: it can raise the cell count a lot.
 - Limits: flat faces only (a flat face made by scaling is fine); one face for each patch; no patch on a face that two bodies share, on the air volume, or over another patch (the message names the patch).
+
+## Keep shapes: keep a shape solid or empty
+
+Use a keep shape to tell the optimiser about a region of the design space.
+- **Solid:** the material stays (a boss, a rib, the shape of an earlier run).
+- **Empty:** no material goes there (a clearance, a cable path).
+
+**Steps** (Topology optimisation, Setup step, **Keep shapes**)
+1. Choose **New shape:** **Solid** or **Empty**.
+2. Set **Units** (STEP: keep ×1; STL and OBJ: millimetres) and **Position**:
+   - **CAD file:** same coordinates as the model CAD file. The shape turns with the model.
+   - **3D view:** the shape is where it is placed in the view.
+3. Press **Import a shape…**. Choose a STEP, STL or OBJ file.
+4. Look at the 3D view. Green is solid. Red is empty.
+5. Move the shape:
+   - Drag the arrows (**Arrows** on a card shows them), or
+   - type x, y, z in mm and press **Move**.
+6. Mesh and solve as usual.
+
+**Each card:** name, **Solid** or **Empty**, **Arrows**, size, **Move**, **✕** (remove).
+
+**Rules**
+- The surface must be closed. A file with holes is refused. An inside-out file is turned round.
+- A shape outside the part is refused. A shape partly outside gets a note.
+- Only the part inside the design space counts.
+- The mesh does not change. The run takes the elements with their centre inside the shape.
+- The mass to keep is a share of the part without the empty shapes.
+- An empty shape is refused if it:
+  - covers a support or a load, or
+  - cuts the part so that no piece joins a load to a support.
+
+  The message names the shape. The Setup checklist shows it before you run.
+- Simple mode shows only: import, **Solid** or **Empty**, **Arrows**.
+
+**From a run**
+- **Save as STEP…** (Results): one solid for each separate piece. A cavity is a void. The file is large (one flat face for each triangle).
+- **Keep this shape…** (Results): adds the run shape as a solid shape. Run again to design the rest around it. Names: "Shape of the run at 50 %", "… 2".
+- The assistant tools: `add_keep_shape`, `update_keep_shape`, `remove_keep_shape`, `list_keep_shapes`, `export_optimised_shape`.
+
+**Limits**
+- The shape edge follows the mesh (one element).
+- A solid shape adds no material outside the part.
+- Arrows move along x, y, z. No turning.
 
 ## Symmetry planes (mirror): solve half or a quarter of the model
 

@@ -159,8 +159,8 @@ class GeometryPanel(_Panel):
             self.holder.addWidget(_muted(f"The last import or edit failed: {g['error']}"))
         if g.get("status") == "ready":
             if st.get("benchmark"):                      # a literature benchmark example: say that it is already set up
-                self.holder.addWidget(wid(_muted(f"{st['benchmark'].get('title', 'Benchmark example')}: the model and its whole setup are loaded. "
-                                                 "Look at Setup (the published value is there), then Mesh, then Solve."), "geometry.benchmark"))
+                self.holder.addWidget(wid(_muted(f"{st['benchmark'].get('title', 'Benchmark example')}: model and setup are loaded. "
+                                                 "Check Setup (the published value is there), then Mesh, then Solve."), "geometry.benchmark"))
             can_edit = (g.get("info") or {}).get("source_format") not in ("stl", "obj")
             self.orient.build_bar(self.holder, busy, can_edit)
             if self.align.active or self.align.picking or self.align.notice:
@@ -295,7 +295,7 @@ class GeometryPanel(_Panel):
     # ---- the parts
     def _bodies(self, st):
         self.holder.addWidget(_h("Bodies"))
-        self.holder.addWidget(_muted("Press Move this body to let the gizmo turn and move one body on its own; Move all (above) puts it back on the whole model."))
+        self.holder.addWidget(_muted("Move this body: the gizmo moves one body. Move all (above): the whole model."))
         from ..viewport import BODY_COLORS
         for i, b in enumerate(st["body_list"]):
             card = _item()

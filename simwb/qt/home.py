@@ -140,7 +140,7 @@ class HomePage(QWidget):
         self.v.setSpacing(14)
         h = QLabel("What do you want to simulate?")
         h.setObjectName("homeTitle")
-        s = QLabel("Choose a study type, then pick your CAD file or try a bundled example.")
+        s = QLabel("Choose a study type. Then pick your CAD file or an example.")
         s.setObjectName("muted")
         self.v.addWidget(h)
         self.v.addWidget(s)

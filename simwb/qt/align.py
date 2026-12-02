@@ -473,7 +473,7 @@ class AlignController:
                 row.addWidget(btn)
             b.addLayout(row)
         b.addWidget(_h("…or against another face"))
-        b.addWidget(_muted("Lay it against the plane of any other face: a wall of the air volume, a face of a body (flat or curved), including contact faces."))
+        b.addWidget(_muted("Lay it against any other face (air volume wall, body face, contact face)."))
         wb = wid(QPushButton("Click the face in the 3D view…" if self.ref_pick else "Pick the plane in the 3D view"), "geometry.align.wall")
         wb.setObjectName("primary" if self.ref_pick else "ghostBorder")
         wb.setToolTip("Then click the face to line this one up with. The air volume is shown while you pick (the Air box switch of the 3D view), and the view fits it.")
@@ -534,7 +534,7 @@ class AlignController:
         pr = self.p.engine.project()
         walls = pr.air_walls()
         if walls:
-            b.addWidget(_muted("Air volume walls (by where they are; the flow runs from upstream to downstream):"))
+            b.addWidget(_muted("Air volume walls (the flow runs upstream to downstream):"))
             for w in walls:
                 btn = wid(QPushButton(f"Air volume: {w['name']}"), f"geometry.align.airwall.{w['face']}")
                 btn.setObjectName("primary" if self.ref and self.ref["face"] == w["face"] else "ghostBorder")
@@ -544,7 +544,7 @@ class AlignController:
                 b.addWidget(btn)
         bodies = self.entries()
         if bodies:
-            b.addWidget(_muted("Bodies (choose one, then one of its faces; or click a face of it in the 3D view):"))
+            b.addWidget(_muted("Bodies (choose a body, then a face, or click a face in the 3D view):"))
             for bd in bodies:
                 btn = wid(QPushButton(bd["name"]), f"geometry.align.body.{bd['wid']}")
                 btn.setObjectName("primary" if self.body == bd["key"] else "ghostBorder")

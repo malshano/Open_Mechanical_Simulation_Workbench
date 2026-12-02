@@ -88,4 +88,18 @@ def shape_surface(sub: ResultSet, original: ResultSet, smooth: bool = True):
         on_part = np.zeros(len(original.nodes), bool)
         on_part[np.unique(np.asarray(original.surf_tris, np.int64).ravel())] = True
         v = smooth_surface(v, t, on_part[used])
-    return v, t
+    return _split_touching(sub, v, t, own)
+
+
+def _split_touching(sub: ResultSet, v, t, own):
+    """Pieces of the shape that touch only along an edge or at a corner (two tetrahedra that share no face) must not share vertices: the surface would have an edge with four
+    triangles, which is not the boundary of a solid that CAD can read. A vertex that belongs to several pieces is copied for each (the copies lie at the same place)."""
+    from .check import tet_components
+    if not len(t):
+        return v, t
+    lab = tet_components(sub.tets)[own]                                   # (the piece of the element each face belongs to)
+    if lab.max() == lab.min():
+        return v, t
+    pair = np.stack([t.ravel(), np.repeat(lab, 3)], axis=1)
+    uniq, inv = np.unique(pair, axis=0, return_inverse=True)
+    return v[uniq[:, 0]], inv.reshape(-1, 3)

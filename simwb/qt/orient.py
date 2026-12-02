@@ -325,13 +325,13 @@ class OrientController:
     def build(self, v: QVBoxLayout, g: dict, busy: bool, has_rotation: bool, bodies: list | None = None, can_edit: bool = True):
         p = self.panel
         v.addWidget(_h("Orientation and position"))
-        v.addWidget(_muted("Turn and move the parts with the gizmo in the 3D view, or with the buttons and fields below, to line them up with the axes "
-                           "(for example the nose along +x, the top along +z)" + (" · changed" if has_rotation else "") +
+        v.addWidget(_muted("Turn and move the parts with the gizmo or the fields below, to line them up with the axes "
+                           "(for example nose along +x, top along +z)" + (" · changed" if has_rotation else "") +
                            ". Nothing is rebuilt until you press Apply."))
         if getattr(p, "target_note", ""):
             v.addWidget(notice("info", p.target_note, "geometry.target.changed"))
         hint = _muted(f"Drag a ring to turn, an arrow to move along an axis, the white ball to move freely (x red · y green · z blue). "
-                      f"Hold Shift to snap to {SNAP_DEG:g}° steps and round distances.")
+                      f"Shift: {SNAP_DEG:g}° steps and round distances.")
         wid(hint, "geometry.rings.hint")
         hint.setToolTip(HINT)
         v.addWidget(hint)

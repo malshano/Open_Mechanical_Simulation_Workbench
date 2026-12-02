@@ -474,7 +474,7 @@ class Rotors:
             p.sym.picking = False
             self.oblique = None
             p.view.last_hit = None
-            p.say("Click a cylindrical face or near a circular edge in the 3D view: the centre of rotation is put there.")
+            p.say("Click a cylinder face or a circular edge: the centre of rotation goes there.")
         p.redo()
 
     def picked(self, fid: int, point=None):
@@ -484,7 +484,7 @@ class Rotors:
         try:
             info = self.pr.axis_info(int(fid), point)
         except Exception as e:  # noqa: BLE001
-            p.say(f"No round feature at face {fid}: {e}. Press ⌖ again and click a cylinder or near a circular edge.")
+            p.say(f"No round feature at face {fid}: {e}. Press ⌖ and click a cylinder or a circular edge.")
             p.redo()
             return None
         c = [float(x) for x in info["center"]]
@@ -525,7 +525,7 @@ class Rotors:
 
     # ------------------------------------------------------------------ the blocks
     def build_rotors(self, st, busy) -> list:
-        out = [_h("Rotors"), _muted("Actuator discs where the propellers turn. Blank thrust = the rotors together carry the weight.")]
+        out = [_h("Rotors"), _muted("Actuator discs where the propellers turn. Blank thrust: the rotors together carry the weight.")]
         why = "A job is running: wait until it has finished" if busy else ""
         ap = self.panel.axis_pick
         for i, r in enumerate(st.get("rotors") or []):
@@ -601,7 +601,7 @@ class Rotors:
         col = QVBoxLayout(box)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(4)
-        note = wid(QLabel("Moved with its handles and not stored yet: Apply keeps the zone as drawn, Cancel puts it back (Esc cancels a drag)."),
+        note = wid(QLabel("Not stored yet. Apply keeps the zone as drawn. Cancel puts it back (Esc cancels a drag)."),
                    f"setup.zone.{i}.pending")
         note.setObjectName("muted")
         note.setWordWrap(True)
@@ -673,16 +673,15 @@ class Rotors:
         aero = st["study"] == "external_aero"
         why = "A job is running: wait until it has finished" if busy else ""
         out = [_h("Moving zones"),
-               _muted("A cylinder of air that turns with a propeller, fan, rotor or wheel inside it. Put the whole rotating part inside the zone, "
-                      "and keep it clear of the parts that do not rotate. Use ⌖ Centre on a cylinder or circular edge to put its centre and "
-                      "axis on a shaft, a hub bore or a round edge.")]
+               _muted("A cylinder of air that turns with a propeller, fan, rotor or wheel. Put the whole rotating part inside it, clear of fixed parts. "
+                      "Use ⌖ to set its centre and axis on a shaft, hub bore or round edge.")]
         if self.oblique:
             o = self.oblique
             box = _card()
             v = QVBoxLayout(box)
             v.setContentsMargins(10, 8, 10, 8)
-            msg = wid(QLabel(f"⚠ The {o['kind']} you picked has its axis {fmt_num(round(o['angle_deg'], 2))}° away from the {o['nearest'][1]} axis, and "
-                             f"a rotating zone has to lie along x, y or z. Turn the whole model so that this axis lies along {o['nearest']}?"),
+            msg = wid(QLabel(f"⚠ The {o['kind']} axis is {fmt_num(round(o['angle_deg'], 2))}° from the {o['nearest'][1]} axis. "
+                             f"A rotating zone must lie along x, y or z. Turn the whole model so that it lies along {o['nearest']}?"),
                       "setup.zone.oblique")
             msg.setWordWrap(True)
             msg.setStyleSheet(f"color: {theme.tokens()['warn_text']};")
@@ -778,5 +777,5 @@ class Rotors:
         add.clicked.connect(self.add_zone)
         out.append(add)
         if st.get("moving_zones"):
-            out.append(_muted("Changing where a zone is or its size needs a new mesh (its boundary is meshed exactly); a new speed or method does not."))
+            out.append(_muted("A new zone place or size needs a new mesh (the boundary is meshed exactly). A new speed or method does not."))
         return out

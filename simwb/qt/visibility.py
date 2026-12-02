@@ -43,7 +43,7 @@ class VisibilityList(QWidget):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(2)
         v.addWidget(_h("Show in the view"))
-        v.addWidget(_muted("Tick what is drawn: hide the airframe to see the propeller turn, or the other way round. It follows the time bar."))
+        v.addWidget(_muted("Tick what is drawn. Hide the airframe to see the propeller turn, or the reverse. It follows the time bar."))
         self.lay = QVBoxLayout()
         self.lay.setSpacing(2)
         v.addLayout(self.lay)

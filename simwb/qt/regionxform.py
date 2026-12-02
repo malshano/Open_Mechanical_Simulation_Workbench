@@ -305,8 +305,8 @@ class RegionTransform:
         v = QVBoxLayout(box)
         v.setContentsMargins(0, 4, 0, 0)
         v.setSpacing(4)
-        note = QLabel("Drag an arrow to move the region, the ball to move it freely, a ring to turn it, or a square-ended arrow on a face to resize it "
-                      "(Shift: round steps, Esc cancels a drag) - or type the numbers. Nothing is stored until you press Apply.")
+        note = QLabel("Drag an arrow to move the region, the ball to move it freely, a ring to turn it, a square-ended arrow to resize it "
+                      "(Shift: round steps, Esc cancels). Or type the numbers. Nothing is stored until Apply.")
         note.setObjectName("muted")
         note.setWordWrap(True)
         v.addWidget(note)

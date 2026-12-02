@@ -22,9 +22,9 @@ class NewStudyDialog(QDialog):
         self.setMinimumWidth(520)
         v = QVBoxLayout(self)
         v.setSpacing(10)
-        intro = QLabel("A study is one folder with everything in it: the model, the setup, the mesh and the results. Choose where to keep it. "
+        intro = QLabel("A study is one folder: model, setup, mesh and results. Choose where to keep it. "
                        + (f"The example model ({example.replace('.step', '').replace('_', ' ')}) is imported for you."
-                          if example else "Once it is created you import your 3D model in the Geometry step."))
+                          if example else "Import your 3D model in the Geometry step."))
         intro.setObjectName("muted")
         intro.setWordWrap(True)
         v.addWidget(intro)

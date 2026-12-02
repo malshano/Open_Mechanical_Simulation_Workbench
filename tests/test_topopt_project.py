@@ -59,7 +59,7 @@ def test_what_is_missing_is_said_before_the_run(bracket):
     pr.add_bc("Bolts", "fixed_support", holes)
     pr.add_bc("Camera", "force", front, {"fx_N": -20.0, "fy_N": 0, "fz_N": 0})
     text = " | ".join(str(c) for c in msgs())
-    assert "One load only" in text                                                   # (a single load case: the shape is best for that load alone)
+    assert "One load case" in text                                                   # (a single load case: the shape is best for that load alone)
 
 
 def test_the_bracket_is_optimised_on_a_real_mesh_and_the_density_is_saved(bracket, P):

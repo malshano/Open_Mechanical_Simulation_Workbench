@@ -208,7 +208,7 @@ class MemoryCard(QWidget):
             self.mode_row.setVisible(not hex_)
             if hex_:
                 self.estimate.setText("")
-                self.detail.setText("The hex-dominant mesh is not estimated: how many cells snappyHexMesh makes depends on how it cuts the surface, which is only known when it has done it.")
+                self.detail.setText("The hex-dominant mesh has no estimate: snappyHexMesh makes the cells only at meshing.")
                 self.detail.setVisible(True)
             self._clear_rest()
             return
@@ -300,10 +300,10 @@ class MemoryCard(QWidget):
         self.estimate.setText(txt)
         self.estimate.setProperty("api_text", plain)
         if shown.get("run_mb") is not None:
-            self.detail.setText(f"Making the mesh needs about {meshplan.fmt_mb(shown['mesh_mb'])}; running the simulation on it about {meshplan.fmt_mb(shown['run_mb'])} "
-                                "(from earlier runs). The estimate is for the tetrahedral mesh, before the wall layers.")
+            self.detail.setText(f"Meshing needs about {meshplan.fmt_mb(shown['mesh_mb'])}; the run about {meshplan.fmt_mb(shown['run_mb'])} "
+                                "(from earlier runs). Estimate for the tetrahedral mesh, before wall layers.")
         else:
-            self.detail.setText(f"Making the mesh needs about {meshplan.fmt_mb(shown['mesh_mb'])}. The estimate is for the tetrahedral mesh.")
+            self.detail.setText(f"Meshing needs about {meshplan.fmt_mb(shown['mesh_mb'])}. Estimate for the tetrahedral mesh.")
         self.detail.setVisible(True)
         self.bar.setVisible(True)
         self.bar.set_data({"mb": shown["peak_mb"], "low": shown["peak_low_mb"], "high": shown["peak_high_mb"], "budget": bud.get("mb") if bud.get("on") else None,

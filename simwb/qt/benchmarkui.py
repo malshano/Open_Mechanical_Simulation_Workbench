@@ -50,7 +50,7 @@ def note_section(b: dict) -> Section:
     v.addWidget(wid(_text("Source: " + b["reference"]), "setup.benchmark.reference"))
     v.addWidget(wid(_text("How close the benchmark got: " + b["accuracy"]), "setup.benchmark.accuracy"))
     v.addWidget(wid(_text("This example is ready: " + b["steps"], "ok"), "setup.benchmark.steps"))
-    v.addWidget(wid(_muted(f"The full write-up (setup, mesh studies, pictures, limits) is {b['doc']} in the Workbench folder."), "setup.benchmark.doc"))
+    v.addWidget(wid(_muted(f"Full write-up (setup, mesh studies, pictures, limits): {b['doc']} in the Workbench folder."), "setup.benchmark.doc"))
     s.body.addWidget(card)
     return s
 
