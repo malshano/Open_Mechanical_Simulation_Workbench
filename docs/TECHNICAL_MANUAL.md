@@ -3,7 +3,7 @@
 ---
 title: Mechanical Simulation Workbench - Technical Manual
 audience: developers and LLM coding agents that change the software (users: read USER_MANUAL.md)
-product_version: 0.4.0b8
+product_version: 0.4.0b9
 document_version: 1
 language_stack: Python 3.10+ (FastAPI), JavaScript ES modules (three.js r170, no build step), gmsh, OpenFOAM v2606
 how_to_use_this_file_with_an_llm: >
@@ -165,6 +165,7 @@ set SIMWB_HOME=%TEMP%\simwb_runs
 | `simwb/solvers/openfoam/foamio.py` | polyMesh writer, mesh quality, ASCII field readers. |
 | `simwb/solvers/openfoam/initfields.py` | `map_initial(case, source_case)`: initial internal fields from another study's latest solution (cells paired by centre with a KD-tree, exact on the same mesh). `cell_centres(pm)`. |
 | `simwb/solvers/openfoam/advanced.py` | Advanced numerics and user-edited case files, applied before every run. |
+| `simwb/solvers/openfoam/resume.py` | What a resumed run may start: `SOLVERS` (study type + transient -> solver), `solver_step`, `checked_meta` (the solver, its step, the region names and the transient numbers of `simwb_case.json` are checked or rebuilt; nothing that is run is read from the file). |
 | `simwb/solvers/openfoam/runner.py` | OpenFOAM detection, `run_steps_windows`, `parallel_steps`, `run_split_times`, log parsing. |
 | `simwb/solvers/openfoam/results_loader.py` | OpenFOAM output -> `ResultSet` + engineering summaries (forces, y+, Q-criterion). |
 | `simwb/solvers/openfoam/installer.py` | Downloads and unpacks OpenFOAM and MS-MPI into the workbench folder. |
@@ -307,6 +308,12 @@ All paths start with `/api`. `{pid}` = project id. Bodies are JSON. Payload arra
 | `POST /projects/{pid}/terminal/stop` | - | Terminates the running command. |
 
 Request checks (`_csrf_guard`, `ws`): every request needs a local `Host` header (127.0.0.1, localhost, [::1] or `SIMWB_ALLOWED_HOSTS`), which blocks DNS rebinding (another site pointing its own name at 127.0.0.1 could otherwise read projects and results); mutating calls also need `X-SimWB: 1` and a local or missing `Origin`; the WebSocket checks Origin and Host. Tests: `test_foreign_host_rejected`, `test_csrf_guard`.
+
+Studies from outside (`project.py`): a study opened from a zip (`import_project`) or a folder met for the first time (`open_project_folder`) is marked in `<workspace>/untrusted_studies.json` (`mark_untrusted`, `is_untrusted`, `clear_untrusted`; the list is kept outside the study because the study's own files are the sender's). `Project.require_own_case` refuses Continue, extend and Load results from case for a marked study; `save_project_as` with the case keeps the mark; a fresh run (`_solve_openfoam_inner`, after `write_case` has wiped the folder and `advanced.apply` has checked every file) clears it. The resume paths build the solver step with `resume.checked_meta` / `resume.solver_step`. `_unpack_study` leaves out `.claude/`, `CLAUDE.md`, `.mcp.json` and a `.git` folder (also `GIT~1`). `agent.Terminal.run` runs a `-p` question in `agent.ask_folder()` (`<workspace>/.ask`) and `terminal_args` adds `--setting-sources user --strict-mcp-config`. `qt/safetext.py`: `SafeBrowser` (the assistant transcript; `loadResource` returns nothing) and `install()` (labels, tool tips, rich text boxes and message boxes disarm `<img>`, `<link>`, `src=`, `background=`, `url(`: a deny-list, installed by `MainWindow`). Open items: the check of every case file before a resume, and a study imported before beta 9 is not marked.
+
+Transient sliding-mesh run from a steady MRF run: `Project.sliding_from_mrf_problem()` / `sliding_from_mrf()` (new study through `duplicate_project`, MRF zones set to `sliding`, Analysis transient, end time = two revolutions of the slowest zone; refused unless the steady run has converged), the Solve step card (`solve.sliding`), the tool `sliding_from_mrf` and the control action `solve.sliding_from_mrf`; the run itself uses `init_from` (`init_source`, `initfields.map_initial`).
+
+Qt layout rules: `qt/dropdowns.py` (every drop-down lists all its entries: `setMaxVisibleItems` and `fit_popup`, which grows an opened list to the height its rows need), `qt/wheelguard.py` (scrolling only scrolls), `qt/outlinebar.py` (the Outline's title bar with a fold button; `outline_collapsed` in the settings), and `MainWindow._keep_scroll` (keeps the control in use where it is; a panel can set `reveal` to a control id to show a new card instead).
 
 Case files that could run programs (`solvers/openfoam/advanced.check_safe`): an edited dictionary is stored in `project.json` and written into the case before every run, and OpenFOAM can run code from a dictionary (`#codeStream`, `#calc`, `#{ ... #}` code blocks, `coded*` boundary conditions / sources / function objects, `systemCall`, `libs ("path/x.dll")`). These are refused when a file is saved and again for every file of the written case before a run (`advanced.apply`), so a study folder from someone else cannot carry them, through an edited file or a name copied into a dictionary. Every `*Libs` key (`libs`, `motionSolverLibs`, `functionObjectLibs`) must be a literal list of bare library names; every include form (`#include`, `#sinclude`, `#includeEtc`, ...) must name a file inside the case (no absolute, UNC, `$` or `..` paths). The rules run on the raw text and again without comments, so a comment, or a string that looks like one, cannot hide an entry. Test: `test_case_file_edit_cannot_run_programs`.
 
