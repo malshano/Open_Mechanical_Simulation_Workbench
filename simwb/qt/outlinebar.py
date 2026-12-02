@@ -58,16 +58,15 @@ class OutlineBar(QWidget):
         self.collapsed = on
         if on:
             self.height_when_open = self.dock.height() if self.dock.isVisible() else None
-            # the column's width follows what the dock asks for, and a folded dock asks for the title's width only: the column would shrink
-            # to it. Its minimum width is the column's width for as long as it is folded.
-            w = self.dock.width() if self.dock.isVisible() and self.dock.width() > 200 else min(430, int(self.win.width() * 0.27))
-            self.dock.setMinimumWidth(w)
-            self.tree.hide()
+            # The tree is NOT hidden: a dock whose content is hidden asks for the title's width only, which shrank the whole left column and, on
+            # the real window, made its divider impossible to drag (also with a width pinned). With the tree kept at zero height the dock keeps its
+            # width and the divider works; the dock is as high as its title bar and the Step panel takes the rest.
+            self.tree.setMinimumHeight(0)
+            self.tree.setMaximumHeight(0)
             self.dock.setMaximumHeight(max(self.sizeHint().height(), self.btn.sizeHint().height()))      # (the title bar alone)
         else:
-            self.dock.setMinimumWidth(0)
             self.dock.setMaximumHeight(BIG)
-            self.tree.show()
+            self.tree.setMaximumHeight(BIG)
             h = self.height_when_open
             if h:
                 QTimer.singleShot(0, lambda: self._restore(h))

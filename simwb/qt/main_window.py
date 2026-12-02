@@ -538,6 +538,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ events from the engine
     def _on_opened(self, pid: str):
         self.show_home(not pid)
+        self._fit_left_pending = bool(pid)
         self.hidden_bodies = set()
         self.hidden_parts = set()
         self.view.set_hidden_bodies(set())
@@ -645,6 +646,19 @@ class MainWindow(QMainWindow):
             p.refresh(st)
         self.update_view()
         self.shell.sync(st, force=True)
+        if st and getattr(self, "_fit_left_pending", False):          # (a study was just opened: its panels exist now, so their width is known)
+            self._fit_left_pending = False
+            QTimer.singleShot(200, self._widen_left)
+
+    def _widen_left(self):
+        """Once, after a study is opened: the left column grows to what its panels ask for (left_width). The default layout is worked out before
+        the panels have their content, and at the window's first size, so on a real screen it left the column too narrow and cut the text. It
+        only widens: a column the person already made wider stays as it is."""
+        if self._at_home or not self.dock_panel.isVisible():
+            return
+        want = self.left_width()
+        if self.dock_panel.width() < want:
+            self.resizeDocks([self.dock_tree, self.dock_chat], [want, self.dock_chat.width()], Qt.Horizontal)
 
     # ------------------------------------------------------------------ steps
     def go(self, step: str):
