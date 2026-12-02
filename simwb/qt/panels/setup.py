@@ -478,6 +478,9 @@ class SetupPanel(_Panel):
             self.active = bc["id"] if bc.get("id") and not faces else None
             self.last_selection = []
             self.view.set_selection([])
+            if bc.get("id"):                                 # (show the new card: it is added above the drop-down that was used)
+                i = next((k for k, b in enumerate(self.engine.state().get("bcs") or []) if b["id"] == bc["id"]), None)
+                self.reveal = None if i is None else f"setup.bc.{i}.name"
             self.engine.changed.emit()
             return bc
         except Exception as e:  # noqa: BLE001
