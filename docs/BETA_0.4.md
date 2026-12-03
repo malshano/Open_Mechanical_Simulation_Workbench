@@ -1,3 +1,23 @@
+# Version 0.4.0 beta 11
+
+The eleventh test version. The mesh picture is ready when the mesh job ends, in every module.
+
+## What is new since beta 10
+- **A fast mesh preview in every module.** When the mesh job ends, the Mesh step shows the mesh at once, coloured by cell quality. Before, the window worked the picture out after the job and froze for seconds on a large mesh.
+  - The mesh job prepares the picture and the cell measurements before the status turns "ready". Heat, structure, modal, CHT, external aerodynamics (tetrahedral and hex-dominant) and topology optimisation use the same path.
+  - Topology optimisation: the check of the Solve step (size, memory) is also made by the mesh job. The Solve step opens with no wait.
+  - The outside of the mesh and the cell-to-face search are about 5 times faster. The result is the same.
+  - A redraw of the same view takes 10 ms, not seconds.
+- **A drawing failure is shown.** The message "Cannot draw the mesh: ..." appears as a notice (before: ten seconds of small text in the status bar), and the 3D view shows the model, not a blank view. The same cause does not repeat at each redraw.
+- **The log ends with "Mesh ready: N cells"** after a tetrahedral mesh (before: "Preparing the mesh picture").
+- **Tests.** Fast and exact outside-of-mesh search (same result as the old one), the picture ready before "ready", every study type, and the failure message.
+
+## Known limits of this change
+- Only the quality view is prepared in advance. Colour by size or region, and a section, take 1 to 3 s on a mesh of about one million cells.
+- A change to a load or support in Setup makes the topology check again, once, in the Solve step.
+- The CHT and hex-dominant modules have no automatic test for the preview (checked by hand: 0.3 s freeze at most after "ready").
+- Dark theme: the X buttons of the view bar have a contrast of 2.85 (minimum 3). This was there before beta 11.
+
 # Version 0.4.0 beta 10
 
 The tenth test version. The side panels have a visible divider, start wide enough for their content, and scroll sideways instead of cutting a row, in every module.

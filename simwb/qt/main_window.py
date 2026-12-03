@@ -842,6 +842,7 @@ class MainWindow(QMainWindow):
                                        unit=p.get("unit") or "-", edges=True, fixed_quality=color == "quality",
                                        vrange=(0, 1) if color == "quality" else p.get("range"), deform=0)
                 self._fit_once((self.engine.pid, "mesh", axis, color == "layers"), f"+{axis}" if axis else None)
+                self._draw_error = None
                 return
             if self.step == "results" and st["solve"].get("status") in ("done", "stale"):
                 r = self.panels["results"].request()
@@ -916,7 +917,21 @@ class MainWindow(QMainWindow):
             self.view.show_geometry(True)
             self.panels[self.step].draw_marks()
         except Exception as e:  # noqa: BLE001
-            self.statusBar().showMessage(f"Cannot draw: {e}", 10000)
+            self._draw_failed(e)
+
+    def _draw_failed(self, e: Exception):
+        """The 3D view could not draw what the step shows (the mesh, a result): say so where it is seen (a notice, once for each cause), and show the
+        model instead of leaving an empty or half-changed view. The old message was a ten-second line in the status bar, easy to miss."""
+        what = "the mesh" if self.step == "mesh" else "this view"
+        text = f"Cannot draw {what}: {e}"
+        if text != getattr(self, "_draw_error", None):
+            self._draw_error = text
+            self.toasts.error(text)
+        try:
+            self.view.clear_overlay()
+            self.view.show_geometry(True)
+        except Exception:  # noqa: BLE001 - the view itself is the problem: nothing more to do
+            pass
 
     def _draw_size_preview(self) -> bool:
         """The planned cell sizes (simwb/sizefield.py) on the walls and in the open cut; False when there is none to draw (the view then shows what it did)."""
