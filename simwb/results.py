@@ -9,6 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import rowsets
+
 LOC = ("node", "cell")
 
 # Result files are never unpickled. Files written before this change hold their text arrays (region names ...) as pickled object arrays;
@@ -382,8 +384,8 @@ class ResultSet:
         F = self.tets[sel][:, loc].reshape(-1, 3)
         cells = np.repeat(sel, 4)
         key = np.sort(F, axis=1)
-        _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
-        once = cnt[inv.ravel()] == 1
+        _, inv, cnt = rowsets.unique_rows(key, return_inverse=True, return_counts=True)
+        once = cnt[inv] == 1
         return F[once], cells[once]
 
     def clip(self, field, axis: int, pos: float, keep_below=True, hide_regions=()):
@@ -427,11 +429,27 @@ def _b64(a: np.ndarray) -> str:
     return base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 
 
+def _face_keys(F: np.ndarray):
+    """One integer per triangle (sorted corners packed), or None when the node numbers are too large (see rowsets)."""
+    return rowsets.pack(np.sort(F, axis=1)) if len(F) else None
+
+
 def boundary_from_tets(tets):
     """Exterior + inter-region faces of a tet mesh -> (tris, owning cell)."""
     loc = np.array([[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]])
     F = tets[:, loc].reshape(-1, 3)
     cells = np.repeat(np.arange(len(tets)), 4)
+    k = _face_keys(F)
+    if k is not None:
+        order = np.argsort(k, kind="stable")
+        ks = k[order]
+        diff = ks[1:] != ks[:-1]
+        alone = np.ones(len(ks), bool)
+        alone[1:] &= diff                                   # (differs from the one before ...)
+        alone[:-1] &= diff                                  # (... and from the one after: the face belongs to one cell only)
+        once = np.zeros(len(ks), bool)
+        once[order] = alone
+        return F[once], cells[once]
     key = np.sort(F, axis=1)
     _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
     once = cnt[inv.ravel()] == 1
