@@ -100,6 +100,7 @@ plus the toolbar and application bar. Status: ✅ done in the Qt app · 🟡 par
 |---|---|---|
 | Run, progress, status, log | ✅ (Run first on the step, progress, state, residuals and their chart, Run again after a finished run) | solve-mesh |
 | Solver selection, software used per step, install OpenFOAM / CalculiX, re-check | ✅ (install with progress and Cancel, other ways, Re-check) | solve-mesh |
+| Topology optimisation: second optimiser beso (Expert choice, install button, **Switch to beso** when the mesh is too large for the built-in one) | ✅ (new in the Qt app, not in the web version) | solve-mesh |
 | Cores (Auto / 1..N), initialise from another study, uniform flow | ✅ (also Max iterations and the expected run time) | solve-mesh |
 | Advanced (OpenFOAM) numerics: schemes, limits, reset to defaults, revert to generated, save | ✅ | solve-mesh |
 | Continue run, extend a transient run, resume, Stop and keep results, Cancel | ✅ | solve-mesh |

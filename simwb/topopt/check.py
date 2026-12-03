@@ -60,7 +60,7 @@ def connectivity(nodes, tets, density, threshold: float, weight, supports: dict,
     t = np.asarray(tets, np.int64)[keep]
     n = len(nodes)
     if not len(t):
-        return {"pieces": 0, "floating_share": 0.0, "unattached": {}, "loads_joined": False, "threshold": threshold, "largest_floating_share": 0.0}
+        return {"pieces": 0, "floating_share": 0.0, "unattached": {}, "loads_joined": False, "threshold": threshold, "largest_floating_share": 0.0, "loose_kept": 0}
     tlab = tet_components(t)
     w = np.asarray(weight, float)[keep]
     load_mask = np.zeros(n, bool)
@@ -77,6 +77,10 @@ def connectivity(nodes, tets, density, threshold: float, weight, supports: dict,
         island = (np.arange(len(share)) != main) & (share > 0)
     pieces = int(island.sum()) + (1 if main >= 0 else 0)
     floating = float(share[island].sum() / w.sum()) if main >= 0 else 1.0
+    loose = 0                                                                  # (elements of material kept solid by design that hang apart from the shape)
+    if passive is not None and main >= 0:
+        of_island = island[tlab]
+        loose = int((np.asarray(passive, bool)[keep] & (tlab != main) & ~of_island).sum())
     unattached = {}
     for name, faces in {**supports, **(keeps or {})}.items():
         bad = 0
@@ -89,4 +93,4 @@ def connectivity(nodes, tets, density, threshold: float, weight, supports: dict,
         if bad:
             unattached[name] = {"faces": len(faces), "unattached": bad}
     return {"pieces": pieces, "floating_share": floating, "unattached": unattached, "loads_joined": main >= 0, "threshold": threshold,
-            "largest_floating_share": float(share[island].max() / w.sum()) if island.any() else 0.0}
+            "largest_floating_share": float(share[island].max() / w.sum()) if island.any() else 0.0, "loose_kept": loose}

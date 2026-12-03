@@ -1344,7 +1344,8 @@ class ResultsPanel(_Panel):
         update()
         if t.get("compliance") and t.get("compliance_solid"):          # (the number that papers print: loads times the displacement where they act)
             lay.addWidget(wid(self._wrapped(f"Compliance: {t['compliance']:.5g} J (shape), {t['compliance_solid']:.5g} J (solid part). Lower is stiffer."), "results.topopt.compliance"))
-        lay.addWidget(self._wrapped(f"Colour is density: 0 empty, 1 solid. In between: undecided material ({100 * (t.get('grey_fraction') or 0):.0f} % here)."))
+        lay.addWidget(self._wrapped(f"Colour is density: 0 empty, 1 solid. In between: undecided material ({100 * (t.get('grey_fraction') or 0):.0f} % here). "
+                                    "The shape is drawn with its surface smoothed."))
         hist = t.get("history") or []
         if hist:
             lay.addWidget(_h("Stiffness and mass during the run"))

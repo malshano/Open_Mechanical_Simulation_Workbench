@@ -697,10 +697,15 @@ STUDIES["topology_optimization"] = {
         P("member_mm", "Smallest feature size", "mm", 0.0, min=0,
           help="The thinnest member the result may have. 0 = chosen for you: 4 % of the part's size, and never less than four mesh cells. A larger value "
                "gives a simpler shape that is easier to make; a smaller one needs a finer mesh."),
+        P("optimiser", "Optimiser", "", "built-in", options=["built-in", "beso (slower)"], adv=True,
+          help="built-in: the workbench's own optimiser (density method). beso (slower): a separate open-source program that removes whole elements and "
+               "solves with CalculiX; a second opinion on the shape. Install it from the Solve step. It has its own limit: its filter needs much memory."),
         P("max_iterations", "Most iterations", "", 200, min=20, max=1000, adv=True,
           help="The run stops when the shape settles, or here. Most parts settle in 50 to 120 iterations."),
         P("keep_layers", "Extra solid layers round supports and loads", "", 0, min=0, max=3, adv=True,
-          help="The mesh cells touching a supported or loaded face always stay solid. Add layers to keep more material round them (bolt bosses, load pads)."),
+          help="The mesh cells touching a supported or loaded face always stay solid. Add layers to keep more material round them (bolt bosses, load pads). "
+               "The layers count in the mass to keep: on a large supported face they can take much of it, and the shape is less stiff. "
+               "beso always uses at least 1: without it the shape has spikes."),
     ],
     "needs": ["materials for all parts", "a support that holds the part", "at least one force or pressure"],
 }
@@ -886,7 +891,7 @@ for _k, _s in STUDIES.items():
 
 # Settings shown in Expert mode only (the GUI's Simple mode hides them; their defaults suit a first run). Values
 # set earlier, by the chat or by a script are kept and used either way.
-EXPERT_SETTINGS = {"structural_solver", "time_step", "contact_resistance", "turbulence", "turbulence_intensity",
+EXPERT_SETTINGS = {"structural_solver", "optimiser", "time_step", "contact_resistance", "turbulence", "turbulence_intensity",
                    "rotor_drag_coeff", "cg_up_mm", "cg_forward_mm", "ref_area_m2", "ref_length_m", "iterations",
                    "frame_deg"}
 for _s in STUDIES.values():

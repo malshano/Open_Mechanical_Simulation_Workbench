@@ -144,4 +144,4 @@ This program is free software: you can redistribute it and/or modify it under th
 
 Check the results before you use them for design decisions. A result is only as good as the model and the mesh.
 
-Third-party software, under its own licence: [gmsh](https://gmsh.info) (GPL-2.0-or-later), [OpenFOAM](https://openfoam.com) (GPL-3.0), and CalculiX (GPL). The installer downloads OpenFOAM and CalculiX. The Python packages are in `requirements.txt`.
+Third-party software, under its own licence: [gmsh](https://gmsh.info) (GPL-2.0-or-later), [OpenFOAM](https://openfoam.com) (GPL-3.0), CalculiX (GPL), and optionally [beso](https://github.com/calculix/beso) (LGPL-3.0). The installer downloads OpenFOAM and CalculiX; beso is downloaded when you ask for it in the app. The Python packages are in `requirements.txt`.

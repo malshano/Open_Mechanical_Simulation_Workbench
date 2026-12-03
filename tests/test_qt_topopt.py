@@ -186,3 +186,34 @@ def test_the_warnings_sit_under_the_headline_and_the_remedy_button_refines_the_m
     before = c.engine.state()["mesh"]["preset"]
     c.widget_do("results.topopt.refine", "click")
     assert c.state()["window"]["step"] == "mesh" and c.engine.state()["mesh"]["preset"] != before
+
+
+def test_beso_is_an_expert_choice_that_the_solve_step_names_and_offers_to_install(topo, monkeypatch, tmp_path):
+    c = topo
+    monkeypatch.setenv("SIMWB_BESO_DIR", str(tmp_path / "no-beso"))                     # (a computer without beso)
+    _mesh(c)
+    c.engine.project().set_settings(optimiser="beso (slower)")
+    c.engine.changed.emit()
+    c.do("step.go", {"step": "solve"})
+    assert "beso" in _text(c, "solve.solver") and "not installed" in _text(c, "solve.beso.status")
+    assert c.widget_do("solve.install.beso")["visible"] is True and c.widget_do("solve.run")["enabled"] is False
+    assert "install" in _text(c, "solve.topopt.preflight").lower()
+    c.engine.project().set_settings(optimiser="built-in")
+    c.engine.changed.emit()
+    c.do("step.go", {"step": "solve"})
+    assert c.widget_do("solve.install.beso")["visible"] is False and c.widget_do("solve.run")["enabled"] is True
+
+
+def test_a_mesh_too_large_for_the_built_in_optimiser_offers_beso(topo, monkeypatch):
+    from simwb.topopt import simp
+
+    c = topo
+    monkeypatch.setattr(simp, "MAX_PAIRS", 10)                                           # (every mesh is now too large for the built-in filter)
+    _mesh(c)
+    c.do("step.go", {"step": "solve"})
+    text = _text(c, "solve.topopt.preflight")
+    assert "filter links" in text and "beso can run this mesh" in text and "free" in text
+    assert c.widget_do("solve.topopt.use_beso")["visible"] is True and c.widget_do("solve.run")["enabled"] is False
+    c.widget_do("solve.topopt.use_beso", "click")
+    assert c.engine.state()["settings"]["optimiser"] == "beso (slower)"
+    assert c.widget_do("solve.topopt.use_beso")["visible"] is False and "filter links" not in _text(c, "solve.topopt.preflight")

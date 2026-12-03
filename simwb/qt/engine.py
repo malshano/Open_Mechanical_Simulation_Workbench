@@ -173,6 +173,17 @@ class Engine(QObject):
         self._shape_cache = (key, out)
         return out
 
+    def _drawn(self, rs):
+        """The shape as the 3D view draws it: the elements above the threshold with the outside smoothed (no saw teeth). Export and numbers use `_shape`."""
+        from ..topopt import view as tview
+        sub = self._shape(rs)
+        if sub is rs:
+            return rs
+        c = self.__dict__.get("_drawn_cache")
+        if not c or c[0] is not sub:
+            c = self.__dict__["_drawn_cache"] = (sub, tview.smoothed(sub, rs.surf_tris))
+        return c[1]
+
     def topopt_shown(self) -> dict:
         """What the threshold shows: the share of the part's mass above it (and in kg), from the saved density."""
         from ..topopt import view as tview
@@ -213,6 +224,7 @@ class Engine(QObject):
 
     def topopt_live_payload(self):
         """The shape the running (or last) optimisation has now, as a surface payload; None when there is none."""
+        from ..results import boundary_from_tets
         from ..topopt import view as tview
         pr = self.project()
         live = pr.topopt_live()
@@ -221,13 +233,14 @@ class Engine(QObject):
         c = self.__dict__.get("_topo_mesh")
         if not c or c[0] != self.pid:
             m = pr.load_mesh()
-            c = self.__dict__["_topo_mesh"] = (self.pid, m["nodes"], m["tets"].astype(np.int64))
+            tets = m["tets"].astype(np.int64)
+            c = self.__dict__["_topo_mesh"] = (self.pid, m["nodes"], tets, boundary_from_tets(tets)[0])
         d = live["density"]
         if len(d) != len(c[2]):
             return None
         base = tview.live_base(c[1], c[2], d)
         keep = d >= self.topopt_threshold()
-        return tview.subset(base, keep).surface("Density") if keep.any() else None
+        return tview.smoothed(tview.subset(base, keep), c[3]).surface("Density") if keep.any() else None
 
     # ------------------------------------------------------------------ the whole model from the solved part (simwb/mirrorview.py)
     def symmetry_planes(self) -> list:
@@ -262,7 +275,7 @@ class Engine(QObject):
         choice; [] none)."""
         rs = self.project().results().at(time_index)
         if self.project().study == "topology_optimization":
-            rs = self._shape(rs)
+            rs = self._drawn(rs)
         flow = self.project().study in FLOW_STUDIES
         box = self._flow_box(rs) if flow else None            # (a flow result is looked at close to the object, not across the whole far field)
         pos = ax = None

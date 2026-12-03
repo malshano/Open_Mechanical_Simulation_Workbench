@@ -215,6 +215,8 @@ class SetupPanel(_Panel):
             s.body.addWidget(_muted("Needs: " + "; ".join(needs) + "."))
         sv = (st.get("settings") or {}).get("structural_solver")
         label = "CalculiX (the separate open-source program)" if str(sv or "").startswith("calculix") else spec.get("solver_label", "")
+        if str((st.get("settings") or {}).get("optimiser") or "").startswith("beso"):
+            sv, label = "beso", "beso, the slower second optimiser (separate programs: beso + CalculiX)"
         sol = wid(_muted(f"Solver: {label}"), "setup.about.solver")
         sol.setToolTip("The program that solves this study" + (" (change it under Advanced settings, in Expert mode)" if sv else ""))
         s.body.addWidget(sol)

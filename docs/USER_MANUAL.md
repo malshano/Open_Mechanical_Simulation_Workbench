@@ -1,7 +1,7 @@
 ---
 title: Mechanical Simulation Workbench - User Manual
 audience: engineers who use the workbench (not people who change its code; for that read TECHNICAL_MANUAL.md)
-product_version: 0.4.0b10
+product_version: 0.4.0b12
 document_version: 2
 format: Markdown, one topic per section, UI labels in **bold**, file names and commands in `code`
 how_to_use_this_file_with_an_llm: >
@@ -1152,9 +1152,40 @@ shows its own stress (the stress jumps there in reality).
 5. **Solve** (**Find the shape**). Before it starts the step says what it will need (elements, memory) and refuses, with the reason, a run that cannot work: no support, no load, a mesh too large for the free memory, a target below the material that is kept solid. While it runs the shape draws itself in the 3D view every second or so, a chart shows the stiffness kept, the mass and the sharpness, and **Stop and keep this shape** ends the run at any time with the shape found so far. Most runs settle in 50 to 120 iterations.
 6. **Results** says in words what was kept: "A stiff shape for these loads: it keeps 35 % of the mass and, by the optimiser's estimate, 70 % of the stiffness of the solid part". Under it are **Check stress and stiffness** and **Save as STL…**, and a box **Read before you rely on this shape** that names what looks odd: walls the smallest feature size cannot thin, a support that is not joined to the loaded part, pieces that float, the linear-element gap, a single load case. The slider **Show material denser than** decides which material the picture shows (50 % is the usual choice); colours are the density, 0 empty and 1 solid. The sections and cuts of the Results step work on the shape.
 7. **Check stress and stiffness** solves the shape shown (at the slider's threshold) again with the quadratic elements of the Static structural solver, with the same supports and loads: the maximum von Mises stress, the lowest safety factor, the largest movement against the solid part's, and the stiffness kept as the quadratic solver measures it, next to what the optimiser predicted. Pieces that do not carry the load to a support are left out and counted. Tick **also with CalculiX** (when CalculiX is installed) to solve it with a separate program as well and compare. If the slider is moved afterwards the card says the check belongs to another threshold.
-8. **Save as STL…** writes the shape at the threshold as a binary STL in millimetres, for CAD or 3D printing. The faces the optimiser made are smoothed; the part's own faces are left exactly as they are. Pieces that float are included: look at them first.
+8. **Save as STL…** writes the shape at the threshold as a binary STL in millimetres, for CAD or 3D printing. The faces the optimiser made are smoothed, as in the 3D view. The part's own faces keep their form; the line where a cut meets them is smoothed. Pieces that float are included: look at them first.
 9. **Save as STEP…** saves the shape as a STEP file (mm). The file is large: one flat face for each triangle.
 10. **Keep this shape…** adds the shape to the design as a solid shape. See "Keep shapes".
+
+**Second optimiser: beso (slower).** [beso](https://github.com/calculix/beso) is a separate open-source program. It removes whole elements and solves with CalculiX. Use it as a second opinion on a shape.
+
+How to use it (Expert mode):
+1. **Setup**, **Advanced settings**, **Optimiser**: choose **beso (slower)**.
+2. **Solve**: press **Install beso** (once). It downloads beso, and CalculiX if it is missing.
+3. Press **Find the shape**. The step first says how long the run can take.
+
+The results, checks and exports are the same as for the built-in optimiser.
+
+- When the mesh is too large for the built-in optimiser and beso can run it, **Solve** says so and shows **Switch to beso**. It gives the expected time and memory.
+- beso always keeps at least one extra solid layer round supports and loads. Without it the shape has spikes and loose bits.
+- The extra layer counts in the mass to keep. On a large supported face it can take much of it. In one bracket with its whole back face fixed, the stiffness kept fell from 39 % to 16 %.
+- The built-in optimiser keeps no extra layer by default. Its shape can show spikes at supports and loads; the run then warns. **Extra solid layers round supports and loads** = 1 removes them, at the same cost.
+- The two stiffness and time figures below were measured before beso kept this layer.
+
+| | built-in | beso |
+|---|---|---|
+| Shape | density 0 to 1, shown above the slider value | each element is solid or empty |
+| Time, thin camera mount on the Coarse mesh (32,400 elements) | 2 minutes | 30 minutes |
+| Stiffness kept on that part at 40 % mass (solid/empty shape) | 76 % | 54 % |
+| Model size | see "Large meshes" | its filter needs much memory: about 4 GB at 100,000 elements (estimate) |
+
+- A beso run may use up to 95 % of the free memory. Close other programs for a large run.
+- **Compare the stiffness kept before you trust a beso shape.** On the thin mount it was much weaker than the built-in shape. On the published beam the two were close.
+- **Stop** keeps the newest shape. If you stop early, the shape is still heavier than the target.
+- beso cannot use a frictionless support on a tilted or curved face.
+- beso does not mirror its filter across a symmetry plane.
+- beso does not remove floating pieces. The notes tell you about them.
+- The stiffness shown is the workbench's own solve of the beso shape, so the two optimisers compare like with like.
+- Published benchmarks: on the half MBB beam, beso was within 3 % of the printed values (data and pictures on the branch `topopt/literature-benchmark`).
 
 **Reading the numbers.**
 
