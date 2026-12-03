@@ -265,7 +265,7 @@ $same = ($Source.TrimEnd('\') -ieq $InstallDir.TrimEnd('\'))
 if ($same) { Skip 'Already running from the install folder' }
 else {
     # only the TOP-level data folders are skipped (a bare name would also skip the source packages simwb\solvers\openfoam and calculix)
-    $skip = @('.git', '.venv', 'projects', 'openfoam', 'mpi', 'calculix', 'tools', 'dist', '.pytest_cache') | ForEach-Object { Join-Path $Source $_ }
+    $skip = @('.git', '.venv', 'projects', 'openfoam', 'mpi', 'calculix', 'beso', 'tools', 'dist', '.pytest_cache') | ForEach-Object { Join-Path $Source $_ }
     $null = robocopy $Source $InstallDir /E /NFL /NDL /NJH /NJS /NP /XD @($skip + '__pycache__') /XF install.log
     if ($LASTEXITCODE -ge 8) { Fail 'Could not copy the workbench files.' 'Is the target folder writable?' }
     Ok 'Workbench files copied'

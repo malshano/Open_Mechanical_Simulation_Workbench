@@ -24,7 +24,7 @@ from .. import memlimit
 from ..solvers.modal_fem import MAX_DOF, MAX_DOF_SUPERLU, _pardiso
 from ..solvers.static_fem import _factor_solve
 from .fe import element_energy
-from .problem import Problem, ProblemError
+from .problem import Problem, ProblemError, TooLarge
 
 MAX_PAIRS = 40_000_000
 TARGET_PAIRS = 35_000_000          # a default feature size is shrunk (towards 3 cells) until the filter has no more links than this
@@ -108,10 +108,11 @@ def preflight(pb: Problem, s: Settings) -> dict:
         raise ProblemError(f"The mesh gives {est['unknowns']:,} unknowns (limit {est['dof_limit']:,}"
                            + ("" if est["dof_limit"] == MAX_DOF else "; 400,000 with the optional 'pypardiso' package") + "). Use a coarser mesh for the optimisation.")
     if est["filter_pairs"] > MAX_PAIRS:
-        raise ProblemError(f"The smallest feature size ({r * 1e3:.3g} mm) is large for a mesh with {pb.n:,} elements ({est['filter_pairs'] / 1e6:.0f} million filter links). "
-                           "Reduce the feature size or use a coarser mesh.")
+        less = "Use a coarser mesh." if r <= MIN_CELLS * pb.h * 1.001 else "Reduce the feature size or use a coarser mesh."      # (3 cells is the smallest)
+        raise TooLarge(f"The smallest feature size ({r * 1e3:.3g} mm) is large for a mesh with {pb.n:,} elements ({est['filter_pairs'] / 1e6:.0f} million filter links). "
+                       + less)
     if est["memory_bytes"] > 0.6 * est["free_bytes"]:
-        raise ProblemError(f"This run needs about {est['memory_bytes'] / 2 ** 30:.1f} GB and only {est['free_bytes'] / 2 ** 30:.1f} GB is free: use a coarser mesh, "
+        raise TooLarge(f"This run needs about {est['memory_bytes'] / 2 ** 30:.1f} GB and only {est['free_bytes'] / 2 ** 30:.1f} GB is free: use a coarser mesh, "
                            "a larger smallest feature size, or close other programs.")
     total = float(pb.weight.sum())
     kept = float(pb.weight[~pb.design].sum()) / total
@@ -172,6 +173,17 @@ class Optimiser:
         W = (W @ sp.diags(pb.volume)).tocsr()
         hs = np.asarray(W.sum(axis=1)).ravel()
         return (sp.diags(1.0 / hs) @ W).tocsr()
+
+    @classmethod
+    def analysis_only(cls, problem: Problem, settings: Settings):
+        """solve() and baseline() without the filter or the optimiser's state: for another optimiser (beso) that wants its designs judged the same way."""
+        self = cls.__new__(cls)
+        self.pb, self.s, self.log, self.notes = problem, settings, lambda *_: None, []
+        self.free = np.ones(problem.ndof, bool)
+        self.free[problem.fixed] = False
+        self._solid = problem.asm.matrix(problem.Ke * problem.E0[:, None])
+        self.Kpen = problem.penalty_matrix(1e4 * float(self._solid.diagonal().max()))
+        return self
 
     # ------------------------------------------------------------------ the analysis
     def solve(self, xb: np.ndarray, K=None):

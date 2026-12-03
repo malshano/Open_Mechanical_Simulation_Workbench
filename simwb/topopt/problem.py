@@ -21,6 +21,10 @@ class ProblemError(ValueError):
     """A set-up the optimiser cannot start from; the message says what to change."""
 
 
+class TooLarge(ProblemError):
+    """The built-in optimiser's filter is too big for this mesh and computer. beso counts its own size and may still run."""
+
+
 @dataclass
 class Problem:
     nodes: np.ndarray

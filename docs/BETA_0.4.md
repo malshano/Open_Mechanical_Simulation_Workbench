@@ -1,3 +1,26 @@
+# Version 0.4.0 beta 12
+
+The twelfth test version. Topology optimisation has a second optimiser, beso, and the shape is drawn without saw teeth.
+
+## What is new since beta 11
+- **A second optimiser: beso (slower)** (Expert mode, **Setup**, **Advanced settings**, **Optimiser**).
+  - [beso](https://github.com/calculix/beso) is a separate open-source program (LGPL-3.0). It removes whole elements and solves with CalculiX.
+  - **Solve** installs it once (**Install beso**). It has its own size and memory check and says how long a run can take.
+  - A run may use 95 % of the free memory.
+- **Switch to beso.** When the mesh is too large for the built-in optimiser and beso can run it, **Solve** says so, with the time and memory.
+- **No saw teeth.** The 3D view, STL and STEP smooth the line where a cut meets the part's faces. The numbers use the unsmoothed elements.
+- **Spikes at supports and loads.**
+  - beso keeps at least one extra solid layer there.
+  - A run now says when cells of the kept skin hang loose.
+
+## Known limits of this change
+- **beso is slow and often weaker.** On the thin camera mount: 30 minutes and 54 % stiffness kept, against 2 minutes and 76 % for the built-in optimiser (measured before the extra layer).
+- **beso needs much memory** for its filter: about 4 GB at 100,000 elements (estimate).
+- **The extra layer is not free.** It counts in the mass to keep. In one bracket with its whole back face fixed, the stiffness kept fell from 39 % to 16 % (built-in optimiser with the layer set to 1).
+- **The built-in optimiser can still show spikes**, because it keeps no extra layer by default. Set **Extra solid layers round supports and loads** to 1, or keep the shape as it is.
+- The built-in optimiser's own mesh limit is unchanged.
+- The installer does not install beso.
+
 # Version 0.4.0 beta 11
 
 The eleventh test version. The mesh picture is ready when the mesh job ends, in every module.

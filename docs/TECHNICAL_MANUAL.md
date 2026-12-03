@@ -3,7 +3,7 @@
 ---
 title: Mechanical Simulation Workbench - Technical Manual
 audience: developers and LLM coding agents that change the software (users: read USER_MANUAL.md)
-product_version: 0.4.0b11
+product_version: 0.4.0b12
 document_version: 1
 language_stack: Python 3.10+ (FastAPI), JavaScript ES modules (three.js r170, no build step), gmsh, OpenFOAM v2606
 how_to_use_this_file_with_an_llm: >
@@ -575,6 +575,11 @@ A keep shape is a closed triangle surface with a mode: `solid` or `empty`. No CA
 - `pieces`: triangles that share an edge are one piece.
 - `write_step`: AP214, mm. One `MANIFOLD_SOLID_BREP` for each piece. A piece with negative volume is a cavity: a `BREP_WITH_VOIDS` void of the smallest solid that contains it. One `ADVANCED_FACE` and `PLANE` for each triangle.
 - `topopt.view.shape_surface` ends with `_split_touching`: pieces that share no face get their own vertices.
+- `topopt.view.smooth_shape` (the 3D view, STL and STEP): Taubin smoothing of the cut faces; the line of the cut on the part's surface is smoothed along itself and put back on that surface; sharp edges of the part and pieces under 20 elements do not move. Numbers and keep shapes use the unsmoothed elements.
+- beso runs use at least one extra solid layer round supports and loads (`Project._topopt_layers`): the face elements alone leave spikes and loose elements.
+- `runner.empty_folder`: the beso run folder is emptied before each run. beso is started from it, and a study from someone else could hold files that Python would import.
+- A size refusal of the built-in optimiser is `problem.TooLarge`; `topopt_preflight` then adds `suggest: "beso"` when beso's own check passes.
+- `check.connectivity` returns `loose_kept`: kept-solid elements not joined to the shape (a run note above 10).
 
 **Project**
 - `data["keep_shapes"]`: `{id, name, mode, file, source, format, frame, scale, triangles, volume_m3, rot, shift, note}`. The surface is in `shapes/<id>.npz`.
@@ -1036,6 +1041,15 @@ highlighted (`faceColorFn`) and `viewer.setAlignMarker` draws its normal. Tests:
 
 `Project.ref_info(face, exclude)` is the plane to align to: a tunnel wall (`wall_info`) or another flat face (`align_info`); `align_face(face, wall=<that face id>, away)` makes the face's outward normal equal to its normal (`away`: the opposite). The GUI asks for it as the click right after the face (`startRefPick`, `GET /align_info?ref=1`). A previewed turn (`S.rotPending`) is applied by `goStep` when the Geometry step is left (`applyOrientation(then)`).
 
+
+## beso, the second topology optimiser (`simwb/solvers/beso/`)
+
+- `installer.py`: six files of one pinned beso commit, SHA256-checked, into `<workbench>/beso` (`SIMWB_BESO_DIR`). `python -m simwb.solvers.beso.installer`.
+- `runner.py`: one run folder with a copy of beso and a written `beso_conf.py`; `path = '.'` because CalculiX refuses input names over 127 characters. The process runs in `memlimit.LimitedPopen` (memory cap; on Windows a kill-on-close job, so beso and CalculiX end with the workbench). New result files are read while it runs.
+- `optimise.py`: `problem.Problem` to a CalculiX deck (mm, N, MPa; coordinates shifted clear of zero for beso's rounding), one element group per part and kind (free / kept solid), keep-empty elements left out; its own preflight (memory of beso's filter, time); the result has the keys of `simp.Optimiser.run`.
+- Each state is judged by the workbench's linear solve (`simp.Optimiser.analysis_only`), removed elements at 1e-6 of the stiffness.
+- Iteration limit: beso's "auto" value or less. After the mass is reached the shape can cycle between three states that beso does not detect.
+- Study setting `optimiser` ("built-in" / "beso (slower)"), `software.engine_for` returns "beso".
 
 ## Handles in the 3D view (`simwb/qt/handles.py`)
 

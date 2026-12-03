@@ -364,3 +364,41 @@ def test_a_first_solution_that_is_only_good_to_a_few_digits_is_refined_not_refus
     monkeypatch.setattr(simp, "_factor_solve", good)
     u2, _ = opt.solve(np.ones(pb.n), opt._solid)
     assert np.allclose(u, u2, rtol=1e-6, atol=1e-12 * np.abs(u2).max())
+
+
+def test_the_saw_teeth_where_a_cut_meets_the_parts_face_are_smoothed_and_stay_on_the_face():
+    from simwb.results import ResultSet, boundary_from_tets
+    from simwb.topopt import view as tview
+    mesh, props, bcs = benchmarks.cantilever(L=2.0, W=0.4, H=1.0, h=0.1, load="patch")
+    pb = build(mesh, props, bcs)
+    tris, cells = boundary_from_tets(pb.tets)
+    c = pb.centroid
+    dens = np.where(c[:, 2] > 0.2 + 0.3 * c[:, 0], 1.0, 0.0)                           # (a sloping cut: stairs on the cube mesh)
+    rs = ResultSet(pb.nodes, pb.tets, np.zeros(pb.n, int), ["part"], {"Density": ("cell", dens, "-")}, tris, cells, np.zeros(len(tris), np.int32), ["part"])
+    sub = tview.subset(rs, dens >= 0.5)
+    drawn = tview.smoothed(sub, tris)
+    side = (np.abs(pb.nodes[:, 1]) < 1e-9) | (np.abs(pb.nodes[:, 1] - pb.nodes[:, 1].max()) < 1e-9)
+    shape = np.zeros(len(pb.nodes), bool)
+    shape[sub.surf_tris.ravel()] = True
+    moved = np.linalg.norm(drawn.nodes - sub.nodes, axis=1) > 1e-6
+    assert (moved & side & shape).any()                                                # (the line of the cut on the side faces is smoothed ...)
+    assert np.allclose(drawn.nodes[side, 1], sub.nodes[side, 1])                       # (... and stays on those faces)
+    top = np.abs(pb.nodes[:, 2] - 1.0) < 1e-9
+    assert np.allclose(drawn.nodes[top], sub.nodes[top])                               # (a face the cut does not reach does not move)
+    v, t = tview.shape_surface(sub, rs, smooth=True)
+    p, q, r = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
+    vol = float(np.einsum("ij,ij->i", p, np.cross(q, r)).sum() / 6.0)
+    assert vol == pytest.approx(float(tview.volumes(pb.nodes, sub.tets).sum()), rel=0.05)
+
+
+def test_loose_cells_of_the_kept_skin_are_counted():
+    from simwb.topopt import check
+    mesh, props, bcs = benchmarks.cantilever(L=2.0, W=0.4, H=1.0, h=0.2, load="patch")
+    pb = build(mesh, props, bcs)
+    x = pb.centroid[:, 0]
+    dens = np.where((x > 1.0) | (x < 0.2), 1.0, 0.0)                                   # (the loaded half, and a slab at the wall hanging apart)
+    loads = {"Load": [check.face_nodes(mesh["tris"], mesh["tri_surf"], [2])]}
+    apart = int((x < 0.2).sum())
+    cn = check.connectivity(pb.nodes, pb.tets, dens, 0.5, pb.weight, {}, loads, passive=x < 0.2)
+    assert cn["loose_kept"] == apart and cn["floating_share"] == 0.0
+    assert check.connectivity(pb.nodes, pb.tets, np.ones(pb.n), 0.5, pb.weight, {}, loads, passive=x < 0.2)["loose_kept"] == 0

@@ -55,9 +55,19 @@ def install(name: str):
         if not installer.supported():
             raise RuntimeError("The built-in CalculiX setup is for Windows; install CalculiX with your package manager (it is found on "
                                "the PATH) or set SIMWB_CCX.")
+    elif name == "beso":
+        from ..solvers.beso import installer
+        from ..solvers.calculix import installer as ccx
+
+        if not ccx.supported():
+            raise RuntimeError("The built-in setup of CalculiX (which beso runs) is for Windows. Install CalculiX, then run: python -m simwb.solvers.beso.installer")
     else:
-        raise ValueError("Install 'openfoam' or 'calculix'")
+        raise ValueError("Install 'openfoam', 'calculix' or 'beso'")
     return installer.start(P.JOBS)
+
+
+def uses_beso(st: dict) -> bool:
+    return st["study"] == "topology_optimization" and str((st.get("settings") or {}).get("optimiser") or "").startswith("beso")
 
 
 def uses_calculix(st: dict) -> bool:
@@ -412,8 +422,8 @@ def register(ctl):
       {"dictionary": (S, "the dictionary inside the case, e.g. system/fvSchemes", True), "text": (S, "its new text", False),
        "revert": ("boolean", "back to the generated version", False)}, case_file)
     R("solve.case_zip", "Save the study's OpenFOAM case folder as a zip file.", {"path": (S, "where to write the .zip", True)}, zip_case)
-    R("software.install", "Check for the solver programs (recheck) or install one: openfoam or calculix (a download; a job).",
-      {"name": (S, "openfoam|calculix", False), "recheck": ("boolean", "look for the programs again", False)}, software)
+    R("software.install", "Check for the solver programs (recheck) or install one: openfoam, calculix or beso (a download; a job).",
+      {"name": (S, "openfoam|calculix|beso", False), "recheck": ("boolean", "look for the programs again", False)}, software)
 
 
 def _open(ctl, toggle_id):

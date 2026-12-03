@@ -51,13 +51,16 @@ def _row(*ws, stretch=True):
     return w
 
 
+INSTALL_NAMES = {"openfoam": "OpenFOAM", "calculix": "CalculiX", "beso": "beso"}
+
+
 class SolvePanel(_Panel):
     def __init__(self, engine, parent=None):
         super().__init__(engine, parent)
         self._sig = self._adv_sig = None
         self.lines: list = []
         self.running = False
-        self.flow = self.uses_ccx = False
+        self.flow = self.uses_ccx = self.uses_beso = False
         self.foam: dict | None = None
         self.ccx: dict | None = None
         self.init_from = ""
@@ -88,6 +91,11 @@ class SolvePanel(_Panel):
         self.install_ccx = _btn("Install CalculiX", "solve.install.calculix",
                                 "Download CalculiX (~150 MB from conda-forge) into the workbench folder; no admin rights", True)
         self.install_ccx.clicked.connect(lambda: self._install("calculix"))
+        self.beso_status = wid(QLabel(""), "solve.beso.status")
+        self.beso_status.setWordWrap(True)
+        self.install_beso = _btn("Install beso", "solve.install.beso",
+                                 "Download beso (less than 1 MB, github.com) and, if missing, CalculiX (~150 MB) into the workbench folder; no admin rights", True)
+        self.install_beso.clicked.connect(lambda: self._install("beso"))
         self.recheck_btn = _btn("Re-check", "solve.recheck", "Look for the solver programs again (after installing one yourself)")
         self.recheck_btn.clicked.connect(self.recheck)
         self.inst_bar = wid(QProgressBar(), "solve.install.progress")
@@ -102,7 +110,8 @@ class SolvePanel(_Panel):
         swl.setSpacing(4)
         self.install_row = _row(self.install_foam, self.install_hint)
         self.ccx_row = _row(self.install_ccx)
-        for x in (self.foam_status, self.install_row, self.foam_help, self.ccx_status, self.ccx_row, self.inst_msg, self.inst_bar,
+        self.beso_row = _row(self.install_beso)
+        for x in (self.foam_status, self.install_row, self.foam_help, self.ccx_status, self.ccx_row, self.beso_status, self.beso_row, self.inst_msg, self.inst_bar,
                   _row(self.inst_cancel, self.recheck_btn)):
             swl.addWidget(x)
         self._sw_block = sw
@@ -260,6 +269,12 @@ class SolvePanel(_Panel):
         self.topnote.setWordWrap(True)
         self.topnote.setTextFormat(Qt.RichText)
         self.v.addWidget(self.topnote)
+        self.use_beso = _btn("Switch to beso", "solve.topopt.use_beso", "Use the second optimiser, beso, for this study. It removes whole elements and solves with CalculiX.", True)
+        self.use_beso.clicked.connect(lambda: self._optimiser("beso (slower)"))
+        self.use_builtin = _btn("Back to the built-in optimiser", "solve.topopt.use_builtin", "Use the workbench's own optimiser for this study again")
+        self.use_builtin.clicked.connect(lambda: self._optimiser("built-in"))
+        self.optimiser_row = _row(self.use_beso, self.use_builtin)
+        self.v.addWidget(self.optimiser_row)
         self.topinfo = wid(_muted(""), "solve.topopt.live")
         self.topinfo.setWordWrap(True)
         self.v.addWidget(self.topinfo)
@@ -487,15 +502,15 @@ class SolvePanel(_Panel):
         except Exception as e:  # noqa: BLE001
             self._fail(e)
             return
-        self.engine.message.emit(f"Installing {'OpenFOAM' if name == 'openfoam' else 'CalculiX'}…", False)
+        self.engine.message.emit(f"Installing {INSTALL_NAMES[name]}…", False)
         self._install_poll()
         if self._install_job()[1] is not None:
             self._poll.start()
 
     def _install_job(self):
         for j in P.JOBS.jobs.values():
-            if j.project in ("_openfoam", "_calculix") and j.status == "running":
-                return ("openfoam" if j.project == "_openfoam" else "calculix"), j
+            if j.project in ("_openfoam", "_calculix", "_beso") and j.status == "running":
+                return j.project[1:], j
         return None, None
 
     def _install_poll(self):
@@ -509,7 +524,7 @@ class SolvePanel(_Panel):
                     self.refresh(self.engine.state())
             return
         self.inst_bar.setValue(int(j.progress * 1000))
-        self.inst_msg.setText(f"Installing {'OpenFOAM' if name == 'openfoam' else 'CalculiX'}… {j.message}")
+        self.inst_msg.setText(f"Installing {INSTALL_NAMES[name]}… {j.message}")
         self._software()
 
     def _install_cancel(self):
@@ -606,6 +621,7 @@ class SolvePanel(_Panel):
         spec, s = st["study_spec"], st["solve"].get("status", "none")
         self.flow = str(spec.get("solver", "")).startswith("openfoam")
         self.uses_ccx = J.uses_calculix(st)
+        self.uses_beso = J.uses_beso(st)
         if self.engine.pid != getattr(self, "_pid", None):                 # another study: nothing of the previous one stays on show
             self._pid = self.engine.pid
             self.log.clear()
@@ -662,6 +678,7 @@ class SolvePanel(_Panel):
         else:
             self.topchart.setVisible(False)
             self.topnote.setVisible(False)
+            self.optimiser_row.setVisible(False)
             self.topinfo.setVisible(False)
         self._options(st)
         self._sliding_card(st)
@@ -694,12 +711,24 @@ class SolvePanel(_Panel):
             self._live_t = now
             self.win.update_view()
 
+    def _optimiser(self, name: str):
+        try:
+            self.engine.project().set_settings(optimiser=name)
+            self.engine.changed.emit()
+        except Exception as e:  # noqa: BLE001
+            self._fail(e)
+
     def _topo_refresh(self, st):
         """What the optimisation will need (checked on the mesh before it starts) and the history of the last run."""
         pf = self.engine.project().topopt_preflight()
         t = theme.tokens()
+        suggest = pf.get("suggest") == "beso" and not self.running
+        back = J.uses_beso(st) and mode.simple() and not self.running      # (Simple mode does not show the Optimiser setting: the way back is here)
+        self.use_beso.setVisible(suggest)
+        self.use_builtin.setVisible(back)
+        self.optimiser_row.setVisible(suggest or back)
         if pf.get("ok") is False:
-            self.topnote.setText("<b>The optimisation cannot start:</b> " + pf["message"])
+            self.topnote.setText("<b>The optimisation cannot start:</b> " + pf["message"] + (f"<br><b>Suggestion:</b> {pf['suggestion']}" if suggest else ""))
             self.topnote.setStyleSheet(f"color: {t['bad_text']};")
             self.blockers = list(getattr(self, "blockers", [])) + [pf["message"]]
         elif pf.get("ok"):
@@ -789,7 +818,15 @@ class SolvePanel(_Panel):
                 self.ccx_status.setText("✖ CalculiX is not installed. " + (c.get("help") or ""))
                 self.ccx_status.setStyleSheet(f"color: {t['bad_text']};")
         self.ccx_row.setVisible(self.uses_ccx and not c.get("available") and bool(c.get("installable")) and not installing)
-        self.recheck_btn.setVisible((no_foam or (self.uses_ccx and not c.get("available"))) and not installing)
+        beso = software._status("beso") if self.uses_beso else {}
+        self.beso_status.setVisible(self.uses_beso)
+        if self.uses_beso:
+            ok = beso.get("installed")
+            self.beso_status.setText(f"✓ beso {beso.get('version') or ''} and CalculiX found" if ok else "✖ beso is not installed. " + beso.get("detail", ""))
+            self.beso_status.setStyleSheet(f"color: {t['ok_text' if ok else 'bad_text']};")
+        no_beso = self.uses_beso and not beso.get("installed")
+        self.beso_row.setVisible(no_beso and bool(beso.get("installable")) and not installing)
+        self.recheck_btn.setVisible((no_foam or no_beso or (self.uses_ccx and not c.get("available"))) and not installing)
         for w in (self.inst_bar, self.inst_msg, self.inst_cancel):
             w.setVisible(installing)
         if installing and not self._poll.isActive():
@@ -968,6 +1005,7 @@ class SolvePanel(_Panel):
         except Exception:  # noqa: BLE001
             d = None
         label = ("CalculiX (separate open-source program), quadratic tetrahedra" if J.uses_calculix(st)
+                 else "beso, slower second optimiser (separate programs: beso + CalculiX)" if J.uses_beso(st)
                  else spec.get("solver_label") or spec.get("solver", ""))
         lab = wid(QLabel(f"<b>Solver:</b> {label}"), "solve.solver")
         lab.setWordWrap(True)

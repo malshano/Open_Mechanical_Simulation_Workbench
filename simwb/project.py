@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from . import materials, regions as region_tools, studies, zones as zone_tools
-from . import axisfit, cad_edit, examplesetup, keepshape, orient
+from . import axisfit, cad_edit, examplesetup, keepshape, orient, software
 from . import symmetry as sym
 from .jobs import Cancelled, Job, JobManager, run_gmsh_task
 from .results import ResultSet, boundary_from_tets
@@ -5187,12 +5187,21 @@ class Project:
         self.save()
         return rep
 
+    def _topopt_layers(self, engine: str) -> int:
+        """The solid layers round supports and loads a run uses: the setting; for beso at least what its shape needs to have no spikes."""
+        n = int(self.data["settings"].get("keep_layers") or 0)
+        if engine == "beso":
+            from .solvers.beso import optimise as tbeso
+            n = max(n, tbeso.MIN_LAYERS)
+        return n
+
     def _solve_topopt(self, job: Job):
         """Topology optimisation (simwb.topopt): the stiffest shape for a mass target, as a density per mesh element."""
         from .topopt import problem as tprob
         from .topopt import simp as tsimp
 
-        self.data["solve"] = {"status": "running", "backend": "builtin", "started": _now()}
+        engine = software.engine_for(self.study, self.data["settings"])          # ("builtin", or "beso": the slower second optimiser)
+        self.data["solve"] = {"status": "running", "backend": engine, "started": _now()}
         self.save()
         m = self.load_mesh()
         props = {}
@@ -5208,12 +5217,31 @@ class Project:
         live = job.extra.setdefault("topopt", {"history": [], "density": None, "iteration": 0, "max_iter": cfg.max_iter})
         try:
             JOBS.update(job, 0.02, "Setting up the optimisation")
-            pb = tprob.build(m, props, self.data["bcs"], design_bodies=self._design_bodies(), keep_layers=int(s.get("keep_layers") or 0), gravity=None,
+            pb = tprob.build(m, props, self.data["bcs"], design_bodies=self._design_bodies(), keep_layers=self._topopt_layers(engine), gravity=None,
                              log=lambda msg: JOBS.update(job, None, msg, log=msg), shapes=self._topopt_shapes(m, log=lambda msg: JOBS.update(job, 0.03, msg, log=msg)))
-            opt = tsimp.Optimiser(pb, cfg, log=lambda msg: JOBS.update(job, None, msg, log=msg) if not msg.startswith("iteration") else None)
-            live["radius_mm"] = opt.radius * 1e3
-            live["estimate"] = opt.estimate
+            say = lambda msg: JOBS.update(job, None, msg, log=msg) if not msg.startswith("iteration") else None  # noqa: E731
+            if engine == "beso":
+                from .solvers.beso import optimise as tbeso
+
+                pre = tbeso.preflight(pb, cfg)
+                live["radius_mm"], live["estimate"] = pre["radius"] * 1e3, pre["estimate"]
+                expected = tbeso.limit(pre["design_share"])
+                c_solid = tsimp.Optimiser.analysis_only(pb, cfg).baseline()["compliance"]
+            else:
+                opt = tsimp.Optimiser(pb, cfg, log=say)
+                live["radius_mm"] = opt.radius * 1e3
+                live["estimate"] = opt.estimate
             JOBS.update(job, 0.04, "Solving the solid part for reference")
+
+            def on_beso(rec, x):
+                job.check_cancel()
+                live["history"].append(rec)
+                live["density"] = x.astype(np.float32)
+                live["iteration"] = rec["iteration"]
+                live["c_full"] = c_solid
+                kept = c_solid / rec["compliance"] if rec["compliance"] > 0 else None
+                JOBS.update(job, 0.05 + 0.85 * min(rec["iteration"] / max(expected, 1), 0.99),
+                            f"Iteration {rec['iteration']}: " + (f"{100 * kept:.0f} % of the stiffness kept, " if kept else "") + f"{100 * rec['mass_fraction']:.0f} % of the mass")
 
             def on_iter(rec, xb):
                 job.check_cancel()
@@ -5229,9 +5257,13 @@ class Project:
                 JOBS.update(job, 0.05 + 0.85 * min(frac, 0.99),
                             f"Iteration {n}: " + (f"{100 * kept:.0f} % of the stiffness kept, " if kept else "") + f"{100 * rec['mass_fraction']:.0f} % of the mass"
                             + (f" (up to {left / 60:.1f} min left)" if left > 90 else ""))
-            res = opt.run(on_iter=on_iter, should_stop=lambda: bool(job.extra.get("user_stop")))
+            stop = lambda: bool(job.extra.get("user_stop"))  # noqa: E731
+            if engine == "beso":
+                res = tbeso.run(pb, cfg, props, self.case_dir.parent / "beso_case", log=say, on_iter=on_beso, should_stop=stop)
+            else:
+                res = opt.run(on_iter=on_iter, should_stop=stop)
         except BaseException as e:
-            self.data["solve"] = {"status": "failed", "backend": "builtin", "error_tail": str(e)}
+            self.data["solve"] = {"status": "failed", "backend": engine, "error_tail": str(e)}
             self.save()
             raise
         # the solid part again with the quadratic tetrahedra of the static study: how much stiffer the linear ones of the optimiser are on THIS mesh
@@ -5254,7 +5286,8 @@ class Project:
         tr = np.array([reg_index[int(v)] for v in m["tet_vol"]]) if len(bodies) > 1 else np.zeros(len(m["tets"]), int)
         groups, sgroup = self._tri_groups(m)
         xb = res["density"]
-        E = pb.E0 * (cfg.emin + (1 - cfg.emin) * xb ** cfg.penal)
+        emin = 1e-6 if engine == "beso" else cfg.emin
+        E = pb.E0 * (emin + (1 - emin) * xb ** cfg.penal)
         energy = (0.5 * E * res["element_energy"] / pb.volume) / 1e6
         disp = np.linalg.norm(res["u"].reshape(-1, 3), axis=1) * 1e3
         fields = {"Density": ("cell", xb.astype(np.float32), "-"),
@@ -5271,7 +5304,7 @@ class Project:
                "mass_kg_solid": total_kg, "mass_kg_kept": total_kg * res["mass_fraction"], "mass_kg_threshold": total_kg * res["mass_fraction_threshold"],
                "grey_fraction": res["grey_fraction"], "iterations": res["iterations"], "max_iterations": cfg.max_iter, "converged": res["converged"],
                "stopped": res["stopped"], "radius_mm": res["radius_m"] * 1e3, "element_size_mm": pb.h * 1e3, "kept_solid_fraction": res["kept_solid_fraction"],
-               "n_elements": res["n_elements"], "n_design": res["n_design"], "linear_vs_quadratic": gap, "history": hist}
+               "n_elements": res["n_elements"], "n_design": res["n_design"], "linear_vs_quadratic": gap, "history": hist, "optimiser": engine}
         from .topopt import check as tcheck
         tot = float(pb.weight.sum())
         top["kept_solid"] = [{"name": k, "share": float(pb.weight[v].sum() / tot)} for k, v in pb.owners.items()]
@@ -5287,6 +5320,11 @@ class Project:
         else:
             if cn["floating_share"] > 0.005:
                 res["notes"].append(f"{100 * cn['floating_share']:.1f} % of the shape at 50 % floats in {cn['pieces'] - 1} piece(s). They carry no load.")
+            if cn["loose_kept"] > 10:
+                more = "Set 'Extra solid layers round supports and loads' to 1" if self._topopt_layers(engine) < 1 else "Add a solid layer or refine the mesh"
+                res["notes"].append(f"{cn['loose_kept']} element(s) of the material kept solid at the loads and supports are not joined to the shape. "
+                                    f"They show as spikes and loose bits, and are in the STL and STEP files. {more}, then run again. "
+                                    "A layer counts in the mass to keep: with a large supported face the shape can be much less stiff.")
             for name, u in cn["unattached"].items():
                 kind_ = "Keep solid" if any(b["name"] == name and b["type"] == "keep_solid" for b in bcs_) else "Support"
                 res["notes"].append(f"{kind_} '{name}': {u['unattached']} of {u['faces']} face(s) not joined to the loaded part. No load goes through them"
@@ -5297,8 +5335,10 @@ class Project:
                "mass_kg": total_kg, "boundary_conditions": pb.bc_report,
                "assumptions": ["Linear elastic material, small deflections, linear tetrahedra (a little stiffer than the quadratic ones of the static study)",
                                "One load case; own weight is not included", "The shape is the stiffest for the mass: stress is NOT checked, so re-check it with a static study"]}
+        if engine == "beso":
+            rep["assumptions"].append("Shape found by beso (whole elements removed, CalculiX). The stiffness shown is the workbench's own solve of that shape")
         self._remember_previous()
-        self.data["solve"] = {"status": "done", "backend": "builtin", "finished": _now(), "summary": rep}
+        self.data["solve"] = {"status": "done", "backend": engine, "finished": _now(), "summary": rep}
         self.save()
         return rep
 
@@ -5423,12 +5463,14 @@ class Project:
         return ids
 
     def topopt_preflight(self, _warm: bool = False) -> dict:
-        """Before Solve: whether the optimisation can start on this mesh, and what it will need. {ok, message, notes, radius_mm, estimate, kept_solid_share}
+        """Before Solve: whether the optimisation can start on this mesh, and what it will need. {ok, message, notes, radius_mm, estimate, kept_solid_share};
+        a refusal for size also has suggest="beso" when beso can take the same mesh.
         (checked on the stored mesh; kept until the mesh, the conditions or the settings change)."""
         mp = self.mesh_dir / "mesh.npz"
         if not mp.exists() or (not _warm and self.data["mesh"].get("status") not in ("ready", "stale")):    # (_warm: the mesh job, just before "ready")
             return {"ok": None, "message": "Generate the mesh first: the checks of size and memory are made on it."}
-        key = (mp.stat().st_mtime_ns, json.dumps([self.data["settings"], self.data["bcs"], self.data["bodies"], self.data.get("keep_shapes")], sort_keys=True, default=str))
+        beso_ready = software.engine_for(self.study, self.data["settings"]) == "beso" and software._status("beso")["installed"]    # (an install changes the answer)
+        key = (mp.stat().st_mtime_ns, beso_ready, json.dumps([self.data["settings"], self.data["bcs"], self.data["bodies"], self.data.get("keep_shapes")], sort_keys=True, default=str))
         if getattr(self, "_topo_pf", (None,))[0] == key:
             return self._topo_pf[1]
         from .topopt import problem as tprob
@@ -5445,15 +5487,42 @@ class Project:
                 mat = materials.get_solid(bc.get("material") or "aluminium_6061")
                 props[b["id"]] = {"E": mat["E"], "nu": mat["nu"], "rho": mat["rho"], "name": bc.get("name") or b["name"]}
             m_ = self.load_mesh()
-            pb = tprob.build(m_, props, self.data["bcs"], design_bodies=self._design_bodies(), keep_layers=int(s.get("keep_layers") or 0), log=lambda *_: None,
+            pb = tprob.build(m_, props, self.data["bcs"], design_bodies=self._design_bodies(), keep_layers=self._topopt_layers(software.engine_for(self.study, s)), log=lambda *_: None,
                              shapes=self._topopt_shapes(m_))
-            info = tsimp.preflight(pb, cfg)
+            if software.engine_for(self.study, s) == "beso":
+                from .solvers.beso import optimise as tbeso
+
+                info = tbeso.preflight(pb, cfg)
+                if not beso_ready:
+                    raise tprob.ProblemError("beso is not installed: install it below.")
+            else:
+                info = tsimp.preflight(pb, cfg)
             out = {"ok": True, "message": "", "notes": info["notes"], "radius_mm": info["radius"] * 1e3, "element_mm": pb.h * 1e3,
                    "estimate": info["estimate"], "kept_solid_share": info["kept_solid_share"]}
+        except tprob.TooLarge as e:                                   # (only the built-in optimiser says this)
+            out = {"ok": False, "message": str(e)}
+            hint = self._beso_can_instead(m_, props, cfg)
+            if hint:
+                out.update(suggest="beso", suggestion=hint)
         except (tprob.ProblemError, ValueError) as e:
             out = {"ok": False, "message": str(e)}
         self._topo_pf = (key, out)
         return out
+
+    def _beso_can_instead(self, m: dict, props: dict, cfg) -> str | None:
+        """For a mesh the built-in optimiser refuses for its size: what to say about beso, or None when beso cannot run it either."""
+        from .solvers.beso import optimise as tbeso
+        from .topopt import problem as tprob
+        try:
+            pb = tprob.build(m, props, self.data["bcs"], design_bodies=self._design_bodies(), keep_layers=self._topopt_layers("beso"), log=lambda *_: None,
+                             shapes=self._topopt_shapes(m))
+            info = tbeso.preflight(pb, cfg)
+        except (tprob.ProblemError, ValueError):
+            return None
+        need, free = info["estimate"]["memory_bytes"] / 2 ** 30, info["estimate"]["free_bytes"] / 2 ** 30
+        took = f"up to about {info['minutes']:.0f} min" if info["minutes"] >= 2 else "a few minutes"
+        return (f"beso can run this mesh. It is the slower optimiser: {took}, about {need:.1f} of the {free:.1f} GB free, smallest feature {info['radius'] * 1e3:.1f} mm."
+                + (" Close other programs first." if need > 0.6 * free else ""))
 
     def topopt_live(self) -> dict | None:
         """What the running (or last) optimisation has so far: {iteration, max_iter, history, density (per element, or None), radius_mm, c_full}."""

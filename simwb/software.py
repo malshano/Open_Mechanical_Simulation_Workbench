@@ -24,6 +24,8 @@ SOLVERS = {
                 "licence": "own code; BSD libraries", "kind": "library"},
     "calculix": {"name": "CalculiX", "software": "CalculiX ccx (separate program)", "licence": "GPL-2.0+",
                  "kind": "program"},
+    "beso": {"name": "beso", "software": "beso (element removal) driving CalculiX ccx (separate programs)", "licence": "LGPL-3.0 (beso), GPL-2.0+ (CalculiX)",
+             "kind": "program"},
     "openfoam": {"name": "OpenFOAM", "software": "OpenFOAM v2606 + MS-MPI (separate programs)",
                  "licence": "GPL-3.0 (OpenFOAM), MIT (MS-MPI)", "kind": "program"},
 }
@@ -33,24 +35,29 @@ STUDY_SOLVERS = {
     "heat_conduction": ["builtin"],
     "vibration_modal": ["builtin", "calculix"],
     "static_structural": ["builtin", "calculix"],
-    "topology_optimization": ["builtin"],
+    "topology_optimization": ["builtin", "beso"],
     "aeroelastic_flutter": ["builtin"],
     "cht_enclosure": ["openfoam"],
     "external_aero": ["openfoam"],
 }
 SETTING = "structural_solver"
 LABELS = {"builtin": "built-in", "calculix": "CalculiX"}  # the setting's option labels
+TOPOPT_SETTING = "optimiser"             # topology optimisation chooses its optimiser: "built-in" or "beso (slower)"
 
 
 def engine_for(study: str, settings: dict) -> str:
     """The engine solving this study with these settings (the study's default when the setting is absent)."""
     options = STUDY_SOLVERS.get(study) or ["builtin"]
+    if "beso" in options:
+        return "beso" if str((settings or {}).get(TOPOPT_SETTING, "")).lower().startswith("beso") else "builtin"
     chosen = str((settings or {}).get(SETTING, "")).lower()
     return "calculix" if chosen.startswith("calculix") and "calculix" in options else options[0]
 
 
 def solver_label(study: str, settings: dict, default: str) -> str:
     e = engine_for(study, settings)
+    if e == "beso":
+        return "beso (element removal, linear tetrahedra) driving CalculiX - separate programs"
     if e == "calculix":
         what = "modal analysis" if study == "vibration_modal" else "linear static"
         return f"CalculiX ({what}, quadratic tetrahedra) - separate program"
@@ -64,6 +71,13 @@ def _status(engine: str) -> dict:
         i = installer.detect()
         return {"installed": i["available"], "version": i.get("version"), "installable": i["installable"],
                 "detail": "" if i["available"] else i["help"]}
+    if engine == "beso":
+        from .solvers.beso import installer as beso
+        from .solvers.calculix import installer as ccx
+
+        ok = beso.available() and ccx.find_ccx() is not None
+        return {"installed": ok, "version": beso.COMMIT[:7] if ok else None, "installable": ccx.supported(),
+                "detail": "" if ok else "Install it from the Solve step (beso, with CalculiX if missing)."}
     if engine == "openfoam":
         from .solvers.openfoam import runner
 
