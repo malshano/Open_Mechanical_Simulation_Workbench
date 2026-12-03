@@ -3689,6 +3689,8 @@ class Project:
                       "min_gap": None, "channels": [], "gap_cell": None, "cells_across_gap": None},
             "seconds": round(time.time() - t0, 1),
         }
+        JOBS.update(job, 0.97, "Preparing the mesh picture")
+        self.warm_mesh_view()                                       # (before "ready": the window redraws the moment the status says so)
         with self._lock:
             self.data["mesh"]["status"] = "ready"
             self.data["mesh"]["stats"] = stats
@@ -3967,12 +3969,16 @@ class Project:
             stats["layers"] = self._make_layers(job, 0.93, 0.99, cells_before=stats.get("cells"), sizes=stats.get("sizes"))     # (never stops the mesh: it says why it could not)
         if self.study == "external_aero":
             stats["advice"] = self._score_mesh(stats)
+        JOBS.update(job, 0.995, "Preparing the mesh picture")
+        self.warm_mesh_view()                                       # (before "ready": the window redraws the moment the status says so)
         with self._lock:
             self.data["mesh"]["status"] = "ready"
             self.data["mesh"]["stats"] = stats
             self.data["solve"]["status"] = "none"
             self._results = None
             self.save()
+        n_cells = int(stats.get("cells") or 0)
+        JOBS.update(job, 0.999, f"Mesh ready: {n_cells:,} cells", log=f"Mesh ready: {n_cells:,} cells")
         return stats
 
     # ------------------------------------------------------------------ the memory planner (see meshplan.py)
@@ -4397,16 +4403,59 @@ class Project:
         (from the OpenFOAM mesh) for a hex-dominant one."""
         from . import meshviz
 
+        key = self._mesh_stamp(False)[:1]
+        hit = self.__dict__.get("_metrics_cache")
+        if hit and hit[0] == key:
+            return hit[1]
         m = self.load_mesh()
         if "hex" in m:
             d = meshviz.summarise(dict(self.hex_cell_data()["metrics"]))
             d["method"] = "hex"
-            return d
-        d = meshviz.summary(m["nodes"], m["tets"], m.get("quality"))
-        d["method"] = "tet"
+        else:
+            d = meshviz.summary(m["nodes"], m["tets"], m.get("quality"))
+            d["method"] = "tet"
+        self._metrics_cache = (key, d)
         return d
 
+    def _mesh_stamp(self, layers: bool = True) -> tuple:
+        """What the drawn mesh depends on: the mesh files (size and time), the zones and the geometry. Equal stamps give equal pictures.
+        layers=False leaves the layered mesh out (what does not use it stays valid when the layers are made again)."""
+        out = []
+        for n in ("mesh.npz", "layered.npz") if layers else ("mesh.npz",):
+            try:
+                st = (self.mesh_dir / n).stat()
+                out.append((st.st_mtime_ns, st.st_size))
+            except OSError:
+                out.append(None)
+        return (*out, repr(self.data.get("moving_zones")), self.data["geometry"].get("updated"))
+
     def mesh_view(self, clip_axis=None, clip_pos=None, hide_fluid=False, poor=None, metric="quality", band=None):
+        """The picture of the mesh (see _mesh_view_build). The last few are kept while the mesh and the setup stay as they are, so drawing the same
+        view again (another step and back, the theme, a click on the tree) costs nothing; the mesh job draws the first one before it ends."""
+        key = (self._mesh_stamp(str(metric).lower() == "layers"), clip_axis, None if clip_pos is None else round(float(clip_pos), 9), bool(hide_fluid),
+               None if poor is None else float(poor), str(metric).lower(), None if band is None else (float(band[0]), float(band[1])))
+        cache = self.__dict__.setdefault("_view_cache", {})
+        hit = cache.get(key)
+        if hit is not None:
+            return dict(hit)
+        d = self._mesh_view_build(clip_axis, clip_pos, hide_fluid, poor, metric, band)
+        if len(cache) >= 6:
+            cache.pop(next(iter(cache)))
+        cache[key] = d
+        return dict(d)
+
+    def warm_mesh_view(self):
+        """Prepare what the Mesh step draws first (the surface coloured by quality, the cells measured) on the job's own thread, so the window
+        shows the mesh the moment the job ends instead of working it out then. Never raises: the window then draws it as before."""
+        try:
+            self.mesh_view(None, None, False, None, "quality")
+            self.mesh_metrics()
+            if self.study == "topology_optimization":                                # (the Solve panel checks it at every refresh: ~1 s of the window's thread on 44k cells)
+                self.topopt_preflight(_warm=True)
+        except Exception:  # noqa: BLE001 - a help only
+            pass
+
+    def _mesh_view_build(self, clip_axis=None, clip_pos=None, hide_fluid=False, poor=None, metric="quality", band=None):
         """Surface (or crinkle-clipped) mesh triangles coloured by a cell metric, for inspection: quality (default),
         size, aspect, growth (size jump to the neighbours), volume (for a hex-dominant mesh from its real cells), or region (each body, the
         surface of the object and the far-field of a flow study: how the domain was put together). poor: only the cells below this quality (all
@@ -4578,7 +4627,7 @@ class Project:
         reg_index = {b["id"]: i for i, b in enumerate(bodies)}
         tr = np.vectorize(reg_index.get)(m["tet_vol"]) if len(bodies) > 1 else np.zeros(len(m["tets"]), int)
         rs = ResultSet(m["nodes"], m["tets"], tr, regions, {"Quality": ("cell", vals.astype(float), unit)},
-                       *((m["tris"].astype(np.int64), m["tri_owner"]) if "tri_owner" in m else boundary_from_tets(m["tets"])),
+                       *((m["tris"].astype(np.int64), m["tri_owner"]) if "tri_owner" in m else self._boundary(m)),
                        np.zeros(0), [])
         rs.surf_group = np.zeros(len(rs.surf_tris), np.int32)
 
@@ -4613,6 +4662,16 @@ class Project:
             return d
         tris, cells = rs.clip_tris("xyz".index(clip_axis), float(clip_pos), hide_regions=hide)
         return paint(tris, cells)
+
+    def _boundary(self, m):
+        """(triangles, owning cell) of the outside of the stored mesh, kept until the mesh file changes: finding it is the slowest part of drawing."""
+        key = self._mesh_stamp(False)[:1]
+        hit = self.__dict__.get("_bound")
+        if hit and hit[0] == key and hit[2] is m["tets"].shape:
+            return hit[1]
+        b = boundary_from_tets(m["tets"])
+        self._bound = (key, b, m["tets"].shape)
+        return b
 
     @staticmethod
     def layer_colors(n: int) -> list:
@@ -5403,12 +5462,12 @@ class Project:
             raise ValueError("Every part is marked 'keep solid': nothing is left for the optimiser to change. Set at least one part to 'In the design space: yes' in Setup.")
         return ids
 
-    def topopt_preflight(self) -> dict:
+    def topopt_preflight(self, _warm: bool = False) -> dict:
         """Before Solve: whether the optimisation can start on this mesh, and what it will need. {ok, message, notes, radius_mm, estimate, kept_solid_share};
         a refusal for size also has suggest="beso" when beso can take the same mesh.
         (checked on the stored mesh; kept until the mesh, the conditions or the settings change)."""
         mp = self.mesh_dir / "mesh.npz"
-        if not mp.exists() or self.data["mesh"].get("status") not in ("ready", "stale"):
+        if not mp.exists() or (not _warm and self.data["mesh"].get("status") not in ("ready", "stale")):    # (_warm: the mesh job, just before "ready")
             return {"ok": None, "message": "Generate the mesh first: the checks of size and memory are made on it."}
         beso_ready = software.engine_for(self.study, self.data["settings"]) == "beso" and software._status("beso")["installed"]    # (an install changes the answer)
         key = (mp.stat().st_mtime_ns, beso_ready, json.dumps([self.data["settings"], self.data["bcs"], self.data["bodies"], self.data.get("keep_shapes")], sort_keys=True, default=str))
@@ -6258,9 +6317,19 @@ def _owner_of_tris(m):
     """Index of a tet owning each CAD boundary triangle (for cell-located values)."""
     if "tri_owner" in m:  # (a snappyHexMesh mesh stores it: the tets there are display tets, far too many to search)
         return m["tri_owner"]
+    from .results import _face_keys
+
     loc = np.array([[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]])
-    F = np.sort(m["tets"][:, loc].reshape(-1, 3).astype(np.int64), axis=1)
+    F = m["tets"][:, loc].reshape(-1, 3)
     cells = np.repeat(np.arange(len(m["tets"])), 4)
+    kf, kt = _face_keys(F), _face_keys(m["tris"])
+    if kf is not None and kt is not None:               # (one integer per face: sort once, look the boundary faces up; the first cell wins as before)
+        order = np.argsort(kf, kind="stable")
+        ks = kf[order]
+        pos = np.minimum(np.searchsorted(ks, kt), len(ks) - 1)
+        hit = ks[pos] == kt
+        return np.where(hit, cells[order[pos]], 0)
+    F = np.sort(F.astype(np.int64), axis=1)
     T = np.sort(m["tris"].astype(np.int64), axis=1)
     allk = np.vstack([F, T])
     _, inv = np.unique(allk, axis=0, return_inverse=True)
