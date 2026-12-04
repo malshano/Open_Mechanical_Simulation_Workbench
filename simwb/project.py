@@ -5342,25 +5342,55 @@ class Project:
         self.save()
         return rep
 
-    def topopt_check(self, threshold: float = 0.5, cross_check: bool = False) -> Job:
+    SWEEP_LEVELS = (0.3, 0.5, 0.7)
+    SWEEP_KEYS = ("threshold", "max_von_mises_MPa", "min_safety_factor", "max_displacement_mm", "stiffness_kept_quadratic", "load_area_share")
+
+    def topopt_check(self, threshold: float = 0.5, cross_check: bool = False, sweep: bool = False) -> Job:
         """Check the shape at a density threshold with the Static structural solver (quadratic elements): the stress and the safety factor, and how much
-        stiffer the solid part is, to compare with what the optimiser predicted. A job; the answer is kept in the study's results summary."""
+        stiffer the solid part is, to compare with what the optimiser predicted. A job; the answer is kept in the study's results summary.
+        sweep: also at 30, 50 and 70 %, listed in the answer's "sweep" (no CalculiX)."""
         if self.study != "topology_optimization" or self.data["solve"].get("status") != "done":
             raise ValueError("Find the shape first (Solve), then check it")
         if self.busy():
             raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
-        job = JOBS.start("check", self.id, self._topopt_check_work, float(threshold), bool(cross_check))
+        job = JOBS.start("check", self.id, self._topopt_check_work, float(threshold), bool(cross_check), bool(sweep))
         job.extra["check_kind"] = "shape check"
         return job
 
-    def _topopt_check_work(self, job: Job, thr: float, cross_check: bool = False):
+    def _topopt_check_work(self, job: Job, thr: float, cross_check: bool = False, sweep: bool = False):
+        out = self._topopt_sweep(job, thr) if sweep else self._topopt_check_one(job, thr, cross_check)
+        self.data["solve"].setdefault("summary", {}).setdefault("topopt", {})["check"] = out
+        self.save()
+        return out
+
+    def _topopt_sweep(self, job: Job, thr: float) -> dict:
+        """The check at 30, 50 and 70 % and at thr; the solid part is solved once. A threshold that cannot be checked is listed with the reason.
+        The answer is the check at thr, or at the nearest threshold that could be checked, with "sweep": one row for each threshold."""
+        levels = sorted({*self.SWEEP_LEVELS, round(thr, 3)})
+        solid, good, rows = {}, {}, []
+        for i, level in enumerate(levels):
+            job.check_cancel()
+            try:
+                good[level] = self._topopt_check_one(job, level, False, solid, (i, len(levels)))
+            except ValueError as e:
+                rows.append({"threshold": level, "error": str(e)})
+                continue
+            rows.append({k: good[level].get(k) for k in self.SWEEP_KEYS})
+        if not good:
+            raise ValueError(next(r["error"] for r in rows if r["threshold"] == round(thr, 3)))
+        return {**good[min(good, key=lambda v: abs(v - thr))], "sweep": rows}
+
+    def _topopt_check_one(self, job: Job, thr: float, cross_check: bool = False, solid: dict | None = None, part: tuple = (0, 1)) -> dict:
+        """One check. solid: keeps the solid part's solution between the checks of a sweep. part: which check of how many, for the progress bar."""
         from scipy.sparse import coo_matrix
         from scipy.sparse.csgraph import connected_components
 
         from .results import boundary_from_tets
         from .solvers import static_fem
 
-        JOBS.update(job, 0.05, "Cutting the shape out of the mesh")
+        step = lambda f, text: JOBS.update(job, (part[0] + f) / part[1], text if part[1] == 1 else f"{100 * thr:.0f} %: {text}")  # noqa: E731
+        solid = {} if solid is None else solid
+        step(0.05, "Cutting the shape out of the mesh")
         m = self.load_mesh()
         rs = self.results()
         d = np.asarray(rs.fields["Density"][1])
@@ -5410,14 +5440,16 @@ class Project:
             mat = materials.get_solid(cfg.get("material") or "aluminium_6061")
             props[b["id"]] = {"E": mat["E"], "nu": mat["nu"], "rho": mat["rho"], "yield": mat.get("Sy"), "name": cfg.get("name") or b["name"]}
         quiet = lambda *_: None  # noqa: E731
-        JOBS.update(job, 0.2, "Solving the shape with quadratic elements")
+        step(0.2, "Solving the shape with quadratic elements")
         try:
             res_shape = static_fem.solve(sub, props, bcs, log=quiet)
         except ValueError as e:
             raise ValueError("The shape is not held firmly at this threshold (it touches a support only at a point or an edge, or the load path is cut): lower the threshold. "
                              f"({str(e)[:160]})") from e
-        JOBS.update(job, 0.6, "Solving the solid part for comparison")
-        res_solid = static_fem.solve(m, props, bcs, log=quiet)
+        if "result" not in solid:
+            step(0.6, "Solving the solid part for comparison")
+            solid["result"] = static_fem.solve(m, props, bcs, log=quiet)
+        res_solid = solid["result"]
         a, b = res_shape["report"], res_solid["report"]
         lt = np.isin(m["tri_surf"], list(load_faces))                              # (how much of the loaded area is in the checked shape: the force acts on what is there)
         lo_ = m["tris"][lt]
@@ -5451,8 +5483,6 @@ class Project:
                     out["calculix"] = {"error": str(e)}
             else:
                 out["calculix"] = {"error": "CalculiX is not installed"}
-        self.data["solve"].setdefault("summary", {}).setdefault("topopt", {})["check"] = out
-        self.save()
         return out
 
     def _design_bodies(self) -> list:

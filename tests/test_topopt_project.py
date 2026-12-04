@@ -113,3 +113,21 @@ def test_the_shape_is_checked_with_the_quadratic_solver_and_the_answer_is_kept(b
     job = pr.topopt_check(0.999999)
     job.wait(300)
     assert job.status == "failed" and ("Nothing is above" in job.error or "joined" in job.error)
+
+
+def test_the_check_runs_at_several_thresholds_and_lists_what_cannot_be_checked(bracket):
+    pr, holes, front = bracket
+    pr.add_bc("Bolts", "fixed_support", holes)
+    pr.add_bc("Camera", "force", front, {"fx_N": -20.0, "fy_N": 0, "fz_N": 0})
+    pr.set_mesh(preset="coarse")
+    _wait(pr.generate_mesh())
+    _wait(pr.solve())
+    ck = _wait(pr.topopt_check(0.5, sweep=True))
+    assert ck["threshold"] == 0.5 and [r["threshold"] for r in ck["sweep"]] == [0.3, 0.5, 0.7]
+    half = ck["sweep"][1]
+    assert half["max_von_mises_MPa"] == ck["max_von_mises_MPa"] and half["stiffness_kept_quadratic"] == ck["stiffness_kept_quadratic"]
+    assert pr.data["solve"]["summary"]["topopt"]["check"]["sweep"] == ck["sweep"]
+    # a threshold with no shape: listed with the reason, and the answer is the nearest one that could be checked
+    ck = _wait(pr.topopt_check(0.999999, sweep=True))
+    assert ck["threshold"] == 0.7 and len(ck["sweep"]) == 4 and "error" in ck["sweep"][-1]
+    assert "sweep" not in _wait(pr.topopt_check(0.5))
