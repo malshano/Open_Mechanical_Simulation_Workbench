@@ -1,3 +1,15 @@
+# Version 0.4.0 beta 13
+
+The thirteenth test version. The shape check of topology optimisation can run at several thresholds at once.
+
+## What is new since beta 12
+- **Check at 30, 50 and 70 %** (topology optimisation, **Results**).
+  - The shape check at these thresholds and at the slider's, in one table: stress, safety factor, movement, stiffness kept, loaded area.
+  - The solid part is solved once. A threshold that cannot be checked is listed with the reason.
+
+## Known limits of this change
+- It takes a few times as long as one check, and does not use CalculiX.
+
 # Version 0.4.0 beta 12
 
 The twelfth test version. Topology optimisation has a second optimiser, beso, and the shape is drawn without saw teeth.

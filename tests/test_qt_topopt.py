@@ -165,6 +165,11 @@ def test_the_shape_can_be_checked_and_saved_from_the_results(topo, tmp_path):
     assert "von Mises" in res and "Stiffness kept" in res and "quadratic" in res
     c.widget_do("results.topopt.threshold", "set", 80)                                      # (moved on: the old check no longer describes the picture, and says so)
     assert "Press the button to check this one" in _text(c, "results.topopt.check.result")
+    c.widget_do("results.topopt.sweep", "click")                                            # (the same check at several thresholds, in one table)
+    wait(c)
+    c._settle()
+    table = _text(c, "results.topopt.sweep.result")
+    assert all(s in table for s in ("30 %", "50 %", "70 %", "80 %", "Stiffness"))
     out = c.engine.topopt_export_stl(str(tmp_path / "shape.stl"))
     assert out["triangles"] > 100 and (tmp_path / "shape.stl").stat().st_size == 84 + 50 * out["triangles"]
 

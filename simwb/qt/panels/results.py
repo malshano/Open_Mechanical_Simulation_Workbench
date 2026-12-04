@@ -3,6 +3,7 @@ Display (field, colours, range, deformation, labels), Probe (pinned values, a li
 from __future__ import annotations
 
 import base64
+import html
 import json
 from pathlib import Path
 
@@ -1135,7 +1136,8 @@ class ResultsPanel(_Panel):
                          "while a slender region can move a lot. Look at the Deformation field.")
         lines.append("Stress at the held faces and under the loads depends on the mesh (a point load has no finite stress): read the peaks there as indicative"
                      + (f"; the unaveraged peak is {g(ck['peak_von_mises_unaveraged_MPa'])} MPa" if ck.get("peak_von_mises_unaveraged_MPa") else "") + ".")
-        lines.append("The shape at a threshold depends on thin members near it: check at 30 %, 50 % and 70 % to see how much the answer moves.")
+        if not ck.get("sweep"):
+            lines.append("Thin members come and go with the threshold: <b>Check at 30, 50 and 70 %</b> shows how much the answer moves.")
         if ck.get("load_area_share", 1.0) < 0.95:
             lines.append(f"Only {100 * ck['load_area_share']:.0f} % of the loaded faces is in this shape, so the force acts on that part: the stiffness above is not a like-for-like "
                          "comparison with the solid part (it can even look stiffer). Lower the threshold to bring more of the loaded faces in.")
@@ -1149,6 +1151,25 @@ class ResultsPanel(_Panel):
         if stale:
             lines.insert(0, f"Checked at a threshold of {100 * ck['threshold']:.0f} %; the slider is at {100 * thr:.0f} %. Press the button to check this one.")
         lay.addWidget(wid(_note("<br>".join(lines), tone, True), "results.topopt.check.result"))
+        if ck.get("sweep"):
+            lay.addWidget(wid(_note(self._topopt_sweep_table(ck["sweep"]), "", True), "results.topopt.sweep.result"))
+
+    @staticmethod
+    def _topopt_sweep_table(rows) -> str:
+        """The checks at several thresholds side by side, then why a threshold has no numbers."""
+        g = lambda v, nd=1: "-" if v is None else fmt_num(round(float(v), nd))      # noqa: E731
+        pct = lambda v: "-" if v is None else f"{100 * v:.0f} %"                    # noqa: E731
+        cells = lambda tag, values: "<tr>" + "".join(f"<{tag} align='right'>{v}</{tag}>" for v in values) + "</tr>"     # noqa: E731
+        body = [cells("th", ("Threshold", "Stress<br>MPa", "Safety<br>factor", "Move<br>mm", "Stiffness<br>kept", "Loaded<br>area"))]
+        why = []
+        for r in rows:
+            if r.get("error"):
+                body.append(cells("td", (pct(r["threshold"]), "-", "-", "-", "-", "-")))
+                why.append(f"{pct(r['threshold'])}: not checked. {html.escape(r['error'])}")
+            else:
+                body.append(cells("td", (pct(r["threshold"]), g(r["max_von_mises_MPa"]), g(r.get("min_safety_factor"), 2), g(r["max_displacement_mm"], 4),
+                                         pct(r.get("stiffness_kept_quadratic")), pct(r.get("load_area_share")))))
+        return "<table width='100%' cellpadding='2'>" + "".join(body) + "</table>" + "".join(f"<p>{w}</p>" for w in why)
 
     def _topopt_buttons(self, row):
         """Check stress and stiffness (solves the shape again with the Static structural solver) and Save as STL, side by side under the headline."""
@@ -1171,6 +1192,11 @@ class ResultsPanel(_Panel):
             self.topo_ccx.setVisible(bool(_ccx.detect().get("available")))
         except Exception:  # noqa: BLE001
             self.topo_ccx.setVisible(False)
+        sweep = wid(QPushButton("Check at 30, 50 and 70 %"), "results.topopt.sweep")
+        sweep.setObjectName("ghostBorder")
+        sweep.setToolTip("The same check at 30, 50 and 70 % (and at the slider's threshold), in one table. Takes a few times as long as one check. Without CalculiX.")
+        sweep.clicked.connect(self._topopt_check_sweep)
+        sweep.setEnabled(not running)
         stl = wid(QPushButton("Save as STL…"), "results.topopt.stl")
         stl.setObjectName("ghostBorder")
         stl.setToolTip("Write the shape at the threshold below as a binary STL file (in millimetres) for CAD or 3D printing. The faces the optimiser made are smoothed; "
@@ -1186,6 +1212,7 @@ class ResultsPanel(_Panel):
         keep.clicked.connect(self._topopt_keep)
         row.addWidget(btn)
         row.addWidget(self.topo_ccx)
+        row.addWidget(sweep)
         row.addWidget(stl)
         row.addWidget(step)
         row.addWidget(keep)
@@ -1210,6 +1237,13 @@ class ResultsPanel(_Panel):
     def _topopt_check(self):
         try:
             self.engine.project().topopt_check(self.engine.topopt_threshold(), cross_check=bool(self.topo_ccx.isVisible() and self.topo_ccx.isChecked()))
+            self.engine.changed.emit()
+        except Exception as e:  # noqa: BLE001
+            self._fail(e)
+
+    def _topopt_check_sweep(self):
+        try:
+            self.engine.project().topopt_check(self.engine.topopt_threshold(), sweep=True)
             self.engine.changed.emit()
         except Exception as e:  # noqa: BLE001
             self._fail(e)

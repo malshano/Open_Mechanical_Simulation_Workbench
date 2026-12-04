@@ -3,7 +3,7 @@
 ---
 title: Mechanical Simulation Workbench - Technical Manual
 audience: developers and LLM coding agents that change the software (users: read USER_MANUAL.md)
-product_version: 0.4.0b12
+product_version: 0.4.0b13
 document_version: 1
 language_stack: Python 3.10+ (FastAPI), JavaScript ES modules (three.js r170, no build step), gmsh, OpenFOAM v2606
 how_to_use_this_file_with_an_llm: >
@@ -579,6 +579,7 @@ A keep shape is a closed triangle surface with a mode: `solid` or `empty`. No CA
 - beso runs use at least one extra solid layer round supports and loads (`Project._topopt_layers`): the face elements alone leave spikes and loose elements.
 - `runner.empty_folder`: the beso run folder is emptied before each run. beso is started from it, and a study from someone else could hold files that Python would import.
 - A size refusal of the built-in optimiser is `problem.TooLarge`; `topopt_preflight` then adds `suggest: "beso"` when beso's own check passes.
+- `topopt_check(sweep=True)` (`_topopt_sweep`): 30, 50, 70 % and the current threshold, the solid part solved once. The summary's `check` is the result nearest the current threshold, with `sweep` rows.
 - `check.connectivity` returns `loose_kept`: kept-solid elements not joined to the shape (a run note above 10).
 
 **Project**
