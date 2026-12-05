@@ -75,9 +75,10 @@ STUDIES = {
             P("T_initial", "Start temperature", "°C", 25.0, show_if={"analysis": "transient"},
               help="Temperature of every part at t = 0. Use the ambient or soak temperature the part starts from "
                    "(25 °C room, or a cold start such as -20 °C)."),
-            P("n_frames", "Saved time points", "", 21, min=2, max=201, show_if={"analysis": "transient"},
-              help="Temperature fields kept for the results time slider (the temperature-history plot uses every "
-                   "step)."),
+            P("n_frames", "Frames to save", "", 21, min=2, max=201, show_if={"analysis": "transient"},
+              help="The number of saved results (temperature fields for the results time slider). \"Save results every\" "
+                   "above is worked out from it, the end time and the time step: change either one. The temperature-history "
+                   "plot uses every step."),
         ],
         "needs": ["at least one fixed_temperature, convection, radiation_convection or natural_convection face "
                   "(steady)"],
@@ -359,8 +360,9 @@ STUDIES = {
                    "the run cost grows in proportion."),
             P("time_step", "Time step (0 = auto)", "s", 0.0, min=0, max=1e6, show_if={"analysis": "transient"},
               help="0 = from the flow speed and the cell size (Courant number about 1), adjusted as the run goes."),
-            P("n_frames", "Saved time points", "", 21, min=2, max=201, show_if={"analysis": "transient"},
-              help="Fields kept for the results time slider (the history plots use every step)."),
+            P("n_frames", "Frames to save", "", 21, min=2, max=201, show_if={"analysis": "transient"},
+              help="The number of saved results (fields for the results time slider). \"Save results every\" above is worked "
+                   "out from it, the end time and the time step: change either one. The history plots use every step."),
             P("T_initial", "Initial temperature", "°C", 25.0,
               help="Temperature of the parts and the air at the start. Use the room temperature. For steady runs "
                    "it is only the starting guess: a value near the expected result converges slightly faster."),
@@ -466,11 +468,12 @@ STUDIES = {
                    "(revolutions / (rpm / 60)) for a check, more for averaged forces; the cost is proportional."),
             P("time_step", "Time step (0 = auto)", "s", 0.0, min=0, max=1e6, show_if={"analysis": "transient"},
               help="0 = from the flow speed and the cell size (Courant number about 1), adjusted as the run goes."),
-            P("n_frames", "Saved time points", "", 21, min=2, max=201, show_if={"analysis": "transient"},
-              help="Fields kept for the results time slider (the history plots use every step)."),
+            P("n_frames", "Frames to save", "", 21, min=2, max=201, show_if={"analysis": "transient"},
+              help="The number of saved results (fields for the results time slider). \"Save results every\" above is worked "
+                   "out from it, the end time and the time step: change either one. The history plots use every step."),
             P("frame_deg", "Saved frame every", "deg", 8.0, min=0, max=90, show_if={"analysis": "transient"},
               help="Sliding-mesh (rotating) zones: save a time every this many degrees of turn of the fastest zone "
-                   "(0 = use Saved time points). 6-10 degrees gives a smooth video in which the blades, the vortices "
+                   "(0 = use Frames to save). 6-10 degrees gives a smooth video in which the blades, the vortices "
                    "and the field are always from the same instant; 30 degrees looks stepped. The end time is rounded "
                    "to a whole number of frames. Each saved time takes about 150 bytes per cell (3.6 million cells: "
                    "0.5 GB): the setup checks warn when the disk will not hold them."),
@@ -487,7 +490,7 @@ STUDIES = {
             P("max_hours", "Time limit", "h", 0.0, min=0, max=1000,
               help="0 = none. A wall-clock limit for the whole run, counted from its start (preparing the case, "
                    "splitting the mesh and the solver): when it has passed, the solver writes the current solution "
-                   "and stops, and the results so far are kept (like Stop and keep results). Leave time for joining "
+                   "and stops, and the results so far are kept (like Stop and save results). Leave time for joining "
                    "the results and the video: for a 12 h deadline use about 10.5 h."),
             P("n_procs", "CPU cores", "", 0, min=0, max=256,
               help="0 = Auto: all physical cores for large meshes, fewer for small ones."),
@@ -891,7 +894,7 @@ for _k, _s in STUDIES.items():
 
 # Settings shown in Expert mode only (the GUI's Simple mode hides them; their defaults suit a first run). Values
 # set earlier, by the chat or by a script are kept and used either way.
-EXPERT_SETTINGS = {"structural_solver", "optimiser", "time_step", "contact_resistance", "turbulence", "turbulence_intensity",
+EXPERT_SETTINGS = {"structural_solver", "optimiser", "contact_resistance", "turbulence", "turbulence_intensity",
                    "rotor_drag_coeff", "cg_up_mm", "cg_forward_mm", "ref_area_m2", "ref_length_m", "iterations",
                    "frame_deg"}
 for _s in STUDIES.values():

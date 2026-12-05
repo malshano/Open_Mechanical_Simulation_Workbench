@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from . import materials, regions as region_tools, studies, zones as zone_tools
-from . import axisfit, cad_edit, examplesetup, keepshape, orient, software
+from . import axisfit, cad_edit, examplesetup, keepshape, orient, software, timeplan
 from . import symmetry as sym
 from .jobs import Cancelled, Job, JobManager, run_gmsh_task
 from .results import ResultSet, boundary_from_tets
@@ -2789,6 +2789,42 @@ class Project:
         new.set_settings(analysis="transient", end_time=end if end >= t else float(f"{t * 1.05:.2g}"))
         new.save()
         return new
+
+    def time_step_advice(self) -> dict | None:
+        """A transient run (heat, cooling, external flow): the time step the workbench suggests, the step the run will use, the steps it takes, and
+        how often it saves. {dt (suggested, s, None when unknown), why, cur (the typed step, 0 = automatic), used (s), steps, frames, every (steps between
+        saved results), auto, same, many}. None when the study has no time step or is steady. A flow run with an automatic step adjusts it as it goes,
+        so its steps are a guess."""
+        s = self.data["settings"]
+        if self.study not in ("heat_conduction", "cht_enclosure", "external_aero") or s.get("analysis") != "transient":
+            return None
+        end = float(s.get("end_time") or 0)
+        if end <= 0:
+            return None
+        cur = float(s.get("time_step") or 0)
+        dt, why = None, ""
+        if self.study == "heat_conduction":
+            dt, why = end / 200.0, "end time / 200"
+        else:
+            sl = [z for z in self.data.get("moving_zones") or [] if z.get("method") == "sliding" and z.get("rpm")]
+            if sl:
+                w = max(abs(z["rpm"]) for z in sl) * math.pi / 30
+                dt, why = math.radians(0.5) / w, "0.5° of turn of the fastest zone in a step"
+            else:
+                h = ((self.data["mesh"].get("stats") or {}).get("sizes") or {}).get("near_wall")
+                inl = next((b.get("params", {}).get("velocity") for b in self.data["bcs"] if b.get("type") == "velocity_inlet"), None)
+                U = float(s.get("speed") or 0) if self.study == "external_aero" else float(inl or 0)
+                if h and U > 0:
+                    dt, why = float(h) / U, "the flow crosses one wall cell (wall cell size / flow speed, Courant number 1)"
+        if dt is not None:
+            dt = float(f"{dt:.2g}")
+        used = cur or dt
+        steps = end / used if used else None
+        frames = max(2, int(s.get("n_frames") or 21))
+        every = timeplan.every_from_frames(steps, frames) if steps else None
+        many = bool(steps and steps > (20000 if self.study == "heat_conduction" else 200000))
+        return {"dt": dt, "why": why, "cur": cur, "used": used, "steps": steps, "frames": frames, "every": every, "auto": cur <= 0,
+                "same": bool(dt and cur and abs(cur - dt) <= 0.02 * dt), "many": many, "end": end}
 
     def end_time_advice(self) -> dict | None:
         """A suggested end time of a transient external flow with sliding-mesh zones: the longest of 5 revolutions of the
@@ -5587,7 +5623,7 @@ class Project:
         return names, sg
 
     def _resume_interval(self, tr: dict, end: float) -> float | None:
-        """The save interval a resumed run should use when the save settings (Saved time points, Saved frame every) were
+        """The save interval a resumed run should use when the save settings (Frames to save, Saved frame every) were
         changed since the case was written, None when they were not. Sliding-mesh runs save every so many degrees of turn
         of the fastest zone (the turn per second follows from what the case saved), others every end / (points - 1) s.
         writeInterval of controlDict may change between runs: OpenFOAM counts the write times from the time it starts at."""

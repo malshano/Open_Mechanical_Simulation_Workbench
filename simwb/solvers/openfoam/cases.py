@@ -174,7 +174,7 @@ def frame_interval(tr: dict, s: dict, omega: float) -> dict:
     """Sliding-mesh runs: save a time every `frame_deg` degrees of turn of the fastest zone, a whole number of time
     steps (every saved time is a solved step), and end on a saved time. A smooth video needs the blades, the vortices
     and the field from the same instant, so the saved times must be close in rotation: the default 8 degrees (45 per
-    turn) looks smooth, 30 degrees looks stepped. frame_deg = 0: the number of saved times as set (Saved time points)."""
+    turn) looks smooth, 30 degrees looks stepped. frame_deg = 0: the number of saved times as set (Frames to save)."""
     deg = float(s.get("frame_deg") or 0)
     if deg <= 0 or omega <= 0 or not tr.get("fixed_dt"):
         return tr
