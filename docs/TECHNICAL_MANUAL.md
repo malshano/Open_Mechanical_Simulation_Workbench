@@ -3,7 +3,7 @@
 ---
 title: Mechanical Simulation Workbench - Technical Manual
 audience: developers and LLM coding agents that change the software (users: read USER_MANUAL.md)
-product_version: 0.4.0b14
+product_version: 0.4.0
 document_version: 1
 language_stack: Python 3.10+ (FastAPI), JavaScript ES modules (three.js r170, no build step), gmsh, OpenFOAM v2606
 how_to_use_this_file_with_an_llm: >

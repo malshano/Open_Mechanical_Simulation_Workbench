@@ -1,7 +1,7 @@
 ---
 title: Mechanical Simulation Workbench - User Manual
 audience: engineers who use the workbench (not people who change its code; for that read TECHNICAL_MANUAL.md)
-product_version: 0.4.0b14
+product_version: 0.4.0
 document_version: 2
 format: Markdown, one topic per section, UI labels in **bold**, file names and commands in `code`
 how_to_use_this_file_with_an_llm: >
@@ -1039,7 +1039,7 @@ yourself afterwards.
   Claude's answer in one study stays in that study if you switch while it is working.
 - **Ctrl+K** puts the cursor in the message box (and shows the dock if it was hidden).
 
-### 15.7 Not in the desktop beta yet
+### 15.7 Not in the desktop application yet
 
 What is still missing in the window is small:
 
