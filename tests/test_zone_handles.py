@@ -125,7 +125,7 @@ def test_dragging_the_move_arrow_previews_and_stores_nothing_until_apply(aero):
     hs.release(*end)
     assert c.win.view.gizmo.text is None
     assert zone(c) == z0 and rot(c).draft is not None                       # (let go: still not stored, but waiting for Apply or Cancel)
-    assert c.widget_do("setup.zone.0.pending")["value"].startswith("Moved with its handles and not stored yet")
+    assert c.widget_do("setup.zone.0.pending")["value"].startswith("Not stored yet. Apply keeps the zone")
     bar = c.win.view.banner
     assert bar.button.text() == "Cancel" and bar.button2.text() == "Apply" and bar.button2.isVisibleTo(bar)        # (both where the 3D view is, next to each other)
     assert float(c.widget_do("setup.zone.0.cx")["value"]) == pytest.approx(z0["center"][0] * 1000 + 20, abs=0.01)
