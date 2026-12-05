@@ -3,7 +3,9 @@ Display (field, colours, range, deformation, labels), Probe (pinned values, a li
 from __future__ import annotations
 
 import base64
+import html
 import json
+from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
@@ -11,18 +13,26 @@ from PySide6.QtGui import QDoubleValidator, QGuiApplication
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QPushButton, QSlider, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
-from ... import resample
-from .. import colormaps, theme
+from ... import mirrorview, resample
+from .. import benchmarkui, colormaps, theme
 from .. import exports
 from ..charts import FieldHist, HBar, LineChart, SignedBar, SpectrumChart, StackBar, XYChart
 from ..forms import fmt_num
 from ..ids import wid
 from ..probes import surface_histogram
+from ..recording import Recording, RecordingStopped
+from ..resulthandles import ResultHandles
 from ..timebar import TimeBar
-from .common import KPI, ClickLabel, _h, _muted, _Panel, _seg, clear_layout
+from ..visibility import VisibilityList, zone_outline
+from .common import KPI, ClickLabel, FlowLayout, _h, _muted, _Panel, _seg, clear_layout
 from .flowtools import FlowTools
 
-SOLID_STUDIES = ("static_structural", "vibration_modal", "heat_conduction", "aeroelastic_flutter")
+
+def P_JOBS():
+    from ... import project as _p
+    return _p.JOBS
+
+SOLID_STUDIES = ("static_structural", "topology_optimization", "vibration_modal", "heat_conduction", "aeroelastic_flutter")
 
 
 def _item() -> QFrame:
@@ -65,6 +75,7 @@ class ResultsPanel(_Panel):
         super().__init__(engine, parent)
         self.fields: list = []
         self.pins: list = []            # [{point(base), value, text}]
+        self.pin_rows: list = []
         self.line_ends: list = []       # base points of the line being picked
         self.line_pick = False
         self.probe_on = False
@@ -75,6 +86,7 @@ class ResultsPanel(_Panel):
         self._study = None
         self._summary_s: dict = {}
         self.video_info = None
+        self.recording = None                  # (the Recording of the video being made, or the last one)
         self.spectrum = None
         tabs, self.tab_grp, self.tab_btns = _seg(self.TABS, "summary", prefix="results.tab")
         self.v.addWidget(tabs)
@@ -171,7 +183,7 @@ class ResultsPanel(_Panel):
         self.hist.rangeDragged.connect(self.set_range)
         self.hist.autoRequested.connect(lambda: self.auto_range.setChecked(True))
         v.addWidget(self.hist)
-        self.hist_info = wid(_muted("Drag across the bars to set the colour range to that part; double-click for the automatic range."),
+        self.hist_info = wid(_muted("Drag across the bars to set the colour range. Double-click: automatic."),
                              "results.range.hist_info")
         v.addWidget(self.hist_info)
         v.addWidget(_h("Contours"))
@@ -255,7 +267,7 @@ class ResultsPanel(_Panel):
         sv.setContentsMargins(0, 0, 0, 0)
         sv.setSpacing(6)
         sv.addWidget(_h("Section"))
-        self.section_hint = _muted("Cut the part to see the inside: the field on the cut faces, for the side below the plane.")
+        self.section_hint = _muted("Cut the part to see the inside. Move the plane with the slider, the number or its handle.")
         sv.addWidget(self.section_hint)
         w, self.section_grp, self.section_btns = _seg([("", "Off"), ("x", "X"), ("y", "Y"), ("z", "Z")], "", prefix="results.section")
         for k, b in self.section_btns.items():
@@ -267,8 +279,20 @@ class ResultsPanel(_Panel):
         self.section_pos.setValue(500)
         self.section_pos.setEnabled(False)
         self.section_pos.setToolTip("Where the plane cuts the part (from one end to the other)")
-        self.section_pos.valueChanged.connect(lambda _=0: self._display_changed())
+        self.section_pos.valueChanged.connect(lambda _=0: (self._section_mm_show(), self._display_changed()))
         sv.addWidget(self.section_pos)
+        self.section_mm = wid(QDoubleSpinBox(), "results.section.mm")
+        self.section_mm.setDecimals(1)
+        self.section_mm.setRange(-1e7, 1e7)
+        self.section_mm.setSuffix(" mm")
+        self.section_mm.setKeyboardTracking(False)
+        self.section_mm.setEnabled(False)
+        self.section_mm.setToolTip("Where the plane cuts, in mm along its axis. Type a value, or drag the section plane's handle in the 3D view")
+        self.section_mm.valueChanged.connect(self._section_mm_typed)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Position (mm)"))
+        row.addWidget(self.section_mm, 1)
+        sv.addLayout(row)
         v.addWidget(self.section_box)
         v.addWidget(_h("Model"))
         row = QHBoxLayout()
@@ -302,7 +326,21 @@ class ResultsPanel(_Panel):
         self.part_checks: dict = {}
         self.parts_box.setVisible(False)
         v.addWidget(self.parts_box)
-        self.edges = wid(QCheckBox("Show the mesh edges"), "results.edges")
+        self.mirror = wid(QCheckBox("Show the whole model (mirror the symmetry plane)"), "results.mirror")
+        self.mirror.setChecked(True)
+        self.mirror.setEnabled(False)
+        self.mirror.setToolTip("This study has no symmetry plane")
+        self.mirror.toggled.connect(self._mirror_toggled)
+        v.addWidget(self.mirror)
+        self.mirror_note = _muted("")
+        self.mirror_note.setVisible(False)
+        v.addWidget(self.mirror_note)
+        self.handles = ResultHandles(self)          # the drag handles of the positioning controls (resulthandles.py)
+        self.vis = VisibilityList()                 # (a flow with an object: what is drawn, parts and moving zones; see visibility.py)
+        self.vis.changed.connect(self._display_changed)
+        self.vis.airToggled.connect(self._air_ticked)
+        v.addWidget(self.vis)
+        self.edges =wid(QCheckBox("Show the mesh edges"), "results.edges")
         self.edges.setToolTip("Draw the edges of the mesh cells on the surface")
         self.edges.toggled.connect(lambda _=False: self._display_changed())
         v.addWidget(self.edges)
@@ -325,6 +363,41 @@ class ResultsPanel(_Panel):
     def _display_changed(self):
         self.changed.emit()
 
+    # ---- the whole model from the solved part (simwb/mirrorview.py)
+    def _mirror_refresh(self, st):
+        """The switch works when the result was solved with a symmetry plane; the note says what the copy is."""
+        try:
+            planes = self.engine.symmetry_planes() if st["solve"].get("status") in ("done", "stale") else []
+        except Exception:  # noqa: BLE001
+            planes = []
+        self.mirror.setEnabled(bool(planes))
+        self.mirror.setToolTip(
+            ("Draw the other side(s) as well: the solved part mirrored across " + ", ".join(p.get("name") or "the plane" for p in planes)
+             + " (surfaces, sections, vortex surfaces, contour planes, arrows, particles, zones). Untick to see only the solved part.") if planes
+            else "This study has no symmetry plane: the whole model was solved")
+        on = bool(planes) and self.mirror.isChecked()
+        whole = st["study"] in ("external_aero", "cht_enclosure")
+        self.mirror_note.setText(
+            "The solved part is drawn with its mirror image (copy) across " + ", ".join(p.get("name") or "the plane" for p in planes)
+            + "; a faint outline marks each plane. Values on a copy are the solved ones (vectors reflected). Probes and plots read the solved part. "
+            + ("Forces and totals in the Summary are the whole body's already." if whole else "Numbers in the Summary are for the solved part.")
+            if on else "")
+        self.mirror_note.setVisible(on)
+
+    def _mirror_toggled(self, on):
+        self.engine.mirror_view = bool(on)
+        if not on and any(p.get("mirrored") for p in self.pins):          # (a point on a copy has nothing to stand on any more)
+            self.pins = [p for p in self.pins if not p.get("mirrored")]
+            self._pins()
+        planes = self.engine.symmetry_planes() if self.engine.pid else []
+        if planes and self.win is not None:
+            self.win.statusBar().showMessage(
+                "Showing the whole model: the solved part and its mirror image(s) across " + ", ".join(p.get("name") or "the plane" for p in planes)
+                if on else "Showing the solved part only", 6000)
+        if self.engine.pid:
+            self._mirror_refresh(self.engine.state())
+        self._display_changed()
+
     def _contours_toggled(self, on):
         self.cont_n.setEnabled(bool(on))
         self.cont_levels.setEnabled(bool(on))
@@ -342,7 +415,49 @@ class ResultsPanel(_Panel):
 
     def _section_changed(self):
         self.section_pos.setEnabled(any(k and b.isChecked() for k, b in self.section_btns.items()))
+        self._section_mm_show()
         self._display_changed()
+
+    # ---- the section plane's position as a number and as a handle in the 3D view
+    def section_axis(self) -> str:
+        return next((k for k, b in self.section_btns.items() if k and b.isChecked()), "")
+
+    def section_extent(self):
+        """(low, high) of the result along the section's axis in m, or None."""
+        ax = self.section_axis()
+        if not ax or self.win is None:
+            return None
+        try:
+            return self.win.shell._extent("results", ax)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _section_mm_show(self):
+        ext = self.section_extent()
+        self.section_mm.blockSignals(True)
+        if ext:
+            self.section_mm.setRange(ext[0] * 1000, ext[1] * 1000)
+            self.section_mm.setValue((ext[0] + self.section_pos.value() / 1000.0 * (ext[1] - ext[0])) * 1000)
+        self.section_mm.setEnabled(bool(ext))
+        self.section_mm.blockSignals(False)
+
+    def _section_mm_typed(self, mm: float):
+        ext = self.section_extent()
+        if ext and ext[1] > ext[0]:
+            self.section_pos.setValue(int(round(min(max((mm / 1000.0 - ext[0]) / (ext[1] - ext[0]), 0.0), 1.0) * 1000)))      # (redraws)
+
+    def set_section_position(self, pos_m: float, final: bool = True):
+        """The section plane moved (its handle): the slider and the number follow; the cut is drawn again only when final."""
+        ext = self.section_extent()
+        if not ext or ext[1] <= ext[0]:
+            return
+        frac = min(max((pos_m - ext[0]) / (ext[1] - ext[0]), 0.0), 1.0)
+        self.section_pos.blockSignals(True)
+        self.section_pos.setValue(int(round(frac * 1000)))
+        self.section_pos.blockSignals(False)
+        self._section_mm_show()
+        if final:
+            self.section_pos.valueChanged.emit(self.section_pos.value())            # (the cut is made again, and the 3D view's own section bar follows)
 
     def request(self):
         scale = None
@@ -359,7 +474,7 @@ class ResultsPanel(_Panel):
                 rng = None
         on = self.deform.isChecked()
         return {"time": self.timebar.time_index(), "opacity": self.opacity.value() / 100.0, "outline": self.outline.isChecked(),
-                "hide": self.hidden_regions(), "field": self.field.currentText(), "cmap": self.cmap.currentText(), "reverse": self.rev.isChecked(),
+                "hide": self.hidden_regions(), "show": self.vis.selection(), "field": self.field.currentText(), "cmap": self.cmap.currentText(), "reverse": self.rev.isChecked(),
                 "bands": self.bands.value(), "deform": (scale if on else 0), "animate": on and self.deform_mode.currentText() == "Animated",
                 "edges": self.edges.isChecked(), "range": rng, "minmax": self.minmax.isChecked(),
                 "contours": {"on": self.cont_on.isChecked(), "n": self.cont_n.value(), "levels": self.contour_levels(), "labels": self.cont_labels.isChecked()},
@@ -405,6 +520,40 @@ class ResultsPanel(_Panel):
             raise ValueError((f"{name!r} is not a part of this result: " + ", ".join(self.part_checks)) if self.part_checks
                              else "This result has only one part")
         self.part_checks[name].setChecked(bool(on))
+
+    # ------------------------------------------------------------------ "Show in the view": the surfaces, the air box, the zone and region outlines
+    def _vis_items(self, st):
+        groups, zones, regions = [], [], []
+        if st["study"] == "external_aero" and st["solve"].get("status") in ("done", "stale"):
+            try:
+                rs = self.engine.project().results()
+                groups = [g for g in (self._summary_s.get("default_groups") or []) if g in rs.groups] or [g for g in rs.groups if g != "farfield"]
+            except Exception:  # noqa: BLE001
+                groups = []
+            zones, regions = st.get("moving_zones") or [], (st.get("mesh") or {}).get("regions") or []
+        self.vis.set_items(self.engine.pid, groups, zones, regions, self.win.chk_air.isChecked() if self.win is not None else False)
+
+    def _air_ticked(self, on: bool):
+        """The air box tick was clicked: the 3D view's Air box button is the same switch."""
+        if self.win is not None and self.win.chk_air.isChecked() != bool(on):
+            self.win.chk_air.setChecked(bool(on))
+
+    def draw_outlines(self):
+        """The outlines of the moving zones and the refinement regions, when the list asks for them (translucent, over the result)."""
+        sel = self.vis.selection() or {}
+        regs = []
+        if sel.get("zones") or sel.get("regions"):
+            st = self.engine.state()
+            if sel.get("zones"):
+                regs += [zone_outline(z) for z in st.get("moving_zones") or []]
+            if sel.get("regions"):
+                regs += list((st.get("mesh") or {}).get("regions") or [])
+        regs = mirrorview.mirror_regions(regs, self.engine.mirror_planes()) if regs else regs      # (the whole model: the zones off the plane twice, one on it once)
+        self.view.region_view.set(regs, None) if regs else self.view.region_view.clear()
+
+    def left(self):
+        self.view.region_view.clear()
+        self.handles.clear()
 
     def set_range(self, lo: float, hi: float):
         """A colour range of its own (what a drag over the distribution does)."""
@@ -469,7 +618,7 @@ class ResultsPanel(_Panel):
             u = info.get("unit", "")
             self.hist_info.setText(f"mean {h['mean']:.4g} {u}" + (f" · {pct(h['below'])} of the surface below the range" if pct(h["below"]) else "")
                                    + (f" · {pct(h['above'])} above it" if pct(h["above"]) else "")
-                                   + ". Drag across the bars to set the range; double-click for automatic.")
+                                   + ". Drag across the bars to set the range; double-click: automatic.")
         else:
             self.hist.set_data([], 0, 1)
             self.hist_info.setText("No distribution to show for what is drawn.")
@@ -480,18 +629,18 @@ class ResultsPanel(_Panel):
         if not self.deform.isChecked():
             self.deform_note.setText("The model is drawn undeformed.")
         elif any(k and b.isChecked() for k, b in self.section_btns.items()):
-            self.deform_note.setText("A section is drawn undeformed: switch the section off to see the deformed part.")
+            self.deform_note.setText("A section is drawn undeformed. Switch it off to see the deformed part.")
         elif d:
             self.deform_note.setText(f"Drawn {d['scale']:.3g} times the true deformation" + (" (auto)" if not self.dscale.text().strip() else
                                      f"; auto would be {d['auto']:.3g}") + ".")
         elif info.get("animated"):
-            self.deform_note.setText("Mode shapes have no absolute size: the swing is drawn at about 8 % of the model size.")
+            self.deform_note.setText("Mode shapes have no absolute size: the swing is about 8 % of the model size.")
         else:
             self.deform_note.setText("This field has no deformation to draw.")
 
     # ------------------------------------------------------------------ videos
     def _video_dialog(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Save the video", f"{self.engine.pid}-{self.field.currentText().replace(' ', '_')}.mp4",
+        path, _ = QFileDialog.getSaveFileName(self, "Save the video (this window's 3D view is recorded: keep the window open)", f"{self.engine.pid}-{self.field.currentText().replace(' ', '_')}.mp4",
                                               "MP4 video (*.mp4)")
         if path:
             try:
@@ -507,37 +656,50 @@ class ResultsPanel(_Panel):
         fps = float(fps or vs["fps"])
         orbit = float(vs["orbit"] if orbit is None else orbit)
         name = (self.engine.state() or {}).get("name", "")
+        if self.recording is not None and self.recording.active:
+            raise ValueError("A recording is already running: stop it first (the Stop recording button under the 3D view, or Esc)")
         btn, old = tb.rec, tb.rec.text()
+        n_pictures = len(tb.times) if tb.transient else exports.turntable_frames(fps, seconds)
+        rec = self.recording = Recording(self.win)
         tb.stop()
 
         def progress(i, n, what=""):
+            if what:
+                rec.encoding()
             btn.setText("encoding…" if what else f"{i}/{n}")
-            self.win.statusBar().showMessage("Video: encoding" if what else f"Video: picture {i} of {n}", 4000)
+            self.win.statusBar().showMessage("Video: encoding" if what else f"● Recording: picture {i} of {n} (keep the window open)", 4000)
             QApplication.processEvents()
         btn.setEnabled(False)
+        rec.start(n_pictures)
         try:
             if tb.transient:
                 keep, ts = tb.index, tb.times
                 try:
                     out = exports.record(self.view, path, fps, len(ts), tb.set_index, orbit,
-                                         text=lambda i: (f"t = {exports.fmt_time(ts[i])}", name), progress=progress)
+                                         text=lambda i: (f"t = {exports.fmt_time(ts[i])}", name), progress=progress, gate=rec.gate)
                 finally:
                     tb.set_index(keep)
             else:
-                out = exports.record(self.view, path, fps, exports.turntable_frames(fps, seconds), lambda i: None, orbit or 360.0,
-                                     text=lambda i: (name,), progress=progress)
+                out = exports.record(self.view, path, fps, n_pictures, lambda i: None, orbit or 360.0,
+                                     text=lambda i: (name,), progress=progress, gate=rec.gate)
+        except RecordingStopped as e:
+            self.win.toasts.warn(str(e))
+            raise
         finally:
+            rec.finish()
             btn.setEnabled(True)
             btn.setText(old)
         self.video_info = out
         self.win.statusBar().showMessage(f"Video saved: {out['frames']} pictures at {fps:g} fps, {path}", 9000)
+        self.win.toasts.ok((f"Recording stopped: the video has the {out['frames']} pictures made so far" if out.get("stopped") else "Recording finished")
+                           + f" ({out['frames']} pictures at {fps:g} fps, {Path(path).name}).")
         return out
 
     # ------------------------------------------------------------------ the Probe tab
     def _build_probe(self):
         v = self.pages["probe"]
         v.addWidget(_h("Probe"))
-        v.addWidget(_muted("Click points on the result to read their value and keep it in the list. Click the model with Probe on."))
+        v.addWidget(_muted("Click the result to read a value and keep it in the list (Probe on). Drag a point's ball, or type its position."))
         self.probe_btn = wid(QPushButton("⌖  Probe: off. Click to start probing"), "results.probe")
         self.probe_btn.setCheckable(True)
         self.probe_btn.setObjectName("toggle")
@@ -548,7 +710,7 @@ class ResultsPanel(_Panel):
         self.pin_box.setSpacing(4)
         v.addLayout(self.pin_box)
         v.addWidget(_h("Line plot"))
-        v.addWidget(_muted("The field along a straight line between two points."))
+        v.addWidget(_muted("The field along a line between two points. Move an end with its ball, or type it."))
         row = QHBoxLayout()
         self.pick2 = wid(QPushButton("Pick two points"), "results.line.pick")
         self.pick2.setObjectName("ghostBorder")
@@ -566,6 +728,30 @@ class ResultsPanel(_Panel):
         v.addWidget(self.chart)
         self.line_info = wid(_muted(""), "results.line.info")
         v.addWidget(self.line_info)
+        self.line_ends_box = QWidget()                       # (the two ends as numbers, once there is a line: they follow the handles and move them)
+        lb = QVBoxLayout(self.line_ends_box)
+        lb.setContentsMargins(0, 0, 0, 0)
+        lb.setSpacing(2)
+        self.line_edits: list = []
+        for k, nm in enumerate("AB"):
+            r = QHBoxLayout()
+            r.addWidget(QLabel(f"<b>{nm}</b>"))
+            es = []
+            for a in "xyz":
+                e = wid(QLineEdit(), f"results.line.{nm.lower()}.{a}")
+                e.setValidator(QDoubleValidator(e))
+                e.setMaximumWidth(86)
+                e.setToolTip(f"End {nm} of the line, {a.upper()} in mm. Type a value (the end moves to the nearest place on the model), or drag its handle in the 3D view")
+                e.editingFinished.connect(lambda k=k: self._line_typed(k))
+                r.addWidget(QLabel(a.upper()))
+                r.addWidget(e)
+                es.append(e)
+            r.addWidget(QLabel("mm"))
+            r.addStretch(1)
+            lb.addLayout(r)
+            self.line_edits.append(es)
+        self.line_ends_box.setVisible(False)
+        v.addWidget(self.line_ends_box)
         row = QHBoxLayout()
         cp = self.copy_btn = wid(QPushButton("Copy data"), "results.line.copy")
         cp.setObjectName("ghostBorder")
@@ -608,7 +794,11 @@ class ResultsPanel(_Panel):
         if not h or h.get("kind") != "surface":
             return
         base = self.view.base_point(h["cell"], h["point"])
+        side = self.view.mirror_side(h["cell"])
         if self.line_pick:
+            if side:                          # (a point on a copy: the plot is of the solved part, along the same line reflected)
+                base = self.view.solved_point(h["cell"], base)
+                self.win.statusBar().showMessage("That point is on the mirrored copy. The line plot uses the solved part.", 6000)
             self.line_ends.append(base)
             if len(self.line_ends) == 1:
                 self.line_info.setText("Click the second point…")
@@ -619,7 +809,7 @@ class ResultsPanel(_Panel):
         elif self.probe_on:
             val = self.view.value_at(h["cell"], h["point"])
             unit = self.view.overlay_info.get("unit", "")
-            self.pins.append({"point": list(h["point"]), "value": val, "unit": unit, "name": self.field.currentText()})
+            self.pins.append({"point": list(h["point"]), "value": val, "unit": unit, "name": self.field.currentText(), "mirrored": bool(side)})
             self._pins()
         self.draw_marks()
 
@@ -629,7 +819,8 @@ class ResultsPanel(_Panel):
         if not h or h["kind"] != "surface":
             raise ValueError("That point is not on the drawn result")
         val = self.view.value_at(h["cell"], h["point"])
-        self.pins.append({"point": list(h["point"]), "value": val, "unit": self.view.overlay_info.get("unit", ""), "name": self.field.currentText()})
+        self.pins.append({"point": list(h["point"]), "value": val, "unit": self.view.overlay_info.get("unit", ""), "name": self.field.currentText(),
+                          "mirrored": bool(self.view.mirror_side(h["cell"]))})
         self._pins()
         self.draw_marks()
         return self.pins[-1]
@@ -637,10 +828,11 @@ class ResultsPanel(_Panel):
     def _pins(self):
         self._probe_enable()
         clear_layout(self.pin_box)
+        self.pin_rows = []
         for i, p in enumerate(self.pins):
+            col = QVBoxLayout()
             row = QHBoxLayout()
-            lab = QLabel(f"<b>{chr(65 + i % 26)}</b>  {p['name']}: {fmt_num(p['value'])} {p['unit']}  <span style='color:{theme.tokens()['muted']}'>"
-                         f"at {', '.join(fmt_num(c * 1000) for c in p['point'])} mm</span>")
+            lab = QLabel("")
             lab.setWordWrap(True)
             row.addWidget(lab, 1)
             d = wid(QPushButton("✕"), f"results.pin.{i}.delete")
@@ -648,15 +840,99 @@ class ResultsPanel(_Panel):
             d.setToolTip("Remove this pinned value")
             d.clicked.connect(lambda _=False, i=i: self._del_pin(i))
             row.addWidget(d)
+            col.addLayout(row)
+            xyz = QHBoxLayout()
+            edits = []
+            for a in "xyz":
+                e = wid(QLineEdit(), f"results.pin.{i}.{a}")
+                e.setValidator(QDoubleValidator(e))
+                e.setMaximumWidth(86)
+                e.setToolTip(f"The point's {a.upper()} in mm. Type a value (the point moves to the nearest place on the model), or drag the point's handle in the 3D view")
+                e.editingFinished.connect(lambda i=i: self._pin_typed(i))
+                xyz.addWidget(QLabel(a.upper()))
+                xyz.addWidget(e)
+                edits.append(e)
+            xyz.addWidget(QLabel("mm"))
+            xyz.addStretch(1)
+            col.addLayout(xyz)
             w = QWidget()
-            w.setLayout(row)
+            w.setLayout(col)
             self.pin_box.addWidget(w)
+            self.pin_rows.append({"label": lab, "edits": edits})
+            self._pin_texts(i)
+
+    def _pin_texts(self, i: int):
+        """The text and the number boxes of pin i, from the pin (no signals: the pin was moved by a handle or by typing)."""
+        p, r = self.pins[i], self.pin_rows[i]
+        r["label"].setText(f"<b>{chr(65 + i % 26)}</b>  {p['name']}: {fmt_num(p['value'])} {p['unit']}"
+                           + ("  <i>(mirrored side: the solved value, reflected)</i>" if p.get("mirrored") else ""))
+        for e, c in zip(r["edits"], p["point"]):
+            if not e.hasFocus():
+                e.blockSignals(True)
+                e.setText(f"{c * 1000:.2f}")
+                e.blockSignals(False)
+
+    def _pin_typed(self, i: int):
+        try:
+            pt = [float(e.text()) / 1000.0 for e in self.pin_rows[i]["edits"]]
+        except (ValueError, IndexError):
+            return
+        self.move_pin(i, pt)
+
+    def move_pin(self, i: int, point, final: bool = True):
+        """Pin i goes to the place on the drawn result nearest to `point` (m); its value is read there. final=False while a handle is dragged (cheap)."""
+        h = self.view.closest_surface_point(point)
+        if h is None:
+            raise ValueError("Nothing is drawn to put a point on")
+        self.set_pin_hit(i, h[0], h[1], final)
+
+    def set_pin_hit(self, i: int, cell: int, point, final: bool = True):
+        p = self.pins[i]
+        p["point"] = [float(c) for c in point]
+        p["mirrored"] = bool(self.view.mirror_side(cell))
+        val = self.view.value_at(cell, point)
+        if val is not None:
+            p["value"] = val
+        self._pin_texts(i)
+        if final:
+            self._pins()
+            self.draw_marks()
+        else:
+            self._mark_labels()                                  # (while a handle is dragged: only the label follows)
 
     def _del_pin(self, i):
         if 0 <= i < len(self.pins):
             del self.pins[i]
             self._pins()
             self.draw_marks()
+
+    def _line_texts(self):
+        """The numbers of the line's two ends, from the ends (no signals)."""
+        self.line_ends_box.setVisible(len(self.line_ends) >= 2)
+        for es, pt in zip(self.line_edits, self.line_ends):
+            for e, c in zip(es, pt):
+                if not e.hasFocus():
+                    e.blockSignals(True)
+                    e.setText(f"{c * 1000:.2f}")
+                    e.blockSignals(False)
+
+    def _line_typed(self, k: int):
+        try:
+            pt = [float(e.text()) / 1000.0 for e in self.line_edits[k]]
+        except ValueError:
+            return
+        h = self.view.closest_surface_point(pt)
+        if h is not None and len(self.line_ends) >= 2:
+            self.set_line_end(k, self.view.base_point(h[0], h[1]))
+
+    def set_line_end(self, k: int, base_point, final: bool = True):
+        """An end of the line plot (A = 0, B = 1) was moved (its handle, or typed): the plot is made again when final."""
+        self.line_ends[k] = [float(c) for c in base_point]
+        self._line_texts()
+        if final:
+            self.fetch_line()
+        else:
+            self._mark_labels()
 
     def line_min_max(self):
         ex = self.view.extrema()
@@ -675,6 +951,7 @@ class ResultsPanel(_Panel):
             self.line_data = None
             return None
         self.line_data = d
+        self._line_texts()
         self._probe_enable()
         self.chart.set_data(d["s"], d["values"], "distance along the line [m]", d.get("unit", ""))
         if "min" in d:
@@ -696,6 +973,7 @@ class ResultsPanel(_Panel):
 
     def clear_probes(self):
         self.pins, self.line_ends, self.line_data, self.line_pick = [], [], None, False
+        self.line_ends_box.setVisible(False)
         self.chart.clear()
         self.line_info.setText("")
         self._probe_enable()
@@ -707,6 +985,13 @@ class ResultsPanel(_Panel):
         """The highest/lowest values, the pinned values and the ends of the line, hung on the drawn result."""
         if self.win is None or self.win.step != "results" or not self.engine.pid:
             return
+        self._mark_labels()
+        self.draw_outlines()
+        self.handles.sync()
+        self.after_draw()
+
+    def _mark_labels(self):
+        """The labels on the model (the cheap part of draw_marks: also what follows a handle while it is dragged)."""
         items = []
         t = theme.tokens()
         if self.minmax.isChecked() and self.view.overlay_info.get("name") != "Object":      # (a grey object under flow tools has no values to label)
@@ -721,7 +1006,6 @@ class ResultsPanel(_Panel):
         for k, e in enumerate(self.line_ends[:2]):
             items.append({"point": e, "text": "AB"[k], "color": t["ink"]})
         self.view.set_labels(items)
-        self.after_draw()
 
     # ------------------------------------------------------------------ the Summary and Checks tabs
     def refresh(self, st):
@@ -752,6 +1036,8 @@ class ResultsPanel(_Panel):
         self._time_note()
         self.hide_air.setVisible(st["study"] == "cht_enclosure" and bool(infos))
         self._parts(st)
+        self._mirror_refresh(st)
+        self._vis_items(st)
         flow = st["study"] in ("external_aero", "cht_enclosure")
         self.tab_btns["flow"].setVisible(flow and bool(infos))
         if flow and infos:
@@ -820,6 +1106,304 @@ class ResultsPanel(_Panel):
         if st:
             self.refresh(st)
         return v
+
+    # ------------------------------------------------------------------ topology optimisation
+    def _topopt_check_card(self, lay, t):
+        """The stress and stiffness of the shape at the threshold, solved again with the Static structural solver; the button starts it."""
+        ck = t.get("check")
+        thr = self.engine.topopt_threshold()
+        if not ck:
+            lay.addWidget(self._wrapped("Stress not checked. A stiff shape can still be overstressed at a sharp corner."))
+            return
+        g = lambda v, nd=1: fmt_num(round(float(v), nd))      # noqa: E731
+        stale = abs((ck.get("threshold") or 0) - thr) > 1e-6
+        sf = ck.get("min_safety_factor")
+        lines = [f"Max von Mises stress {g(ck['max_von_mises_MPa'])} MPa" + (f", lowest safety factor {g(sf, 2)}" if sf else "") + f"; largest movement {g(ck['max_displacement_mm'], 4)} mm "
+                 f"(the solid part: {g(ck['solid_max_von_mises_MPa'])} MPa, {g(ck['solid_max_displacement_mm'], 4)} mm)."]
+        cx = ck.get("calculix")
+        if cx and cx.get("error"):
+            lines.append("CalculiX check: " + cx["error"])
+        elif cx:
+            lines.append(f"CalculiX (a separate program) gives a largest movement of {g(cx['max_displacement_mm'], 4)} mm and {g(cx['max_von_mises_MPa'])} MPa for the shape "
+                         f"(the static solver here: {g(ck['max_displacement_mm'], 4)} mm, {g(ck['max_von_mises_MPa'])} MPa); the shape moves {g(cx['movement_ratio_shape_over_solid'], 1)} times as much "
+                         f"as the solid part (the static solver: {g(cx['movement_ratio_static'], 1)} times).")
+        kq, ko = ck.get("stiffness_kept_quadratic"), ck.get("stiffness_kept_optimiser")
+        if kq and ko:
+            lines.append(f"Stiffness kept: {100 * kq:.0f} % with quadratic elements, {100 * ko:.0f} % as the optimiser predicted.")
+        sm, so = ck.get("max_displacement_mm") or 0.0, ck.get("solid_max_displacement_mm") or 0.0
+        if so > 0 and sm / so > 3.0:
+            lines.append(f"The largest movement anywhere is {sm / so:.0f} times the solid part's, much more than the loss of stiffness: 'stiffness kept' measures the work the load does, an average, "
+                         "while a slender region can move a lot. Look at the Deformation field.")
+        lines.append("Stress at the held faces and under the loads depends on the mesh (a point load has no finite stress): read the peaks there as indicative"
+                     + (f"; the unaveraged peak is {g(ck['peak_von_mises_unaveraged_MPa'])} MPa" if ck.get("peak_von_mises_unaveraged_MPa") else "") + ".")
+        if not ck.get("sweep"):
+            lines.append("Thin members come and go with the threshold: <b>Check at 30, 50 and 70 %</b> shows how much the answer moves.")
+        if ck.get("load_area_share", 1.0) < 0.95:
+            lines.append(f"Only {100 * ck['load_area_share']:.0f} % of the loaded faces is in this shape, so the force acts on that part: the stiffness above is not a like-for-like "
+                         "comparison with the solid part (it can even look stiffer). Lower the threshold to bring more of the loaded faces in.")
+        if ck.get("left_out_share", 0) > 0.001:
+            lines.append(f"{100 * ck['left_out_share']:.1f} % of the shape is in pieces not joined to a support; they carry nothing and were left out of the check.")
+        for w in ck.get("warnings") or []:
+            lines.append(w)
+        tone = "warn" if (sf is not None and sf < 1.5) or stale else "ok"
+        if sf is not None and sf < 1.0:
+            lines.insert(0, "⚠ The stress is above the yield strength somewhere: this shape would yield under the load.")
+        if stale:
+            lines.insert(0, f"Checked at a threshold of {100 * ck['threshold']:.0f} %; the slider is at {100 * thr:.0f} %. Press the button to check this one.")
+        lay.addWidget(wid(_note("<br>".join(lines), tone, True), "results.topopt.check.result"))
+        if ck.get("sweep"):
+            lay.addWidget(wid(_note(self._topopt_sweep_table(ck["sweep"]), "", True), "results.topopt.sweep.result"))
+
+    @staticmethod
+    def _topopt_sweep_table(rows) -> str:
+        """The checks at several thresholds side by side, then why a threshold has no numbers."""
+        g = lambda v, nd=1: "-" if v is None else fmt_num(round(float(v), nd))      # noqa: E731
+        pct = lambda v: "-" if v is None else f"{100 * v:.0f} %"                    # noqa: E731
+        cells = lambda tag, values: "<tr>" + "".join(f"<{tag} align='right'>{v}</{tag}>" for v in values) + "</tr>"     # noqa: E731
+        body = [cells("th", ("Threshold", "Stress<br>MPa", "Safety<br>factor", "Move<br>mm", "Stiffness<br>kept", "Loaded<br>area"))]
+        why = []
+        for r in rows:
+            if r.get("error"):
+                body.append(cells("td", (pct(r["threshold"]), "-", "-", "-", "-", "-")))
+                why.append(f"{pct(r['threshold'])}: not checked. {html.escape(r['error'])}")
+            else:
+                body.append(cells("td", (pct(r["threshold"]), g(r["max_von_mises_MPa"]), g(r.get("min_safety_factor"), 2), g(r["max_displacement_mm"], 4),
+                                         pct(r.get("stiffness_kept_quadratic")), pct(r.get("load_area_share")))))
+        return "<table width='100%' cellpadding='2'>" + "".join(body) + "</table>" + "".join(f"<p>{w}</p>" for w in why)
+
+    def _topopt_buttons(self, row):
+        """Check stress and stiffness (solves the shape again with the Static structural solver) and Save as STL, side by side under the headline."""
+        t = (self.engine.state().get("solve", {}).get("summary") or {}).get("topopt") or {}
+        btn = wid(QPushButton("Check stress and stiffness"), "results.topopt.check")
+        btn.setObjectName("ghostBorder" if t.get("check") else "primary")
+        btn.setToolTip("Solve the shape shown (at the threshold below) again with the quadratic elements of the Static structural study, with the same supports and loads: "
+                       "the stress, the safety factor, and how stiff it really is. A minute or less.")
+        btn.clicked.connect(self._topopt_check)
+        j = P_JOBS().latest(self.engine.pid, "check") if self.engine.pid else None
+        running = bool(j and j.status == "running" and (j.extra or {}).get("check_kind") == "shape check")
+        btn.setEnabled(not running)
+        if running:
+            btn.setText("Checking…")
+        self.topo_ccx = wid(QCheckBox("also with CalculiX"), "results.topopt.check.ccx")
+        self.topo_ccx.setToolTip("Also solve the shape and the solid part with CalculiX, a separate open-source program, and compare the answers: an independent check of the "
+                                 "analysis. It takes a few minutes more. Shown when CalculiX is installed (Solve step).")
+        try:
+            from ...solvers.calculix import installer as _ccx
+            self.topo_ccx.setVisible(bool(_ccx.detect().get("available")))
+        except Exception:  # noqa: BLE001
+            self.topo_ccx.setVisible(False)
+        sweep = wid(QPushButton("Check at 30, 50 and 70 %"), "results.topopt.sweep")
+        sweep.setObjectName("ghostBorder")
+        sweep.setToolTip("The same check at 30, 50 and 70 % (and at the slider's threshold), in one table. Takes a few times as long as one check. Without CalculiX.")
+        sweep.clicked.connect(self._topopt_check_sweep)
+        sweep.setEnabled(not running)
+        stl = wid(QPushButton("Save as STL…"), "results.topopt.stl")
+        stl.setObjectName("ghostBorder")
+        stl.setToolTip("Write the shape at the threshold below as a binary STL file (in millimetres) for CAD or 3D printing. The faces the optimiser made are smoothed; "
+                       "the part's own faces are left exactly as they are.")
+        stl.clicked.connect(self._topopt_stl_dialog)
+        step = wid(QPushButton("Save as STEP…"), "results.topopt.step")
+        step.setObjectName("ghostBorder")
+        step.setToolTip("Save the shape as a STEP file (mm). The file is large: one flat face for each triangle.")
+        step.clicked.connect(self._topopt_step_dialog)
+        keep = wid(QPushButton("Keep this shape…"), "results.topopt.keep")
+        keep.setObjectName("ghostBorder")
+        keep.setToolTip("Keep this shape in the next run (Setup, Keep shapes). The optimiser designs the rest around it.")
+        keep.clicked.connect(self._topopt_keep)
+        row.addWidget(btn)
+        row.addWidget(self.topo_ccx)
+        row.addWidget(sweep)
+        row.addWidget(stl)
+        row.addWidget(step)
+        row.addWidget(keep)
+
+    def _topopt_refine(self):
+        from ...gmsh_worker import PRESETS
+        pr = self.engine.project()
+        order = list(PRESETS)
+        cur = pr.data["mesh"].get("preset", "medium")
+        if cur not in order or order.index(cur) == len(order) - 1:
+            self.win.statusBar().showMessage("The mesh is on the finest preset. Use a larger smallest feature.", 8000)
+            return
+        try:
+            pr.set_mesh(preset=order[order.index(cur) + 1])
+            pr.set_settings(member_mm=0.0)
+            self.engine.changed.emit()
+            self.win.go("mesh")
+            self.win.statusBar().showMessage(f"Mesh preset set to {order[order.index(cur) + 1]}: generate the mesh, then find the shape again", 9000)
+        except Exception as e:  # noqa: BLE001
+            self._fail(e)
+
+    def _topopt_check(self):
+        try:
+            self.engine.project().topopt_check(self.engine.topopt_threshold(), cross_check=bool(self.topo_ccx.isVisible() and self.topo_ccx.isChecked()))
+            self.engine.changed.emit()
+        except Exception as e:  # noqa: BLE001
+            self._fail(e)
+
+    def _topopt_check_sweep(self):
+        try:
+            self.engine.project().topopt_check(self.engine.topopt_threshold(), sweep=True)
+            self.engine.changed.emit()
+        except Exception as e:  # noqa: BLE001
+            self._fail(e)
+
+    def _topopt_stl_dialog(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Save the shape as STL", f"{self.engine.pid}-shape.stl", "STL file (*.stl)")
+        if path:
+            try:
+                out = self.engine.topopt_export_stl(path)
+                self.win.statusBar().showMessage(f"Saved {out['triangles']:,} triangles to {path}", 9000)
+            except Exception as e:  # noqa: BLE001
+                self._fail(e)
+
+    def _topopt_step_dialog(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Save the shape as STEP", f"{self.engine.pid}-shape.step", "STEP file (*.step *.stp)")
+        if path:
+            try:
+                self.win.statusBar().showMessage("Writing the STEP file…", 4000)
+                out = self.engine.topopt_export_step(path)
+                self.win.statusBar().showMessage(f"Saved a solid with {out['faces']:,} faces to {path}", 9000)
+            except Exception as e:  # noqa: BLE001
+                self._fail(e)
+
+    def _topopt_keep(self):
+        try:
+            sh = self.engine.topopt_keep_shape("solid")
+            self.engine.changed.emit()
+            self.win.statusBar().showMessage(f"'{sh['name']}' is a shape to keep now (Setup, Keep shapes). Run again to design the rest around it.", 12000)
+        except Exception as e:  # noqa: BLE001
+            self._fail(e)
+
+    @staticmethod
+    def _wrapped(text):
+        lab = _muted(text)
+        lab.setWordWrap(True)
+        return lab
+
+    def _topopt_tiles(self, lay, st, s):
+        """The headline in plain words and the four numbers that matter: mass kept, stiffness kept, the smallest feature, how the run ended."""
+        t = s.get("topopt") or {}
+        if getattr(self, "_topo_pid", None) != self.engine.pid:           # (a density is shown by colour and is meant to be read as material: viridis, not the rainbow)
+            self._topo_pid = self.engine.pid
+            self.cmap.blockSignals(True)
+            self.cmap.setCurrentText("viridis")
+            self.cmap.blockSignals(False)
+            for box in (self.minmax,):                                     # (the lowest and highest density are labelled on the model by default: meaningless for a density)
+                box.blockSignals(True)
+                box.setChecked(False)
+                box.blockSignals(False)
+        g = lambda kg: fmt_num(round(kg * 1000, 1)) + " g"          # noqa: E731
+        kept, stiff = t.get("mass_fraction") or 0.0, t.get("stiffness_kept") or 0.0
+        lay.addWidget(wid(_note(f"A stiff shape: {100 * kept:.0f} % of the mass ({g(t.get('mass_kg_kept') or 0)} of {g(t.get('mass_kg_solid') or 0)}), "
+                                f"{100 * stiff:.0f} % of the stiffness (estimate). A concept: stress is not checked.",
+                                "warn" if (s.get("warnings") or []) else "ok"),
+                          "results.topopt.headline"))
+        holder = QWidget()                                                       # (wraps: three buttons side by side are wider than the dock)
+        row = FlowLayout(holder, 6, 4)
+        row.setContentsMargins(0, 0, 0, 0)
+        self._topopt_buttons(row)
+        lay.addWidget(holder)
+        self._topo_check_lay = QVBoxLayout()                                   # (rebuilt when the slider moves: the check belongs to one threshold)
+        self._topo_check_lay.setContentsMargins(0, 0, 0, 0)
+        lay.addLayout(self._topo_check_lay)
+        self._topopt_check_card(self._topo_check_lay, t)
+        notes = list(s.get("warnings") or [])
+        if notes:                                                           # (what looks odd, said before the numbers: not at the bottom of the page)
+            box = _item()
+            bv = QVBoxLayout(box)
+            bv.setContentsMargins(10, 8, 10, 8)
+            title = QLabel("⚠  Read before you rely on this shape")
+            title.setStyleSheet(f"font-weight: 600; color: {theme.tokens()['warn_text']};")
+            title.setWordWrap(True)
+            bv.addWidget(title)
+            for w_ in notes:
+                lab = QLabel("• " + w_)
+                lab.setWordWrap(True)
+                bv.addWidget(lab)
+            lay.addWidget(wid(box, "results.topopt.cautions"))
+            if any("cannot thin" in w_ or "read" in w_ and "stiffer" in w_ for w_ in notes):
+                fix = wid(QPushButton("Refine the mesh and run again"), "results.topopt.refine")
+                fix.setObjectName("ghostBorder")
+                fix.setToolTip("One finer mesh preset, the smallest feature size back on automatic: finer cells let the shape thin its walls and make the stiffness figure more exact. "
+                               "Takes you to the Mesh step; generating the mesh and running again are two more clicks.")
+                fix.clicked.connect(self._topopt_refine)
+                lay.addWidget(fix, 0, Qt.AlignLeft)
+        ratio = (t.get("radius_mm") or 0) / max(t.get("element_size_mm") or 1e-9, 1e-9)
+        end = ("settled" if t.get("converged") else "stopped by you: usable" if t.get("stopped") else "limit reached: may still change")
+        return [("Mass kept", f"{100 * kept:.0f}", "%", "", f"{g(t.get('mass_kg_kept') or 0)} of {g(t.get('mass_kg_solid') or 0)}", "Density"),
+                ("Stiffness kept", f"{100 * stiff:.0f}", "%", "", "of the solid part", "Strain energy density"),
+                ("Smallest feature", fmt_num(round(t.get("radius_mm") or 0, 1)), "mm", "ok" if ratio >= 4 else "warn", f"{ratio:.1f} mesh cells wide" + ("" if ratio >= 4 else ": a finer mesh is more exact"), None),
+                ("Iterations", str(t.get("iterations", "")), "", "ok" if t.get("converged") else "warn", end, None)]
+
+    def _topopt_extras(self, lay, st, s):
+        """Under the numbers: the threshold that decides which material is shown, what the colours mean, the history of the run, and what to do next."""
+        from ..charts import XYChart
+        t = s.get("topopt") or {}
+        lay.addWidget(_h("Show the shape"))
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Show material denser than"))
+        sl = wid(QSlider(Qt.Horizontal), "results.topopt.threshold")
+        sl.setRange(5, 95)
+        sl.setSingleStep(5)
+        sl.setValue(int(round(self.engine.topopt_threshold() * 100)))
+        sl.setToolTip("Every element has a density from 0 (empty) to 1 (solid). Elements below this value are left out of the picture. 50 % is the usual choice; "
+                      "a lower value shows more material and a higher one less.")
+        row.addWidget(sl, 1)
+        val = wid(QLabel(""), "results.topopt.threshold.value")
+        row.addWidget(val)
+        lay.addLayout(row)
+        shown = wid(_muted(""), "results.topopt.threshold.text")
+        shown.setWordWrap(True)
+        lay.addWidget(shown)
+
+        def update(v=None):
+            if v is not None:
+                self.engine.set_topopt_threshold(v / 100.0)
+                try:
+                    clear_layout(self._topo_check_lay)
+                    self._topopt_check_card(self._topo_check_lay, t)
+                except RuntimeError:
+                    pass
+            val.setText(f"{self.engine.topopt_threshold() * 100:.0f} %")
+            try:
+                sh = self.engine.topopt_shown()
+                shown.setText(f"Shown: {100 * sh['share']:.0f} % of the part's volume ({fmt_num(round(sh['kg'] * 1000, 1))} g). Target: {100 * (t.get('mass_target') or 0):.0f} %. "
+                              f"Sharp shape at 50 %: {100 * (t.get('mass_fraction_threshold') or 0):.0f} %.")
+            except Exception:  # noqa: BLE001
+                shown.setText("")
+            if v is not None:
+                self._display_changed()
+        sl.valueChanged.connect(update)
+        update()
+        if t.get("compliance") and t.get("compliance_solid"):          # (the number that papers print: loads times the displacement where they act)
+            lay.addWidget(wid(self._wrapped(f"Compliance: {t['compliance']:.5g} J (shape), {t['compliance_solid']:.5g} J (solid part). Lower is stiffer."), "results.topopt.compliance"))
+        lay.addWidget(self._wrapped(f"Colour is density: 0 empty, 1 solid. In between: undecided material ({100 * (t.get('grey_fraction') or 0):.0f} % here). "
+                                    "The shape is drawn with its surface smoothed."))
+        hist = t.get("history") or []
+        if hist:
+            lay.addWidget(_h("Stiffness and mass during the run"))
+            ch = XYChart()
+            ch.setMinimumHeight(170)
+            c_full = t.get("compliance_solid")
+            ch.set_data([{"name": "Stiffness kept (%)", "x": [h["iteration"] for h in hist], "y": [100.0 * c_full / h["compliance"] if h["compliance"] > 0 else float("nan") for h in hist]},
+                         {"name": "Mass (%)", "x": [h["iteration"] for h in hist], "y": [100.0 * h["mass_fraction"] for h in hist]},
+                         {"name": "Sharpness (%)", "x": [h["iteration"] for h in hist], "y": [100.0 * (1 - h["grey"]) for h in hist]}],
+                        xunit="iteration", yunit="%", ylim=(0, 105), legend=True)
+            lay.addWidget(wid(ch, "results.topopt.chart"))
+        gap = t.get("linear_vs_quadratic")
+        if gap is not None:
+            lay.addWidget(self._wrapped(f"Linear elements read {abs(gap) * 100:.0f} % {'stiffer' if gap < 0 else 'softer'} than quadratic ones (Static structural). "
+                                 "Stiffness kept compares like with like: most of the error cancels."))
+        ks = t.get("kept_solid") or []
+        if ks:
+            lay.addWidget(self._wrapped("Kept solid: " + ", ".join(f"{k['name']} ({100 * k['share']:.0f} %)" for k in ks) + "."))
+        lay.addWidget(_h("What to do next"))
+        lay.addWidget(wid(_note("• A concept shape, not a finished part. Stiffest for the one load case you gave.<br>"
+                                "1. Press <b>Check stress and stiffness</b>.<br>"
+                                "2. Change the slider, the smallest feature or the mass to keep.<br>"
+                                "3. Save the shape (STL or STEP) and rebuild it in CAD. Check it in a Static structural study.", "", True),
+                          "results.topopt.next"))
 
     def _tiles(self, lay, tiles):
         grid = QWidget()
@@ -905,9 +1489,11 @@ class ResultsPanel(_Panel):
             return
         if c.get("converged"):
             lay.addWidget(wid(_note(f"✓  Converged after {c.get('iterations', 0):,} iterations. {c.get('note') or ''}", "ok"), "results.convergence"))
+        elif (c.get("monitor") or {}).get("auto_stop_tol_pct") == 0 and not c.get("residuals_converged"):
+            lay.addWidget(wid(_note(f"Ran to the iteration limit ({c.get('iterations', 0):,}) because 'Stop when forces settle' is 0: never reported as converged. "
+                                    "Judge the numbers by the residuals below.", "warn"), "results.convergence"))
         else:
-            lay.addWidget(wid(_note(f"Not converged after {c.get('iterations', 0):,} iterations: preliminary numbers. Continue the run in step 4 "
-                                    "(Solve) for settled numbers.", "warn"), "results.convergence"))
+            lay.addWidget(wid(_note(f"Not converged after {c.get('iterations', 0):,} iterations: preliminary numbers. Continue the run in Solve.", "warn"), "results.convergence"))
         h = c.get("history")
         if h and h.get("iters"):
             ch = XYChart(120, "Solver residuals", "Solver residuals against the iteration (logarithmic): they fall as the solution settles")
@@ -951,6 +1537,10 @@ class ResultsPanel(_Panel):
         if (st.get("solve") or {}).get("note"):
             lay.addWidget(_note((st.get("solve") or {})["note"], "warn"))
         self._convergence(lay, st, s.get("convergence"))
+        if st.get("benchmark") and (st.get("solve") or {}).get("status") == "done":      # a literature benchmark example: the result next to the published value
+            card = benchmarkui.result_card(self.engine.project())
+            if card is not None:
+                lay.addWidget(card)
         self._history(lay, st, s)
         preset = (st.get("mesh") or {}).get("preset")
         if study not in SOLID_STUDIES and preset in ("quick", "coarse"):
@@ -961,7 +1551,9 @@ class ResultsPanel(_Panel):
             lay.addWidget(wid(_note(f"{'Quick-look' if preset == 'quick' else 'Coarse'} mesh: indicative only. {measured}", "warn"), "results.coarse_note"))
         tiles, extra = [], []
         lim = self.tlimit()
-        if "max_von_mises_MPa" in s:
+        if study == "topology_optimization":
+            tiles = self._topopt_tiles(lay, st, s)
+        elif "max_von_mises_MPa" in s:
             sf = s.get("min_safety_factor")
             tiles = [("Max von Mises stress", f"{s['max_von_mises_MPa']:.1f}", "MPa", "", "", "Von Mises stress"),
                      ("Max deformation", fmt_num(round(s.get("max_displacement_mm", 0), 4)), "mm", "", "", "Total deformation")]
@@ -975,7 +1567,7 @@ class ResultsPanel(_Panel):
             tr = s.get("transient")
             if tr:
                 lay.addWidget(_muted(f"Transient: {exports.fmt_time(tr['end_time_s'])} in {tr['steps']} steps of {exports.fmt_time(tr['time_step_s'])}. "
-                                     "The numbers below are at the end time" + (f"; the highest temperature at any time was {_f(tr['T_max_any_time'])} °C"
+                                     "The numbers are at the end time" + (f"; highest temperature at any time: {_f(tr['T_max_any_time'])} °C"
                                                                                   if tr.get("T_max_any_time", 0) > s["T_max"] + 0.05 else "") + "."))
             tiles = [("Max temperature", fmt_num(round(s["T_max"], 1)), "°C", "" if lim is None else ("bad" if s["T_max"] > lim else "ok"),
                       "" if lim is None else f"{'over' if s['T_max'] > lim else 'under'} the {lim:g} °C limit", "Temperature"),
@@ -1035,7 +1627,7 @@ class ResultsPanel(_Panel):
                      ("Thermal resistance", f"{s['thermal_resistance_K_per_W']:.2f}" if s.get("thermal_resistance_K_per_W") is not None else "-", "K/W", "",
                       "hottest part above the inlet air, per watt", None)]
             if s.get("natural"):
-                tiles += [("Max air speed", _f(s.get("velocity_max"), 2), "m/s", "", "", "Velocity"), ("Room", _f(s.get("room_T")), "°C", "", "", None)]
+                tiles += [("Max air speed", _f(s.get("velocity_max"), 3), "m/s", "", "", "Velocity"), ("Room", _f(s.get("room_T")), "°C", "", "", None)]
             else:
                 imb = abs(s.get("energy_imbalance_percent") or 0)
                 tiles += [("Air leaves at", _f(round(s.get("outlet_T_mixed", s.get("outlet_T_area_avg")) or 0, 1)), "°C", "", f"it came in at {s.get('inlet_T', 0):g} °C", None),
@@ -1048,6 +1640,8 @@ class ResultsPanel(_Panel):
                 if isinstance(val, (int, float)) and not isinstance(val, bool):
                     tiles.append((k.replace("_", " ").capitalize(), fmt_num(val), "", "", "", None))
         self._tiles(lay, tiles)
+        if study == "topology_optimization":
+            self._topopt_extras(lay, st, s)
         # ---- what each study adds under its tiles
         if study == "vibration_modal" or (study != "aeroelastic_flutter" and s.get("modes")):
             self._modal(lay, s)
@@ -1087,6 +1681,10 @@ class ResultsPanel(_Panel):
             lay.addWidget(_h("Parts"))
             self._temp_bars(lay, [{"label": b.get("label") or k, "T_max": b["T_max"], "heat_W": b.get("heat_W")} for k, b in s["solids"].items()],
                             s.get("room_T") if s.get("natural") else s.get("inlet_T", 0))
+            for k, b in s["solids"].items():                      # (what each part gives to the air, or takes from it: the only heat flow of a cavity with walls at two temperatures)
+                q = b.get("heat_to_air_W")
+                if q is not None and abs(q) > 0:
+                    lay.addWidget(wid(_muted(f"{b.get('label') or k}: {abs(q):.6g} W {'into the air' if q > 0 else 'taken from the air'}"), f"results.part_heat.{k}"))
             lay.addWidget(_h("Where the heat goes" + (" (no fan)" if s.get("natural") else "")))
             if s.get("natural"):
                 parts = [{"label": "Warm air rising out of the openings", "v": s.get("heat_carried_by_air_W") or 0}]
@@ -1107,6 +1705,8 @@ class ResultsPanel(_Panel):
                                     "warn" if abs(cc.get("difference_percent") or 0) > (cc.get("expected_band_percent") or 25) else ""))
         if study == "external_aero":
             self._aero(lay, s)
+            from .results_walls import add_wall_card
+            add_wall_card(self, lay)                          # (the layers per wall and the y+ of the result)
         # loads and reactions
         if "applied_force_N" in s:
             lay.addWidget(_muted("Load " + " / ".join(fmt_num(round(x, 3)) for x in s["applied_force_N"]) + " N, reaction "
@@ -1118,11 +1718,11 @@ class ResultsPanel(_Panel):
                 for i, (k, r) in enumerate(sup):
                     mag = float(np.linalg.norm(r))
                     lay.addWidget(wid(SignedBar(k, " / ".join(_f(x) for x in r) + f" N (|F| {_f(mag)} N)", mag / top), f"results.support.{i}"))
-                lay.addWidget(_muted("The force each support takes (x / y / z); the bar is its size against the largest."))
+                lay.addWidget(_muted("Force on each support (x / y / z). The bar compares it with the largest."))
         if study == "static_structural":
             self._animate_box(lay, "Animate deformation")
         # cautions
-        warns = list(s.get("warnings") or [])
+        warns = [] if study == "topology_optimization" else list(s.get("warnings") or [])
         if s.get("warning_stale"):
             warns.append(s["warning_stale"])
         if warns:
@@ -1345,7 +1945,7 @@ class ResultsPanel(_Panel):
             lab.setStyleSheet(f"color: {theme.tokens()['ok_text']};")
             lay.addWidget(lab)
         lay.addWidget(_h("Mesh sensitivity"))
-        lay.addWidget(_muted("Solves the study again on a finer mesh (in a copy) and compares the key results: how much they still change with the mesh."))
+        lay.addWidget(_muted("Solves again on a finer mesh (in a copy) and compares the key results."))
         mc = st.get("mesh_check")
         if mc and mc.get("rows"):
             lay.addWidget(wid(QLabel(f"<b>{mc.get('from')} → {mc.get('to')}" + (f" → {mc['to2']}" if mc.get("to2") else "") + "</b>"), "results.meshcheck.levels"))

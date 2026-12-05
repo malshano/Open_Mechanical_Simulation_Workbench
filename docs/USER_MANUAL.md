@@ -1,7 +1,7 @@
 ---
 title: Mechanical Simulation Workbench - User Manual
 audience: engineers who use the workbench (not people who change its code; for that read TECHNICAL_MANUAL.md)
-product_version: 0.4.0b5
+product_version: 0.4.0
 document_version: 2
 format: Markdown, one topic per section, UI labels in **bold**, file names and commands in `code`
 how_to_use_this_file_with_an_llm: >
@@ -18,7 +18,7 @@ how_to_use_this_file_with_an_llm: >
 | What it is | A desktop application: import CAD, mark faces, mesh, solve, look at results. Like Ansys Workbench, but small. |
 | Runs where | On your own computer, in its own window. Nothing is uploaded. |
 | Input | STEP (preferred), STL or OBJ files. |
-| Studies | Heat transfer in solids, Static structural, Vibration (modal), Electronics cooling (CFD), External aerodynamics (CFD). |
+| Studies | Heat transfer in solids, Static structural, Topology optimisation, Vibration (modal), Electronics cooling (CFD), External aerodynamics (CFD). |
 | Solvers | Built-in finite-element solvers (no install) and OpenFOAM (installed automatically on Windows). |
 | Workflow | **Geometry -> Setup -> Mesh -> Solve -> Results** (the five steps along the top bar). |
 | Assistant | A Claude chat panel on the right can do the setup for you. It needs a Claude login. |
@@ -37,6 +37,41 @@ Terms used in this manual:
 | Moving zone | A cylinder of air that turns with a propeller, fan or wheel. |
 | Transient | A run that follows time. Its results have a time slider. |
 | Steady | A run that looks for one final state. |
+
+---
+
+## Validation: results against published results
+
+Each study type has a test against a published result. A script operated the application with real mouse clicks and typed values. The tests are also examples in the application.
+
+**Use an example.** On the start page, select **Literature benchmarks** on a study card. The example loads the model and all settings. Select **Generate mesh**. Then select **Run the simulation**. The Results page shows your result next to the published value.
+
+Error = (result - reference) / reference. A positive error means that the result is too high.
+
+| Study | Test | Reference | Error |
+|---|---|---|---|
+| Static structural | Cantilever beam, tip deflection | 1.5268 mm, Timoshenko beam theory | -0.28 % |
+| | Cantilever beam, bending stress | 90.33 MPa | -0.03 % |
+| | Plate with a hole, stress concentration | 2.5065, Peterson / Roark | +0.9 % |
+| Vibration | Clamped bar, first bending mode | 104.4 Hz, Blevins | +0.15 % |
+| Heat conduction | Fin, heat flow | 5.551 W, Incropera | -0.02 % |
+| | Wall that cools, temperature | Heisler series, Incropera | 0.04 % of 180 K |
+| Topology optimisation | Half MBB beam 150 x 50, compliance | 191.49, [Andreassen et al. 2011](https://doi.org/10.1007/s00158-010-0594-7) | -0.13 % (about +5 % with the same load) |
+| Electronics cooling | Heated cavity, Nusselt number, Ra 10^3 | 1.118, [de Vahl Davis 1983](https://doi.org/10.1002/fld.1650030305) | +0.4 to +1.4 % |
+| | Ra 10^4 | 2.243 | -4.3 to +0.1 % |
+| | Ra 10^5 | 4.519 | +7.4 to +8.6 % |
+| External aerodynamics | Flat plate, friction coefficient | 0.002985, Blasius / Schlichting | -1.9 % and +3.1 % |
+| | Cylinder, drag coefficient, Re 40 | 1.522, [Dennis and Chang 1970](https://doi.org/10.1017/S0022112070001428) | +6.5 to +7.6 % |
+| | | 1.498, [Fornberg 1980](https://doi.org/10.1017/S0022112080000419) | +8.3 to +9.3 % |
+| Flutter | Coming soon | | |
+
+Notes:
+
+- Three results are not good: the cavity at Ra 10^5, the cylinder drag, and the topology result. The cause is not known.
+- Fornberg gives the better reference for the cylinder. The Dennis and Chang values are a few percent higher.
+- Some reference values were checked against the original paper. Some were checked only against other papers. `docs/benchmarks/REFERENCES.md` shows which.
+- Do not use an example result after you change the problem. The comparison is for the original problem only.
+- Full results, limits, and grades: `docs/benchmarks/index.html`.
 
 ---
 
@@ -185,11 +220,14 @@ the library: two tabs, *Solids (parts)* and *Fluids (liquids and gases)*, with t
 |---|---|---|
 | Heat transfer in solids | Fixed temperature, Convection, Radiation + convection, Natural convection + radiation (still air), Heat flux, Heat load | Insulated |
 | Static structural | Fixed support, Frictionless support, Displacement, Force, Pressure | Free |
+| Topology optimisation | Fixed support, Frictionless support, Force, Pressure, Keep solid (and symmetry planes) | Free |
 | Vibration (modal) | Fixed support, Added mass | Free |
 | Electronics cooling (CFD) | Velocity inlet, Pressure outlet, Slip wall, Wall with fixed temperature, Wall with convection | Adiabatic wall (air box sides: slip) |
 | External aerodynamics (CFD) | Wall, Slip wall, Symmetry, Moving wall | Wall (no-slip) |
 
 Heat sources are set on parts (body settings), not on faces, in the heat and cooling studies.
+
+To put a condition on part of a face, draw a **face patch** on it first (section "Face patches" below). The tool is the same in every study in this table.
 
 ### 5.3 Settings per study
 
@@ -197,6 +235,7 @@ Heat sources are set on parts (body settings), not on faces, in the heat and coo
 |---|---|
 | Heat transfer in solids | Analysis (steady/transient), End time, Time step, Start temperature, Number of saved frames |
 | Static structural | Gravity |
+| Topology optimisation | Mass to keep, Smallest feature size, Most iterations, Extra solid layers round supports and loads (and per part: In the design space / keep solid) |
 | Vibration (modal) | Number of modes, Excitation frequency range (modes within 15 % of the range are flagged) |
 | Electronics cooling | Air flow (forced/natural), Room temperature, Radiation between surfaces, Emissivity, Fluid, Flow model, Contact resistance, Gravity, Analysis, End time, Time step, Iterations, CPU cores |
 | External aerodynamics | Fluid, Flow model, Flow speed (m/s, below about 100), Forward axis, Up axis, Pitch angle (nose down +), Sideslip angle, Vehicle mass, Rotor drag coefficient k, Auto trim, Moment point offsets, Reference area, Reference length, Turbulence intensity, Analysis, End time, Time step, Iterations, CPU cores |
@@ -251,6 +290,21 @@ Heat sources are set on parts (body settings), not on faces, in the heat and coo
      and their first-layer y+ (5 or less, or 30 or more), the non-orthogonality and skewness of the mesh the solver runs, and the poorest cell. ✓ is ok, ⚠ is to look at, ✗ failed; each
      ⚠ and ✗ says what to change. The limits are practical targets (the research grids ask for much more); the reasons are in `docs/MESHING_GUIDE.md`.
    - The assistant has the same tools (`mesh_advice`, `mesh_apply_recipe`).
+
+6b. **Memory budget and the estimate** (every study, tetrahedral mesh; under the advanced options, above **Generate mesh**): how many cells and how much memory the mesh will need, before you make it.
+   - The line **About 1.2 million cells (0.8 to 1.7 million), about 3.4 GB of memory (range 2.5 to 4.6 GB)** is worked out from the sizes the mesher will use (the cells at the walls, thin parts, part sizings,
+     refinement regions, rotors, the near field and wake of smart sizing, the growth and the far field). It is not a mesh: it takes a second or two and follows every change of the settings. The range is
+     how far the estimate was from the real mesh in our measurements (cells: up to 50 %, 19 % on average); it is not a guarantee. The line under it says how much of the memory is the mesh job (about 0.8 GB for Python and Gmsh,
+     plus about 0.5 kB a cell) and how much the run needs (flow studies: about 4.2 kB a cell, from earlier runs). The bar shows the estimate (the pale part is the range) against the **budget** (the dark mark)
+     and the memory that is free now (the length of the bar); it turns orange over the budget and red over the free memory.
+   - **Memory budget**: **Off** (the default: nothing changes), **MB** (the most the mesh and the run may need) or **% of free memory** (counted when you press Generate mesh, so closing other programs gives a finer mesh).
+     With a budget on and an estimate above it, the mesher **coarsens the bulk**: the far field, the cells away from the body (and the near field and wake of smart sizing) and the growth (at most 1.45). It keeps the
+     cells at the walls, thin parts, part sizings, sharp edges and the refinement regions you drew. The card says what it did ("Coarsened the far field from 1630 mm to 3260 mm ... to fit 4.0 GB: about 800,000 cells"),
+     lists the changes, and **Switch the budget off** puts everything back (your own sizes are never changed: the budget only acts when the mesh is made).
+   - **Refused**: when even the coarsest bulk does not fit, Generate mesh does not start and the card (and the message) says what the smallest mesh is ("... the smallest it can reach is about 410,000 cells and about 1.9 GB ...") and what to do:
+     raise the budget to at least that, choose the resolution that fits (it is named when there is one), or switch the budget off.
+   - Not estimated: the hex-dominant mesh (the card says why), the narrow air gaps of a finned heat sink (can make the estimate a little low), and the run of finite element studies (only the mesh job is shown).
+   - The assistant and scripts: `mesh_estimate`, `set_memory_budget` (`mesh.estimate`, `mesh.budget` for the window controls; `GET /mesh/estimate`, `POST /mesh/budget`).
 7. **Mesh type** (external aerodynamics): **Tetrahedral** (the default, made by Gmsh) or **Hex-dominant** (made by OpenFOAM's snappyHexMesh). The hex-dominant mesh is mostly hexahedral cells that change size in octree steps, with a finer wake behind the body and wall layers made together with it. It usually has fewer, more orthogonal cells for the same wall resolution. It takes about a minute per 100,000 cells and needs OpenFOAM.
    - It is for **a body in the automatic box of air**, with its wall faces as the only boundary conditions. **Rotors, moving zones, symmetry planes and a custom air volume need the tetrahedral mesh**; the button explains which one stops it.
    - The preset, *Near-wall size*, *Face sizing* (thin faces get finer cells), *Refinement regions* and the *Wall layers* settings work as for the tetrahedral mesh.
@@ -264,19 +318,39 @@ Heat sources are set on parts (body settings), not on faces, in the heat and coo
 1. Click **Run**. Built-in studies take seconds to minutes. OpenFOAM studies take minutes to many hours.
 2. Steady OpenFOAM runs stop automatically when the key results (hottest temperature / forces) no longer change. You can continue a run for more iterations. A transient run that was stopped before its end time (Cancel, or the workbench or computer stopped) shows **Resume** on the Solve step: it carries on from the last time the solver saved, with the same split case, to the end time.
 3. **CPU cores**: *Auto* uses all physical cores for large meshes (about one core per 20,000 cells), or choose a number. The mesh is split, solved in parallel, and joined again automatically. The join step now runs several processes at once for transient results.
-4. Cancel a run with **Cancel** in the status bar. A cancelled run is marked interrupted. **Stop and keep results** ends a run cleanly and keeps what exists.
+4. Cancel a run with **Cancel** in the status bar. A cancelled run is marked interrupted. **Stop and save results** ends a run cleanly and keeps what exists.
 5. **Advanced (OpenFOAM)**: convection scheme, non-orthogonal correctors, relaxation, PIMPLE outer correctors, Courant number, solver tolerances. **Case files** lists every OpenFOAM file of the case; edit one and your version replaces the generated file on every run until you revert it. Entries that make OpenFOAM run code or programs (`#codeStream`, `#calc`, `coded` conditions and function objects, `systemCall`, libraries given by path, `#include` of files outside the case) are refused: a study you receive from someone else could otherwise run programs on your computer. To use them, run the case by hand outside the workbench.
 6. **Start from** (external aerodynamics): *Uniform flow*, or the latest solution of another study of the same geometry. Use it to start a transient sliding-mesh run from a converged steady MRF run of the same propeller: the slipstream is already there, so one or two revolutions are enough instead of several. It also helps a steady run at a new speed started from a neighbouring speed. The cells are paired by position; on the same mesh the copy is exact.
+   **From a converged MRF run to a sliding-mesh run in one step:** when a steady MRF run has converged, the Solve step shows **Make the sliding-mesh study**.
+   - It makes a new study: the same parts, mesh and setup; the MRF zones turn into sliding zones; Analysis is transient; the end time is two revolutions.
+   - The new study opens on the Solve step with **Start from** set to the MRF study. Check the setup, then press **Run**.
+   - The MRF study is not changed. The button appears only after a converged steady run with an MRF zone; before that, continue the run until it converges.
+   - Claude does the same with the `sliding_from_mrf` tool (then `run_simulation` with `init_from`), and the control API with `solve.sliding_from_mrf`.
 7. **Write OpenFOAM case only** / download .zip exports the case so it can be run elsewhere (`./Allrun`).
 8. Time needed for transient flow runs: the run-time estimate of the Solve panel is unreliable for sliding-mesh runs. Judge from the **Solver log**: time reached, Courant number, step count.
 
 Transient settings: set **Analysis** to transient, give the **End time**. The time step is automatic (heat: end time / 200; flow: Courant number about 1) or fixed. All loads switch on at t = 0. Results get a time slider, a play button and a plot over time. With a **sliding-mesh** rotating zone, the Setup step shows a **Suggested end time** under the settings, with a **Use it** button: the longest of 5 revolutions of the fastest zone, 2 revolutions of the slowest zone and 3 flow-through times of the model (its length along the flow / the flow speed; none when the air is still), rounded up to two figures. It also tells you how many time steps that is (one step is 0.5° of the fastest zone, 720 per revolution) and warns when your own end time is more than three times longer. It is a starting point for a first transient run from uniform flow; a run started from a converged steady one needs fewer revolutions.
 
+**Stop when forces settle (steady flow studies).** A steady run does not always use all of **Max iterations**. From iteration 500 on it stops when the 100-iteration average of the total force (and moment) has changed by less than this share of the total load between two successive 100-iteration windows (default 0.2 %) and the friction (viscous) force has also settled (its change below 5 times that share of the friction force itself, so a friction force that still drifts keeps the run going even when the total looks steady). The Results step names the share. The field is in the **Setup** step (settings) and next to **Max iterations** in the **Solve** step; the two stay in step. Allowed values are 0 to 10. Lower it (0.02 %) when you compare small differences between meshes or designs. A run whose friction force fluctuates strongly and slowly (for example shedding vortices) may not stop early and then goes to **Max iterations**. **0 = never stop early**: the run goes to **Max iterations**, and by design such a run is never reported as converged (Results: 'Ran to the iteration limit ... never reported as converged'; the hand-calculation check is skipped and a trim note says the run is not converged). Judge it from the solver residuals in Results; the force at every iteration is in the case folder (`postProcessing/forces/0/force.dat`). A steady run has no force-against-time plot (only transient runs do). The rule is first applied at iteration 500, so a case that converges more slowly than that is not covered by the checks made for it (one laminar plate). Changing the setting does not make an old run stale.
+
 **Time limit (flow studies).** The setting **Time limit** (hours, 0 = none) stops a run that takes longer: the solver writes its current solution and the results are kept, and the convergence note says that the limit ended the run. The hours count from the start of the run, so they include the mesh split before the solver starts (25-40 minutes for 3.6 million cells). A run whose solution blows up (turbulence values above 1e9, or the continuity errors growing) is stopped at once with a hint, instead of running to the end on garbage. While it runs, the Solution step shows the newest residual of every field, the residual chart and the solver's last lines. Afterwards the saved times are joined and read by several processes at once, as many as the memory of the computer allows.
 
-**Smooth videos (sliding-mesh runs).** The video can only be as smooth as the saved times are close in blade turn. The setting **Saved frame every** (degrees, default 8, expert) saves a time every that many degrees of turn of the fastest zone (a whole number of time steps; the end time is rounded to a saved time), so the blades, the vortex surfaces and the field of every picture are from the same instant. Set it to 0 to use **Saved time points** instead. Each saved time takes about 150 bytes per cell (3.6 million cells: 0.5 GB), and the setup checks show the number of saved times and the disk they take, with a warning (more than half the free space) or an error (more than 90 %). If the results of a finished run are saved too far apart (more than 12° of turn), the Results step says so and suggests the save interval; the Solve step then offers **Continue the run** to one more turn of the fastest zone, saving every 'Saved frame every' degrees, and keeps the times saved before. The MP4 button makes one picture per saved time whenever vortex surfaces or the volume are shown (they cannot turn with the blades); the in-between pictures (2× to 8×) are for views that follow the blades, such as the plain surface.
+**When a saved time cannot be joined (flow studies, parallel runs).** The saved times of a parallel run are joined one by one, the newest first. If one of them is damaged (for example a file that was only half written when the run was stopped), the workbench leaves that time out, joins all the others and names it: a warning in the results ("The saved time 0.015 s could not be joined ... reconstructPar could not read 0.015/meshPhi (line 2068449)") and a line in the solver log. Nothing is deleted: the pieces of the damaged time are moved to `case/unjoined/<time>/processorN`, where the file can be repaired by hand. If no time at all can be joined, the run is shown as failed with the real cause (the file that could not be read), not as a divergence. A run is only called a divergence when the solver itself crashed with a floating point exception.
 
-**Only open studies you trust.** A study folder is data the workbench reads, including its results file (`results/result.npz`, which uses Python's pickle format for a few lists). Open folders from people you do not know only after checking them.
+**Load results from case.** On the Solve step, **Load results from case** joins the saved times that are still in the case folder (`case/processor*`) and loads them as the results, without starting the solver. Use it after a run was stopped, failed or its results could not be loaded. It leaves the pieces in place, so the run can still be resumed. It never hands back an older time without saying so: if the newest saved time in the case folder could not be loaded, the results carry a warning that names it and the time they are from. Joining the saved times is done by OpenFOAM, so the button is greyed out (with the reason in its tooltip) while OpenFOAM is not installed and there are times left to join; the Solve step says how many. Before you run again, the Solve step also says how many saved times exist only as pieces, and how many were set aside in `case/unjoined/` after a failed join: a new run deletes the old case, including them.
+
+**Changing a setting and changing it back.** A stopped or finished run can only be carried on while the setup still matches the case it was made from. The study remembers that setup when the case is written and compares against it: a setting that is changed and then set back to the same value leaves **Resume** and the results available. When something really differs, the Solve step shows one note at the top of the step, for example "The setup changed since the last run (Flow speed: 30.0 to 45.0 m/s; Advanced OpenFOAM settings). Change it back to carry on the old run, or run again (that replaces the old case)." (the same sentence is the refusal when you try to resume anyway). Below it, one short line says how many saved times are not loaded yet or were set aside, and how to load them. The note is ordered by what to do: the old run first, then the saved times, then the mesh and setup items. The end time, the save settings (**Frames to save**, **Saved frame every**), the iteration count, the number of cores and the time limit do not count as changes. A resumed transient run carries on to the end time that is set at that moment (it must be later than the last saved time) and keeps it exactly: the remaining time is split into a whole number of saves, so the last one falls on the end time. The save interval you ask for is used when it divides the remaining time; otherwise the nearest one that does is used, and the job message says which ("2 more saves every 0.025 s, fitted from 0.02 s so that the last one falls on the end time 0.2 s"). The **End time** setting is not changed by a resume.
+
+**A study run by an older version of the workbench** kept no record of what its case was made from, so it cannot tell whether the setup changed. If it is locked, the Solve step says so and offers **Load results from case** (when OpenFOAM can join the saved times), running again, or the button **The setup matches the case folder: use it**. That button is for when you know nothing was changed. The workbench first compares the setup with what the case folder records about itself: steady or transient, kind of study, flow speed and direction, fluid, number of cells of the mesh, rotors, moving zones and their speeds, symmetry planes. If any of them differs it refuses and names it ("the case was made for a flow speed of 30 m/s but the setup says 60 m/s"). If nothing differs it still asks "Use the setup anyway?" (the answer is No by default) and says in plain words that results would be worked out with today's settings. It cannot check the other settings, so a wrong confirmation is possible: for that reason every result of an adopted study (reloaded, loaded from the case, or from a resume) carries a warning saying so, until the study is run again from the start. A resume still runs the case exactly as it is on disk, so confirming cannot damage it.
+
+**Smooth videos (sliding-mesh runs).** The video can only be as smooth as the saved times are close in blade turn. The setting **Saved frame every** (degrees, default 8, expert) saves a time every that many degrees of turn of the fastest zone (a whole number of time steps; the end time is rounded to a saved time), so the blades, the vortex surfaces and the field of every picture are from the same instant. Set it to 0 to use **Frames to save** instead. Each saved time takes about 150 bytes per cell (3.6 million cells: 0.5 GB), and the setup checks show the number of saved times and the disk they take, with a warning (more than half the free space) or an error (more than 90 %). If the results of a finished run are saved too far apart (more than 12° of turn), the Results step says so and suggests the save interval; the Solve step then offers **Continue the run** to one more turn of the fastest zone, saving every 'Saved frame every' degrees, and keeps the times saved before. The MP4 button makes one picture per saved time whenever vortex surfaces or the volume are shown (they cannot turn with the blades); the in-between pictures (2× to 8×) are for views that follow the blades, such as the plain surface.
+
+**Only open studies you trust.** A study from someone else (a zip, or a folder you add with **Open a saved study...**) is data from them:
+- Its saved results can be looked at. Results files are read as plain data, never run.
+- Its old solver case is **not** carried on: **Continue**, extending a transient run and **Load results from case** are refused, with a message. The case was not written by this workbench, and these steps start OpenFOAM programs on its files.
+- **Run** the simulation again to use the study: that writes a new case, which is checked. Then **Continue** works again.
+- A copy made with **Save as** (with the case) stays marked. Your own studies are not marked.
+- The Claude terminal's `/ask` runs outside the study folder, so a study cannot start commands through its `.claude` settings. The **Claude Code** button does open Claude Code in the study folder: use it only for studies you trust.
 
 **Claude Code in the study's folder.** Every study folder gets a `CLAUDE.md` (what the study is, where its files are, how to work in it) and a `.mcp.json` that registers the workbench's tools (`simwb`). The **Claude Code** button in the assistant's header opens Claude Code in a terminal window in that folder, so it knows the study and can drive it through the running workbench (approve the `simwb` server when it asks). The built-in assistant is told the folder too, and asks you where to save before it creates a study. Your own notes go in `CLAUDE.local.md` (the generated files are rewritten when the study is opened).
 
@@ -300,9 +374,16 @@ The panel is split into four tabs; the 3D view is the same in all of them.
 | Tab | What it holds |
 |---|---|
 | **Summary** | The numbers of the study as tiles with a verdict (green / amber / red edge: safety factor, margin to an allowed temperature, a mode in the excitation range, heat balance) and a **show on model** link under the key values. Bars compare the parts (stress as a share of the yield strength, temperatures on one scale, forces and moments from a zero line); a stacked bar shows where the heat goes; the vibration study draws its natural frequencies as stems (height = share of the mass moving in the main direction, colour = direction, red band = excitation range, click a stem to show the mode); a flow study draws the solver residuals. Type an **Allowed temperature** to see the margin of every part (kept per study). Warnings are listed under the numbers. |
-| **Display** | **Field**, **Colours** (colour map: turbo, viridis, plasma, inferno, cool-warm, rainbow, grayscale; reverse; flat colour bands; the range), the **distribution** of the field over the drawn surface (drag over it to set the colour range, double-click for automatic), **Model** (opacity, min / max labels, mirrored half), **Deformation** and the contour planes, vortex surfaces, volume, arrows and particles of a flow. |
+| **Display** | **Field**, **Colours** (colour map: turbo, viridis, plasma, inferno, cool-warm, rainbow, grayscale; reverse; flat colour bands; the range), the **distribution** of the field over the drawn surface (drag over it to set the colour range, double-click for automatic), **Model** (opacity, min / max labels, the whole model from a symmetry plane), **Deformation** and the contour planes, vortex surfaces, volume, arrows and particles of a flow. |
 | **Probe** | A **line plot**: the field along a straight line between two points you click on the model (or from the lowest to the highest value); move over the plot to see the point on the model; **Copy data** puts the table on the clipboard. The values pinned with **Probe** are listed here. |
 | **Checks** | The mesh-sensitivity check, the flow-model comparison, the comparison with the previous run and the model assumptions. |
+
+**Wall layers and y+** (Summary tab of a flow study, under the forces and moments). After a solve, one block per wall (OpenFOAM patch): the wall layers the mesh got
+(*2.6 of 3 layers, first 0.4 mm, 1.1 mm in all, 88 % of the planned thickness*, from the layer step of the mesher; shown only when the run used those layers), the y+ of the
+result (mean, 95 % of the wall below, highest) and a bar with the share of the wall area in each band of y+: below 5 (the viscous sub-layer is resolved), 5 to 30 (the buffer
+layer, where wall functions are least accurate), 30 to 300 (what the wall functions expect, green) and above 300. A line at the top says in words whether the wall treatment
+fits (70 % of the wall in 30 to 300 is a pass; a laminar run wants y+ below 5). **Show y+ on the walls** colours the walls in the 3D view by y+. A hex-dominant mesh gives the
+y+ and the share of wall faces that got layers, not the layers per wall.
 
 **Deformation.** A static study draws the part deformed under the load: the real deformation is far too small to see, so it is drawn larger (**Auto**: the largest movement is 8 % of the model size; **True size x1**, or a scale of your own); the note under the controls says by how much. The thin outline is the undeformed part. A mode shape swings at about 8 % of the model size times the amplitude. Every field of a static study (stress, safety factor, ...) is drawn on the deformed shape. The colour map is remembered in the browser.
 
@@ -328,7 +409,8 @@ Surfaces of equal Q-criterion wrap vortex cores (tip vortices, wakes).
 | **Colour by** | Any field painted on the vortex surface. |
 | **Weaker vortices shown** (slider) | Move right to show weaker vortices too (more surfaces); left for only the strongest. The starting position comes from the propeller's rotation rate (or flow speed over reference length). |
 | **Keep clear of walls [mm]** | Leaves out surface pieces this close to walls, where boundary-layer shear makes Q large. Default 2 % of the smallest rotating-zone radius. |
-| **Smoothing** | 0-3 passes of averaging before drawing. Default 1. |
+| **Smooth the surfaces** (tick box) and **Amount** (slider, 0-100, default 40) | Rounds off the roughness that follows the mesh cells, so the surfaces look like a liquid. It follows the slider live. **Untick the box** to see the surfaces exactly as the mesh made them. It is a display filter: the data is unchanged, and the line under the slider says so and gives the change of the surface area (and of the enclosed volume of a closed surface). The size is kept: a non-shrinking filter (windowed sinc, as in Taubin smoothing) moves the points, so a thin vortex does not get thinner (at the default, well under 1 % of its volume; at 100, a vortex only one and a half cells across loses about 2 %). The surface is drawn with smooth shading while it is smoothed. |
+| **Smooth the data first** (0-3 passes, default 0) | Averages the data over the mesh cells before the surfaces are made. It removes single-cell lumps but also flattens thin vortices (one pass can take away more than a third of a thin vortex, three can remove it), so it is off by default; earlier versions had one pass on. Prefer the surface smoothing. While it is above 0 a line under the box says so, in the warning colour. |
 | **Opacity** | Of the vortex surfaces. |
 
 ### 8.3 Contour planes
@@ -339,6 +421,9 @@ Cuts through the flow, coloured by a field, several at once, each with its own o
 2. Choose **Field** and **Plane** (x, y, z). Move **Position** with the slider (shown in mm).
 3. Set **Opacity** (10-100 %). Use a low value to see vortex surfaces behind the plane.
 4. **Remove** deletes a plane.
+
+A plane does not clip the model: the whole model stays visible (see-through by default). To open the model at a plane, choose
+**Model: Cut open at plane 1 (section view)** under the planes.
 
 Contour planes are clean rectangles over the shared **Region** (below), with a hole where a body is, and they follow the time slider. Their colours run over the range that holds nearly all of the flow (1st to 99th percentile), so the extremes on the blade tips do not wash the picture out.
 
@@ -424,8 +509,8 @@ Sliding-mesh results: the propeller turns in the view, when playing and in the v
 
 1. **External aerodynamics**, import the propeller (and frame).
 2. Setup -> **Moving zones**: add a zone, **Fit around part**, set rpm, method **MRF**, Analysis steady, Flow model kOmegaSST. Mesh and solve. Check the propeller thrust against a bench value or an empirical estimate (section 14). This run is fast.
-3. **Duplicate** the study. In the copy, set the method to **Sliding mesh**. Then Solve -> **Start from** = the steady study.
-4. Settings: Analysis **transient**, Flow model **kOmegaSSTDDES** or kOmegaSST, End time 1.5-2 revolutions when started from the steady run, at least 3 from uniform flow (one revolution = 60 / rpm seconds). Small air box ("minimal" preset) for tests.
+3. When the steady run has converged, press **Make the sliding-mesh study** on the Solve step. It makes the copy with sliding zones and Analysis transient, and sets **Start from** to the steady study. (By hand: **Duplicate** the study, set the method to **Sliding mesh**, then Solve -> **Start from** = the steady study.)
+4. Settings (the button has set Analysis to transient and the end time to 2 revolutions): Flow model **kOmegaSSTDDES** or kOmegaSST, End time 1.5-2 revolutions when started from the steady run, at least 3 from uniform flow (one revolution = 60 / rpm seconds). Small air box ("minimal" preset) for tests.
 5. Mesh (before step 2): **+ Wake behind rotating zones** and **+ Tip-vortex rings**. Check the cell estimates. Generate.
 6. Solve. Expect hours. Watch the Courant number in the log.
 7. Results: **Vortex surfaces** (on by default), **Volume rendering** with Field = Velocity or Q-criterion, **Vector arrows**, **Animated particles**.
@@ -569,6 +654,13 @@ To stop it click **Close** (top right): it stops every running solver.
 | 3D view | centre | Left button turns, the wheel zooms, the middle button (or Shift + left button) pans. Its bar: **Iso, X, Y, Z, Fit**, **Edges**, **Air box**, **Probe** and **Picture** (a PNG with the colour scale); a second bar, **Section**, on the Mesh and Results steps (15.8a). Click a face to select it; Ctrl-click adds. Resting the pointer on a face shows its number, kind, part, area and the condition it carries. The bar under the picture says what to click next. |
 | Output | below the 3D view | **Messages** and **Solver log**. |
 | Claude dock | right | The assistant. |
+
+**Resizing the panels.**
+- Drag the divider between two panels to resize them: the left column (Outline and Step) against the 3D view, the Outline against the Step, the 3D view against the Output and the Claude dock. The divider is a 6 px strip that turns blue when the pointer is on it.
+- The left column starts at least as wide as the widest step needs (about a quarter of the window; wider, up to a third, when the 3D view keeps at least 560 px).
+- If you make a panel narrower than a row needs, the panel gets a sideways scroll bar. Nothing is cut off for good.
+- The Outline scrolls sideways for a long study name.
+- Click **Outline** in its title bar to fold it to the title bar: the Step panel then takes the whole left column.
 | Status bar | bottom | The study, its type, the mesh and solution state; while a job runs, what it is doing, a progress bar and **Cancel**. |
 | Notices | top right, over the window | Small **toasts** ("Saved at 12:30", "Mesh ready", "Cannot do that: ...") that fade after a few seconds, stay while the pointer is on them and close with their x or Esc. They are also in the log. |
 
@@ -591,7 +683,9 @@ A study is written to its folder after every change, so nothing is lost when the
 | **Save** | Writes the study now and says when. |
 | **Save as** | A full copy in another folder (optionally with the solver case and results); the copy becomes the open study. |
 | **Export study to one file** | One `.zip`, with or without the solver case and results (much smaller without). |
-| **Import study from a file** | Unpacks an exported `.zip` into a new study. It refuses anything that is not a saved study, anything that would write outside its own folder, and anything unreasonably large; an AI agent's settings files inside the zip (`.claude`, `CLAUDE.md`, `.mcp.json`) are not unpacked. |
+| **Import study from a file** | Unpacks an exported `.zip` into a new study. It refuses anything that is not a saved study, anything that would write outside its own folder, and anything unreasonably large; an AI agent's settings files inside the zip (`.claude`, `CLAUDE.md`, `.mcp.json`) and a `.git` folder are not unpacked. The imported study's old solver case is not carried on (see "Only open studies you trust"). |
+
+**Closing the workbench.** Closing the window (the X, Alt+F4, **File** > quit or the **Close** button) ends the program within a few seconds (up to about 10 seconds if a run does not stop at once). If a job is running you are asked once ("N job(s) are still running and will be stopped. Close anyway?"); a yes stops it the way **Cancel** does: a flow run keeps the times it saved and can be resumed when you open the study again. While the running work stops (and the assistant shuts down) a small notice "Closing: stopping the running work ..." shows, and the window title says "Closing"; a quick close shows nothing. The study is saved and the memory of the results is released before the program ends. If something still holds the program after the window is gone, it is ended 8 seconds later; what was in the way is written to the console and to the file `.ui/close.log` of the workspace. The file `.ui/control.json` of the workspace (port and token of the running window) is removed on closing, so a script that edits `project.json` can wait for that file to disappear (or for the process in it to end) before it touches the study.
 
 To give a study to a colleague: **Export study to one file** (leave out the results to keep it small), send the `.zip`, and they use
 **Import study from a file**.
@@ -611,30 +705,67 @@ The tabs are the ones of section 8, with these differences and additions.
   - **Contour planes**: cuts through the flow coloured by a field, as many as you like. A flow result opens with one (Velocity, across Y,
     in the middle). **+ Add contour plane** adds another; each has its **Field**, **Plane across** X, Y or Z, a **Position** slider that
     moves it along that axis (its place is written under it in mm; the plane is cut again when you let go), an **Opacity** slider (lower
-    it to see the object and the other tools behind) and **Remove**. With one plane alone the object is cut open at it and seen straight
-    on, as a section; with several planes, or other tools on, the object is drawn whole. The colours run over the range that holds nearly
-    all of the flow (1st to 99th percentile).
+    it to see the object and the other tools behind) and **Remove**. A plane never cuts the object by itself: the object stays whole.
+    **Model** (under the planes) chooses how it is drawn: **Whole model, see-through** (the default, so the part of a plane behind the
+    object still shows), **Whole model, solid**, or **Cut open at plane 1 (section view)**, which opens the object at the first plane and
+    shows it straight on. The colours run over the range that holds nearly all of the flow (1st to 99th percentile).
   - **Vortex surfaces** (turbulence): surfaces of equal Q-criterion (rotation beats strain). The slider **Weaker vortices shown** works
     towards the right (the Q value under it falls): at the strong end the surfaces only wrap the wall layer on the object; towards the
     weak end the tip vortices, the leading-edge vortex and the wake appear, and also more noise. **Coloured by** picks the field painted on
-    them; **Keep clear of walls** hides the surface near the object; **Smoothing** rounds it. For a wake use the whole air box, a weak
+    them; **Keep clear of walls** hides the surface near the object; **Smooth the surfaces** and its **Amount** round it (untick the box for the surface as the mesh made it; the legend says "(smoothed)"). For a wake use the whole air box, a weak
     setting and turn the view (**Z** for the top, **-X** from behind).
   - **Volume rendering**: the whole flow as a see-through cloud (field, density, colour map or smoke).
-  - **Arrows** on a plane (axis, position, number across) and **Particle paths** (number, where they start, steps). With **Animate the
+  - **Arrows** on a plane (axis, position, number across) and **Particle paths** (number, where they start - the upstream face, anywhere, or **a disk you place**, moved with its handle - steps). With **Animate the
     particles** (on by default) dots run along the paths, as the air moves; **Dot speed** sets how fast.
   - **Automatic colour range**: every plane, the cloud, the arrows and the paths have their own. Untick it and type **from** and **to**
     to fix the colours of that tool; while it is ticked the boxes show the range used.
   - A Region of the whole air box with a fine grid needs more memory; if the window is slow, go back to a coarser grid.
+- **Handles in the 3D view** (Results step): everything that has a position has a handle you can drag, and the numbers follow it (and it follows
+  the numbers). A **plane** (a contour plane, the plane of the arrows, the section of a part) is a coloured sheet with a ball and an arrow in its
+  middle: drag the ball or the arrow along the plane's axis; **Shift** snaps to round steps; the sheet stops at the edge of the region. Looked at
+  straight along its axis, a plane is dragged up and down the screen instead. A **point** is a ball: a pinned value or an end of the line plot
+  slides over the model under the pointer and reads its value there; the disk the particles start on has arrows (red x, green y, blue z) as
+  well as a ball. While you drag, only the handle, the numbers and the labels move; the flow is cut again, the paths drawn again and the line
+  plotted again when you let go. The handles of a tab are shown while that tab is shown:
+
+  | Control | Tab | Handle | Numbers |
+  |---|---|---|---|
+  | Contour plane (each) | Flow | sheet over the region | slider, **Position (mm)**, the label under it |
+  | Plane of the vector arrows | Flow | sheet | slider, **Position (mm)** |
+  | Start of the particle paths: **A disk you place** | Flow | disk with a ball and x, y, z arrows | **Disk centre X, Y, Z**, **Disk radius** (mm) |
+  | Section of a part | Display (and the bar over the 3D view) | sheet over the part | slider, **Position (mm)**, the bar's value |
+  | Pinned value (each) | Probe | ball on the model | **X, Y, Z** (mm) under each pin: type a point and it goes to the nearest place on the model |
+  | Ends A and B of the line plot | Probe | ball on the model | **X, Y, Z** of each end |
+
+  The refinement regions of the Mesh step and the rotating zones of the Setup step use the same handles, drawn the same way: **three arrows** (red x, green y,
+  blue z) and a **ball** move something, **rings** turn it (Shift: 5 degree steps), and a **square-ended arrow** on a face resizes it. The pointer becomes a hand over a
+  handle, the handle lights up, and a line in the corner of the view says what the drag does (for example *Turning about z: +30.0°*). In every step the numbers and
+  the handles follow each other, and what is expensive waits until you let go. **Esc during a drag** puts the handle back where it was when you pressed the mouse
+  (in every step: the shared handles, the Geometry step's rings and arrows and a symmetry plane's arrow); a second Esc presses the **Cancel** of the bar under the 3D view. Where two handles lie on one line, a move arrow is taken along its shaft and a
+  resize arrow at its square end; a ring is taken anywhere on it.
 - **Probe**: pin values by clicking the coloured result; line plot between two points or from the minimum to the maximum.
 - **Time bar** (Display, under the field; transient results): the saved time shown, a slider over the saved times and **▶ Play** /
   **❚❚ Pause**. Pinned values are cleared when the time changes; the line plot follows the time. A note says when the field hardly
   changes over the saved times (the animation would look still).
 - **Video**: **● MP4** (transient) saves every saved time as drawn now, with the colour legend and the time on each picture; on a steady
   result **● Turntable MP4** turns the camera around the model. Choose the **frames per second** and the camera **orbit** (degrees over
-  the video) beside the button; the button counts the pictures while it records.
+  the video) beside the button; the button counts the pictures while it records. **The current window is what is recorded** (its 3D view,
+  picture by picture), so keep it open: a notice at the start says so and asks you **not to minimise it**; while it runs a bar under the 3D
+  view reads "● Recording ... (picture 3 of 40)" with a **Stop recording** button (Esc does the same), and the window title starts with
+  "● Recording". Stop keeps the pictures made so far as the video. If the window is minimised anyway, the recording **pauses** and a warning
+  says so; it goes on from the same picture by itself when you restore the window (nothing is lost, the pictures are made one at a time).
+  Only one video can be recorded at a time.
 - **Distribution** (Display, under the range): how much of the surface has each value, in the colours of the map, with the mean. Drag
   across the bars to set the colour range to that part; double-click to go back to the automatic range. The line under it says how
   much of the surface is below and above the range.
+- **Show in the view** (Display, under Model; external flow results): one tick box per geometry the view can draw, so that with a moving
+  (sliding) mesh the part that moves can be looked at alone. The list has the **Object** (the airframe), every surface that turns with a
+  moving zone (named after the zone, marked "(moving)", e.g. the propeller), any surface with a condition of its own, the **Air box**
+  (the same switch as the Air box button of the 3D view; off by default), and the **outlines** of the **moving zones** and of the
+  **refinement regions** (off by default). Everything that has a surface is ticked at first. **Only what moves** hides all but the
+  moving parts and shows their zone outline in one click; **Show all** ticks every surface again. The ticks work on the time bar and
+  while it plays or records: the mesh moves, the choice stays. They are remembered for each study while the program runs. The control
+  API has `results.visibility`.
 - **Model**: **Opacity** (see-through surfaces, to look behind them), **Hide the air** (cooling studies) and one tick box per part when
   the result has several (untick one to hide it). **Deformation** adds **Outline of the undeformed part** (on by default) and a line
   that says how much the deformation is exaggerated.
@@ -704,6 +835,8 @@ gravity too). A line at the top of the panel says what the last action did, or w
   **Advanced settings** (Expert mode; the block is open).
 - **Boundary conditions** says what the **Other faces** get. In a cooling study with a fan, **✨ Auto-detect inlet & outlet** puts the inlet and
   outlet on the two end faces of the air volume. The condition of a symmetry plane is listed greyed out: change it with its plane.
+- **Face patches** (under the boundary conditions): **Draw a patch on a face** with **Rectangle**, **Circle** or **Polygon**. The patch is a face of its own, so a condition goes on it like on any face. Section "Face patches" has the steps and the limits.
+- **Keep shapes** (topology optimisation): import a closed shape. **Solid:** the material stays. **Empty:** no material goes there. See "Keep shapes".
 - **Symmetry planes**: choose which way the plane cuts (**YZ plane, across x**, **XZ plane, across y**, **XY plane, across z**, or **Through a flat face**,
   then click the face). The plane is drawn in the 3D view at once: an amber sheet with an arrow into the side that is kept. Move it by
   dragging the arrow (hold Shift for round steps) or by typing the **Position [mm]** (for a face: the **Offset from the face**, positive into
@@ -716,6 +849,26 @@ gravity too). A line at the top of the panel says what the last action did, or w
 - **Moving zones** (flow studies): **＋ Add rotating zone**; each zone has its name, **Method** (MRF steady, or sliding mesh in a transient external
   flow), speed, axis, centre, radius, length, **Cell size inside** (empty = automatic), **Fit around part** and **⌖ Centre on a cylinder or circular
   edge…**. If the picked axis is not along x, y or z, the panel offers **Turn the model** (or **Leave it**).
+  **Each zone is drawn in the 3D view** (Setup and Mesh) as a translucent cylinder in **its own colour** (purple, pink, green, amber for the first four zones: the card's swatch, the tints and the Mesh colouring by the cells that turn use the same) with its name, speed and method on it; a sliding-mesh zone has a heavier
+  outline, because its boundary is the sliding interface. A tick on the two flat faces shows how far it has turned. Under the zone's numbers a line says which parts
+  are **inside** (they turn with it), which are **outside**, and warns in the warning colour about a part the zone's boundary cuts through (the mesh cannot
+  match there: make the zone larger or smaller). **Preview the turn** (a slider over one revolution, and ▶) turns a purple ghost of what is inside the zone;
+  with a transient analysis it says how many saved frames the angle is (the **Saved frame every** setting). Nothing is stored; leaving the step puts it away.
+  **Parts in the 3D view**: the parts that are inside a zone are tinted in that zone's colour, and a part its boundary cuts through in the warning amber (the same
+  words as the line on the card; a part with less than 1 % of its surface in the zone counts as outside and the card says *less than 1 %*). The tint is in Setup
+  and in Mesh, under the colour of a boundary condition.
+  **Drag a zone in the 3D view**: the zone whose card you used last shows its handles (its **Show handles in the 3D view** box hides them; a new zone shows them at
+  once). The three arrows and the ball move it, a square-ended arrow on each flat face changes its **Length along the axis**, the one on its side its **Radius**, and the
+  two rings turn its **Axis** a quarter turn at a time (a zone has to lie along x, y or z: the ring jumps from one axis to the next, the line in the corner says which
+  axis it shows and when it will jump, and the card's **Axis** follows; for any other direction use **Centre on a round edge** and **Turn the model**). The **Centre**,
+  **Radius**, **Length** and **Axis** in the card follow the handles and the handles follow the numbers. **Like a refinement region, a dragged zone is only previewed**:
+  the card shows **Apply** and **Cancel** side by side (and the bar under the 3D view has them too), a number typed meanwhile changes the preview, and nothing is
+  stored - and the mesh does not become out of date - until you press **Apply**. **Esc** cancels a drag; while the preview overlaps another zone the card, the bar and the line in the corner say which one ("Apply will be refused"), and if you press **Apply** anyway the
+  status line keeps the reason and the preview stays for you to change. The bar under the 3D view is one short line (*Not stored: Apply / Cancel*) while something is pending and does not change
+  height during a drag. **The smallest a zone can be**: a few cells of its **Cell size inside** (4 for the radius, 2 for the length) or, without one, 2 %
+  (radius) and 1 % (length) of the model; a drag stops there, a typed smaller radius or length is raised to it and a line says so in plain words (only the number you typed is changed: a speed, a method or a cell size never changes the size of a zone, and a zone that
+  is already smaller than this in an older study is never made larger). A **Cell size inside** that the zone is too small for is refused with *This cell size needs a zone of at least X mm* and the zone is left
+  as it is. The engine refuses a zone smaller than half of the least. The handles are put away while you are choosing a centre of rotation or the faces of a condition, so that a click reaches the model.
 - The settings are headed (**Flow condition**, **Loads**, **Modes and vibration source** ...). A transient external flow with
   sliding zones shows a **Suggested end time** with **Use it**.
 
@@ -731,12 +884,44 @@ layers** - and **Generate mesh**.
   To size only some faces of a part, press **Pick faces in the 3D view** and click the faces one by one (a second click takes a face out again; the air volume cannot be picked),
   then press **＋ Size the selected faces**. The picking stays on: pick the next group and add it, as many sizings as you need, each with its own size. The list names each
   one by its part and faces; **◎** shows its faces in the 3D view and **✕** removes it. The same faces cannot have two sizings.
+- **Edge refinement** (flow studies, tetrahedral mesh; Expert mode): finer cells along the sharp edges that cross the flow - the leading and trailing edge of a wing, the corner of a box -
+  where the flow changes fastest. Edges along the flow are left alone. The cells at the edge are the wall cells divided by the number in **edge cell size = wall cell size /** (2 to 20, default 6) and grow
+  back to the wall size away from the edge. **Refine sharp edges** switches it on; **refine edges sharper than** is the angle between the two surfaces at the edge (180° smooth, 90° the corner of a box,
+  a few degrees a knife edge; edges below the angle are refined, default 140°); **most extra cells (cap)** limits the cost: the edge cells are made coarser until the estimate fits under it (default 150,000), so the option is kept within the cap (to the accuracy of the estimate, see below). Open the group and the program looks for the sharp edges in the geometry (a second or two, once per geometry); a line under the fields then says, live, about how many extra cells
+  the settings add, how many sharp edges and how long they are, and the edge and wall cell sizes in mm - also while the option is off ("Off. Switched on it would: ..."). **Show the sharp edges in the 3D view** draws the edges that will be refined in orange.
+  The estimate is rough. With Smart sizing on, a cap of 20,000 or more, the quick preset and no wall layers it was within 19 % of the cells the option really adds (the mesh with it minus the same mesh without it, five example geometries, 19 meshes), so the line says "typically within 25 % with Smart sizing";
+  with a smaller cap the mesh usually comes out 1.1 to 1.7 times larger than estimated; with Smart sizing off the numbers are for the edge zone and the whole mesh grows by 0.04 to 0.7 times the estimate (the group says so at the top of the estimate, and a button turns Smart sizing on). Other presets and meshes with layers were not measured. The estimate line's tip repeats this. The cap limits the estimate, so a mesh can come out a few percent over it; the
+  line says what the cap did ("edge cells 3.2x finer than the wall cells instead of 12x"). After meshing the group says what the mesher did ("Last mesh: 1 sharp edge refined, edge cells 4.17 mm = wall cells (25 mm) / 6"), then counts, in the mesh itself, how many extra cells the edges cost - in the warning colour when that is over the cap -
+  and what the mesher had estimated. When nothing was refined it says why (no sharp edge across the flow, the cap too low, a smallest cell size set by hand). The size of the cells is no longer taken over from the edges onto the whole faces next to them (fine cells then covered whole faces), so with Smart sizing off the whole mesh can be smaller than
+  without edge refinement (the old sizing spreads the sizes of curved edges); the estimate and the cap are for the edge zone.
+  **Smart sizing** switches the refinement on by itself at 4×; the box shows it as on, and switching it off there keeps it off. With a **smallest cell** set in Advanced sizes and Smart sizing off the mesher keeps to the size you set and does not refine edges (the group says so).
+  The group is there in every study (in a flow study the edges across the flow, in the others the corners and rims of the parts: the estimate counts the side of the edge the mesh fills; it is within about 25 % for a body in a flow and about 50 % elsewhere in our runs). With a **smallest cell** set in Advanced sizes the edge cells are that size divided by the factor. For the hex-dominant mesh the group is there but greyed, with the reason.
+- **Sizing methods** (Expert mode, every study; the wake box in flow studies): four methods, each switched on by its own check box, with a line that says when to use it, its options, a live
+  estimate of the cells it adds and a **cap** (the cell sizes are made coarser until the estimate fits under it). Values are kept when a method is switched off. Which method when:
+
+  | You want ... | Use | What it does |
+  | --- | --- | --- |
+  | the drag, the wake behind a body | **Wake box** | a box behind the body along the flow (length and margin in body lengths, cells = the wall cell x a factor or a size in mm); with Smart sizing it replaces the recipe's wake box. **Show the wake box in the 3D view** draws it. |
+  | fillets, holes, small cylinders | **Curvature sizing** | cells per circle (6 to 90, empty = the preset's) on the curved faces, growing back with the mesh growth; a smallest cell; the whole face gets the size |
+  | a slot, the gap between a wing and a flap, fins; thin walls in a solid study | **Proximity sizing** | at least this many cells across the gap (the faces that face each other); in a solid study across thin walls; faces with only a sliver of gap are left alone |
+  | the sharp edges | **Edge refinement** (above) | finer cells along the edges |
+  | thin plates and trailing edges with layers | **Fit the layers to the local thickness** (Wall layers) | see below |
+
+  The estimates are rough: curvature sizing added 0.55 to 0.74 of the estimated cells in our runs, the two faces of a narrow gap 0.21 to 0.38 (the estimate is an upper bound there, so the cap holds), the wake
+  box was within 15 %. Other geometries were not measured. A radius is measured on the display triangulation of the faces (good to about 30 %).
+- **Fit the layers to the local thickness** (Wall layers group): the body behind each wall is measured (along the wall normal on the faces of the geometry) and the layers are cut so that all of them together
+  take at most **half** the local thickness (0.1 to 0.5) on **95 %** of the wall (50 to 99.9 %); the thinnest rest, the tip of a trailing edge, is left to the layer step. Fewer layers first (the first one keeps its
+  thickness, so y+ stays); when not even one fits, one thinner layer is made and the line says the y+ target is no longer met. The line under the fields says how many layers were asked for, how many fit
+  and what share of the wall is still too thin. Off by default.
 - **Wall layers** (flow studies; the block is open): the number of layers, the growth ratio, the first layer (0 = automatic) and the
   **target y+** of the first cell, **measured at its centre** as OpenFOAM does (0 = automatic: about 30 for the wall-function models, which want 30 or more; 5 to 30 is the buffer
   layer where they are least accurate; a target near 1 resolves the wall itself and needs many more layers). Beta 3 and earlier sized the first layer so that the target was
   reached at its outer face, so the cells came out at half the y+ (a mean of 15.8 on a wing run set up for 30). A line under the fields says what they come to - the first and the total thickness, the y+ it aims at and how many
   layers lie inside the boundary layer - and **Show the layers in the 3D view** draws a translucent shell round the object as thick as
   all the layers together (an approximation at sharp corners; it is the preview before the mesh exists).
+  - **Tolerant layers**: where the cells are small and the wall is sharp (a leading edge), the layer step removes layers that would be badly shaped. With **Tolerant layers** on its limits are looser, so more of
+    the layers stay there; they can be less smooth, so look at the mesh quality. Off is the default. After meshing, a line says how many layers were made, on what share of the wall faces, and with which limits; if you
+    change the switch afterwards it says the layers are out of date (**Make the layers again**). Not for the hex-dominant mesh, which makes its layers together with the mesh.
   - **The layers are made with the mesh.** When you press **Generate mesh** in a flow study (tetrahedral mesh, OpenFOAM installed), the
     program adds the layers with OpenFOAM's snappyHexMesh in its layer-only mode - the same step the run would do - so **the mesh you see,
     count and check is the mesh the solver runs**. Without OpenFOAM, or when the setup is not complete, the card says why and the run adds
@@ -757,13 +942,24 @@ layers** - and **Generate mesh**.
 - **Refinement regions are drawn in the 3D view** before you mesh: each box or cylinder (a ring too) as a translucent body with an outline, in
   the colour of its swatch in the list, with its name and cell size written on it; the region you edit is drawn stronger. **◎** zooms to a
   region, and **Show the regions in the 3D view** switches the drawing off. Edit the numbers and the drawing follows.
-- **Move / turn a region**: press **Move / turn…** on a region's card. Resize it in the same session: **square-ended arrows** on its faces (a box has six, a cylinder one at each end and one for the radius) move that face while the
-  opposite one stays (Shift: round steps), or type the **Size** (mm, in the region's own axes) or **Scale all** (a percentage of the stored region).
-  A gizmo appears at the region's middle, as in the Geometry step: drag an
-  arrow to move it along x, y or z, the ball to move it freely, a ring to turn it about x, y or z (hold Shift for round steps); or type
-  **Move by** (mm) and **Turn about** (degrees). The region is drawn as it would be; **Apply** stores it, **Reset** puts the preview back,
-  **Cancel** leaves the region alone. A box keeps its turn (a note on its card says so; its corner numbers are the box before the turn);
-  a cylinder moves its end points. The tetrahedral mesh follows a turned box exactly; the hex-dominant mesh refines the box round it.
+- **Move, turn and resize a region**: press **Move / turn…** on a region's card. The region gets the handles of the 3D view (the same as in the Results step and for
+  the rotating zones): **three arrows** (red x, green y, blue z) and a white **ball** at its middle move it, three **rings** (about x, y, z) turn it, and a
+  **square-ended arrow** on each face resizes it (a box has six, a cylinder one at each end and one for the radius): the face moves and the opposite one
+  stays. Hold **Shift** for round steps (5 degrees, round millimetres); **Esc** cancels a drag. Or type **Move by** (mm), **Turn about** (degrees), **Size** (mm, in the
+  region's own axes) or **Scale all** (a percentage of the stored region): the numbers and the handles follow each other, and a line in the corner of the view says what
+  the drag does. The region is drawn as it would be; nothing is stored and nothing is meshed until you press **Apply**. **Apply**, **Reset** and **Cancel** are at the top
+  of the session (before the numbers), and **Apply** and **Cancel** are also in the bar under the 3D view, so they can be pressed without scrolling. A box keeps its turn
+  (a note on its card says so; its corner numbers are the box before the turn); a cylinder moves its end points.
+  A turned box is meshed as the turned box. **Tetrahedral mesh**: a size field in the box's own axes, checked on a real (tiny) Gmsh mesh.
+  **Hex-dominant mesh**: the turned box is written to snappyHexMesh as a closed surface of its own, so the fine cells fill the box and not the larger box round it;
+  this has been checked as written files (the surface is closed, faces outward, the volume of the box, and the `snappyHexMeshDict` names it) but **not yet by a real
+  snappyHexMesh run** (OpenFOAM was not available where it was built).
+  **Regions follow the model**: turn or move the whole model in the Geometry step and the refinement regions turn and move with it, as the rotating zones do (moving
+  one body only leaves them where they are).
+  **Line up with a face…** (in the same session) turns the region so that the side of it that already points closest to a face is parallel to that face
+  (a cylinder: its axis): click the button, then click a face of the model or a wall of the air volume (the handles are put away while you click, so that
+  they never take the click). Tick **and put its middle on the face** to move the region there too. It is only previewed: the numbers show the turn, and
+  **Apply** stores it.
 - **Refinement regions**: **＋ Box** and **＋ Cylinder** as before; each region now shows roughly how many cells it alone makes (in the
   warning colour above three million), and a box has **Fit around part…** to put it round a part. In a flow study with rotating zones,
   **＋ Wake behind rotating zones** adds a cylinder of zone-size cells two diameters downstream of each zone, and **＋ Tip-vortex rings**
@@ -774,10 +970,27 @@ layers** - and **Generate mesh**.
   polyhedra, the largest aspect ratio and the share of the wall that got layers; with wall layers also the cells with the layers, the
   layers made, the first and all layers and the non-orthogonality and skewness of the mesh with them; then the time it took.
 - **Colour the mesh by** quality, **Cell size**, **Region**, **Aspect ratio**, **Size jump** (the largest size ratio to a neighbour),
-  **Cell volume** or **Wall layers** (flow studies with layers: the mesh the solver runs, each layer in its own colour and the tetrahedra
-  in grey; choosing it opens a cut through the object if none is open). A hex-dominant mesh is shown by quality and region only (the other buttons are greyed and say why). Under the buttons,
+  **Cell volume**, **Rotating zones** (flow studies with a rotating zone in a mesh made after it was added: the cells that turn with each zone in its
+  colour, the others grey; a cut through the zone shows where its boundary, the sliding interface, lies in the mesh). Under the colour buttons, **Show the zone
+  boundaries** draws the meshed boundary of each zone as a pink surface (for a sliding-mesh zone the **sliding interface**, where the turning cells meet the fixed ones;
+  it should be a clean cylinder) and says how many faces it has and its area, for example *prop: sliding interface, 4,120 faces, 28.3 cm²* or **Wall layers** (flow studies with layers: the mesh the solver runs, each layer in its own colour and the tetrahedra
+  in grey; choosing it opens a cut through the object if none is open). A hex-dominant mesh has the same buttons (cell size, aspect ratio, size jump and volume are measured on its real cells, read from the OpenFOAM mesh: a cut
+  through it shows them; the aspect ratio is the one checkMesh reports, 1 for a cube, and the size is the edge of the cube of the cell's volume). Under the buttons,
   the **cell budget** shows, for each band of cell sizes, the share of the cells and of the volume, with remarks when a size jump or a
   fine region uses too many cells.
+- **Export** (end of the Mesh step, once there is a mesh): **Mesh report (HTML)** and **Mesh report (PDF)** write the same report: the verdict and remarks, the statistics, the settings the mesh was made
+  with, the cell budget as a table with bars, the findings, a histogram of each metric (cell size, aspect ratio, size jump, volume, quality) in the colours of the 3D view, four cuts through the mesh (across
+  X, Y and Z coloured by cell size, across Y by quality; in a flow domain the cuts go through the body and show the air close to it) and the wall layers made. The HTML page is one file with the
+  pictures inside; the PDF is made by the application itself (A4). A file chooser asks where to save it; the assistant's action is `mesh.export`.
+- **Planned cell sizes** (under *Generate mesh*, tetrahedral meshes; no mesh is needed): **Show the planned cell sizes** draws the cell size the mesher will use, on
+  the model and, with a cut open, through the air round it, on a logarithmic colour bar in mm. It shows the wall size, the thin parts, the near-field and wake boxes,
+  rotors and rotating zones, your part sizing and refinement regions, and the sharp edges, and follows every setting at once (try another resolution or move a
+  region). A line under the switch gives the wall, near-body and far-field sizes and the growth. The sizes the curvature of a face asks for and the narrow-gap
+  boxes are decided by the mesher and are not in it: the real cells come out finer there and, on average, about a quarter larger than the target elsewhere.
+- **The histogram of the metric** (under the cut controls, for Cell size, Aspect ratio, Size jump and Cell volume; quality keeps its own histogram): how many
+  cells fall in each band, with the colours of the legend under the 3D view. A dashed line marks the value the remarks warn about (a size jump of 2, an aspect ratio of 20).
+  **Click a bar** (or a band of the **cell budget**) to show only those cells on the model, as the outside of that set of cells; a line says how many there are, and
+  **Show all cells** (or a second click on the same bar) shows the whole mesh again. Choosing another colour, **Show cells below** or a new mesh also ends it.
 - Under the quality check (**Show cells below**, **Zoom to worst**) the verdict lists, in words, what the checks cover: poorly
   shaped cells, how many cells lie across the thinnest part and the narrowest air gap, the estimated wall y+ of a flow (from the first
   layer when there are layers, else from the surface cells), and a coarse CFD mesh. **Next: solve →** goes on.
@@ -793,10 +1006,10 @@ The Solve step:
   study) is missing, **Install OpenFOAM** / **Install CalculiX** download it into the workbench folder with a progress bar and **Cancel
   installation**; **Other ways to install** lists the alternatives and **Re-check** looks again. Without OpenFOAM the main button becomes
   **Write OpenFOAM case (OpenFOAM not installed)**.
-- Flow studies: **Max iterations** (steady runs), **CPU cores** (**Auto (n)** or a number; one core where parallel runs are not set up),
+- Flow studies: **Max iterations** and **Stop when forces settle** (steady runs; the field is also in Setup), **CPU cores** (**Auto (n)** or a number; one core where parallel runs are not set up),
   **Start from** (uniform flow, or the solution of another study of the same kind, e.g. a steady run before a transient propeller run),
   and the **Expected run time**.
-- While a run is going: **Stop and keep results** (flow runs: the solver writes the current solution) and **Cancel**. The progress shows
+- While a run is going: **Stop and save results** (flow runs: the solver writes the current solution) and **Cancel**. The progress shows
   the latest residuals and a residual chart, as well as the solver's messages.
 - After a run: **Continue the last run for N more iterations** (steady), **Continue the run to … s, saving every … s** (a finished transient
   run; the suggestion is one more turn of the fastest rotating zone) or **Resume** (a stopped transient run).
@@ -826,12 +1039,12 @@ yourself afterwards.
   Claude's answer in one study stays in that study if you switch while it is working.
 - **Ctrl+K** puts the cursor in the message box (and shows the dock if it was hidden).
 
-### 15.7 Not in the desktop beta yet
+### 15.7 Not in the desktop application yet
 
 What is still missing in the window is small:
 
-- **Dragging in the 3D view**: the orange handles of the air volume, and dragging a symmetry plane, a rotor disc or a rotating zone with the
-  mouse. Type the values in the panel instead.
+- **Dragging in the 3D view**: the orange handles of the air volume and a rotor disc cannot be dragged yet. Type the values in the panel instead.
+  (A symmetry plane, a refinement region, a rotating zone and everything in the Results step have handles.)
 - **Symbols on the model**: block, roller and plate symbols for each kind of condition. The desktop window shows each
   condition by its tint, its label and arrows.
 - **A per-part gizmo preview inside a flow study**: the model turns and moves as a whole there (a single part can be moved in heat,
@@ -927,7 +1140,88 @@ Stress is averaged at the nodes within each part only. Where two parts of differ
 shows its own stress (the stress jumps there in reality).
 
 
+## Topology optimisation: the stiffest shape for the mass you choose
+
+**What it does.** You say which faces are held and which carry loads, and how much of the part's mass to keep (30 % is a good first try). The optimiser takes material away where it carries little load and keeps it where it carries a lot. You get the stiffest shape that weighs that much (the same shape is also the lightest one for that stiffness). It is a starting point for a design, not a finished part.
+
+**How to use it.**
+1. Start a **Topology optimisation** study and import the part. **Try example** gives a bulky bracket: a 100 x 30 x 50 mm aluminium block with two 8 mm bolt holes at the left end and a 10 mm pin hole at the right end. Hold the two bolt holes (Fixed support) and put a force on the pin hole (for example 300 N down); on the Medium mesh (about 44,000 elements) the run takes about four minutes and gives a clean truss-like bracket that keeps 30 % of the mass.
+2. In **Setup** put a **Fixed support** (or frictionless support) on the held faces and a **Force** or **Pressure** on the loaded faces. The cells that touch them always stay (one layer: a supported or loaded face is never hollowed out). A part that must not change (a bolt, a pad) is set to **In the design space: keep solid** in its card; a surface on a part that otherwise may change (a mounting pad, a sealing face) gets the condition **Keep solid** on its faces: no force, no support, the material next to it just stays.
+3. Choose **Mass to keep**. **Smallest feature size** 0 means automatic: 4 % of the part's size and never less than four mesh cells. A larger value gives a simpler, sturdier shape; a smaller one needs a finer mesh.
+4. **Mesh** as usual. Medium gives members a few cells wide; a finer mesh gives finer detail, not a different shape.
+5. **Solve** (**Find the shape**). Before it starts the step says what it will need (elements, memory) and refuses, with the reason, a run that cannot work: no support, no load, a mesh too large for the free memory, a target below the material that is kept solid. While it runs the shape draws itself in the 3D view every second or so, a chart shows the stiffness kept, the mass and the sharpness, and **Stop and keep this shape** ends the run at any time with the shape found so far. Most runs settle in 50 to 120 iterations.
+6. **Results** says in words what was kept: "A stiff shape for these loads: it keeps 35 % of the mass and, by the optimiser's estimate, 70 % of the stiffness of the solid part". Under it are **Check stress and stiffness** and **Save as STL…**, and a box **Read before you rely on this shape** that names what looks odd: walls the smallest feature size cannot thin, a support that is not joined to the loaded part, pieces that float, the linear-element gap, a single load case. The slider **Show material denser than** decides which material the picture shows (50 % is the usual choice); colours are the density, 0 empty and 1 solid. The sections and cuts of the Results step work on the shape.
+7. **Check stress and stiffness** solves the shape shown (at the slider's threshold) again with the quadratic elements of the Static structural solver, with the same supports and loads: the maximum von Mises stress, the lowest safety factor, the largest movement against the solid part's, and the stiffness kept as the quadratic solver measures it, next to what the optimiser predicted. Pieces that do not carry the load to a support are left out and counted. Tick **also with CalculiX** (when CalculiX is installed) to solve it with a separate program as well and compare. If the slider is moved afterwards the card says the check belongs to another threshold.
+   - **Check at 30, 50 and 70 %** does the same check at these thresholds and at the slider's, and lists them in one table.
+   - Thin members come and go with the threshold: do not rely on a figure that changes much between the rows.
+   - A threshold that cannot be checked is listed with the reason. It takes a few times as long as one check, and does not use CalculiX.
+8. **Save as STL…** writes the shape at the threshold as a binary STL in millimetres, for CAD or 3D printing. The faces the optimiser made are smoothed, as in the 3D view. The part's own faces keep their form; the line where a cut meets them is smoothed. Pieces that float are included: look at them first.
+9. **Save as STEP…** saves the shape as a STEP file (mm). The file is large: one flat face for each triangle.
+10. **Keep this shape…** adds the shape to the design as a solid shape. See "Keep shapes".
+
+**Second optimiser: beso (slower).** [beso](https://github.com/calculix/beso) is a separate open-source program. It removes whole elements and solves with CalculiX. Use it as a second opinion on a shape.
+
+How to use it (Expert mode):
+1. **Setup**, **Advanced settings**, **Optimiser**: choose **beso (slower)**.
+2. **Solve**: press **Install beso** (once). It downloads beso, and CalculiX if it is missing.
+3. Press **Find the shape**. The step first says how long the run can take.
+
+The results, checks and exports are the same as for the built-in optimiser.
+
+- When the mesh is too large for the built-in optimiser and beso can run it, **Solve** says so and shows **Switch to beso**. It gives the expected time and memory.
+- beso always keeps at least one extra solid layer round supports and loads. Without it the shape has spikes and loose bits.
+- The extra layer counts in the mass to keep. On a large supported face it can take much of it. In one bracket with its whole back face fixed, the stiffness kept fell from 39 % to 16 %.
+- The built-in optimiser keeps no extra layer by default. Its shape can show spikes at supports and loads; the run then warns. **Extra solid layers round supports and loads** = 1 removes them, at the same cost.
+- The two stiffness and time figures below were measured before beso kept this layer.
+
+| | built-in | beso |
+|---|---|---|
+| Shape | density 0 to 1, shown above the slider value | each element is solid or empty |
+| Time, thin camera mount on the Coarse mesh (32,400 elements) | 2 minutes | 30 minutes |
+| Stiffness kept on that part at 40 % mass (solid/empty shape) | 76 % | 54 % |
+| Model size | see "Large meshes" | its filter needs much memory: about 4 GB at 100,000 elements (estimate) |
+
+- A beso run may use up to 95 % of the free memory. Close other programs for a large run.
+- **Compare the stiffness kept before you trust a beso shape.** On the thin mount it was much weaker than the built-in shape. On the published beam the two were close.
+- **Stop** keeps the newest shape. If you stop early, the shape is still heavier than the target.
+- beso cannot use a frictionless support on a tilted or curved face.
+- beso does not mirror its filter across a symmetry plane.
+- beso does not remove floating pieces. The notes tell you about them.
+- The stiffness shown is the workbench's own solve of the beso shape, so the two optimisers compare like with like.
+- Published benchmarks: on the half MBB beam, beso was within 3 % of the printed values (data and pictures on the branch `topopt/literature-benchmark`).
+
+**Reading the numbers.**
+
+| Number | Meaning |
+|---|---|
+| Mass kept | The share of the part's mass in the shape. It equals your target; the sharp shape at 50 % is close to it. |
+| Stiffness kept | How stiff the shape is against the solid part under the same loads. 100 % would be as stiff as solid. |
+| Smallest feature | The thinnest member allowed, in mm and in mesh cells. Below four cells the stiffness figure can change by several per cent with the mesh. |
+| Sharpness | The share of the changeable material that is solid or empty (not grey). Grey material is something the optimiser could not decide; the slider decides how to show it. |
+
+**Floating pieces.** A piece of the shape that is joined to no support carries nothing and only uses up mass. At the end of the run the optimiser empties such pieces (two rounds at most) and lets the mass they held go to the load path; the notes say how much. Material kept solid by design (round supports, loads and Keep solid faces) is never emptied; if it ends up unattached the notes say so.
+
+**How the optimiser was checked.**
+- The gradient (sensitivity) matches finite differences, to about 1e-3.
+- The solid part's stiffness agrees with beam theory and with the quadratic static solver.
+- The stiffness kept is nearly the same on two meshes of a cantilever (0.459 and 0.456).
+- **The published half MBB beam.** The 88-line code of Andreassen, Clausen, Schevenels, Lazarov and Sigmund (Struct Multidisc Optim 43, 2011) publishes its algorithm and problem in full but prints no compliance values, so its algorithm was ported line by line (bilinear quadrilaterals) and run on the same problem as this optimiser (60 x 20 cells, keep 50 %, penalty 3, density filter of radius 3 cells; the paper's own filter radius 1.5 is below this optimiser's smallest allowed size). The reference gives a compliance of 249.2, this optimiser 257.0 (3 % higher: linear tetrahedra are a little stiffer than quadrilaterals), and the two density fields have a correlation of 0.992 and show the same truss. The comparison is in the tests.
+- **A second program.** After a run, **Check stress and stiffness** with the CalculiX box ticked solves the shape in CalculiX and in the built-in solver: the largest movement agreed to six digits on the bracket.
+
+**What to keep in mind.**
+- **It is a concept shape.** It is the stiffest for the one set of loads you gave; the optimiser does not check stress and a sharp corner can still be overstressed. **Check stress and stiffness** gives a first answer; rebuild or smooth the shape in CAD and check that with a **Static structural** study too.
+- **The check can disagree with the prediction.** The optimiser's linear elements and its grey material make its stiffness figure only an estimate; on the bracket the quadratic solver gave 64 to 75 % where the optimiser said 70 %. The largest movement can differ much more than the stiffness, because stiffness is an average over where the load acts.
+- **One load case.** The shape suits those loads only; the setup warns when only one load is set. Several load cases are not available yet.
+- **Own weight is not included** (it changes with the shape).
+- **Prescribed displacements are refused**: the stiffness objective is defined for forces. Use a force or a pressure.
+- **Linear tetrahedra** keep each iteration fast; they read stiffer than the quadratic ones of the Static structural study, especially on thin parts. After the run the solid part is solved again with the quadratic elements and the difference is shown in the results.
+- **Symmetry.** Use a symmetry plane (Setup) to optimise half of a symmetric part: the optimiser treats the plane as a mirror and the shape is smooth across it. A whole symmetric 3D model is not forced to stay symmetric.
+- **Vibration is not optimised.** A stiffer shape at the same mass often has higher natural frequencies, but nothing here controls them: check the result with a Vibration (modal) study.
+
+
 ## Flutter (multiphysics: structure + air)
+
+**Coming soon: in this version the flutter study cannot be created or run** (the start screen shows *Flutter: coming soon*). The text below describes what it will do.
 
 Start page, tab **Multiphysics** (it holds the studies that couple several kinds of physics; the *Studies* tab holds the single-physics ones).
 The structure and the air are solved together: the natural modes of the part (built-in FEM) are put in a stream of air
@@ -968,6 +1262,66 @@ above the highest computed mode). Vibration damage is fatigue: the stress allowe
 the yield strength.
 
 
+## Face patches: a load or a support on part of a face
+
+Sometimes the model has no face where a condition must go. A plain block in a topology optimisation has no small face for the load. A face patch fixes this.
+You draw a shape on a flat face. The shape becomes a face of its own, and the rest of the face stays a face. The tool is the same in every study that has conditions on faces.
+
+1. In the Setup step, find **Face patches** (above the condition cards). On a plain block the first line of the panel also says "No face where the load or the support goes? Draw a patch on a face." Press it.
+2. Press **Rectangle**, **Circle** or **Polygon**. The shape is lit and the tool is armed. Press the same shape again to stop.
+3. Move over a flat face: it is lit. Rectangle: drag from corner to corner. Circle: drag from the centre to the rim. Polygon: click the corners, then click the first corner again (or press **Enter**). **Esc** stops.
+4. The shape is a draft in the plane of the face. Drag the ball to move it, a square-ended arrow to resize it, the ring to turn it (hold **Shift** for round steps). Or type the numbers in the card. Nothing is stored yet.
+5. Press **Apply**. The geometry is rebuilt, and the patch is selected. Choose the condition in **Add boundary condition**: it takes the patch.
+
+Each patch is listed in its card and in the Outline under Geometry, with **Show**, **Edit** and **Remove**.
+
+- A condition on the whole face stays on what is left of the face. A condition on a patch follows the patch when you edit it. If you remove a patch, its condition is lost and a note says so.
+- A shape beyond the edge of the face is cut off, and a note says how much is left. A very small patch gets a warning: it can raise the cell count a lot.
+- Limits: flat faces only (a flat face made by scaling is fine); one face for each patch; no patch on a face that two bodies share, on the air volume, or over another patch (the message names the patch).
+
+## Keep shapes: keep a shape solid or empty
+
+Use a keep shape to tell the optimiser about a region of the design space.
+- **Solid:** the material stays (a boss, a rib, the shape of an earlier run).
+- **Empty:** no material goes there (a clearance, a cable path).
+
+**Steps** (Topology optimisation, Setup step, **Keep shapes**)
+1. Choose **New shape:** **Solid** or **Empty**.
+2. Set **Units** (STEP: keep ×1; STL and OBJ: millimetres) and **Position**:
+   - **CAD file:** same coordinates as the model CAD file. The shape turns with the model.
+   - **3D view:** the shape is where it is placed in the view.
+3. Press **Import a shape…**. Choose a STEP, STL or OBJ file.
+4. Look at the 3D view. Green is solid. Red is empty.
+5. Move the shape:
+   - Drag the arrows (**Arrows** on a card shows them), or
+   - type x, y, z in mm and press **Move**.
+6. Mesh and solve as usual.
+
+**Each card:** name, **Solid** or **Empty**, **Arrows**, size, **Move**, **✕** (remove).
+
+**Rules**
+- The surface must be closed. A file with holes is refused. An inside-out file is turned round.
+- A shape outside the part is refused. A shape partly outside gets a note.
+- Only the part inside the design space counts.
+- The mesh does not change. The run takes the elements with their centre inside the shape.
+- The mass to keep is a share of the part without the empty shapes.
+- An empty shape is refused if it:
+  - covers a support or a load, or
+  - cuts the part so that no piece joins a load to a support.
+
+  The message names the shape. The Setup checklist shows it before you run.
+- Simple mode shows only: import, **Solid** or **Empty**, **Arrows**.
+
+**From a run**
+- **Save as STEP…** (Results): one solid for each separate piece. A cavity is a void. The file is large (one flat face for each triangle).
+- **Keep this shape…** (Results): adds the run shape as a solid shape. Run again to design the rest around it. Names: "Shape of the run at 50 %", "… 2".
+- The assistant tools: `add_keep_shape`, `update_keep_shape`, `remove_keep_shape`, `list_keep_shapes`, `export_optimised_shape`.
+
+**Limits**
+- The shape edge follows the mesh (one element).
+- A solid shape adds no material outside the part.
+- Arrows move along x, y, z. No turning.
+
 ## Symmetry planes (mirror): solve half or a quarter of the model
 
 When a part and what happens to it are mirror-symmetric (a car, an aircraft, a bracket loaded in its middle plane, a
@@ -996,9 +1350,20 @@ the plane is moved, flipped or removed in the Symmetry planes card.
 Up to **three planes that are perpendicular to each other** (half, quarter, eighth). Two planes at another angle, or
 parallel planes, are refused: the mirror images would not tile the model.
 
-**In the Results step**, **Show mirrored half** (Display) draws the mirror image(s) of the model and of whatever result
-is shown: the surface colours, sections, vortex surfaces, volume cloud, arrows, particles. Untick it to see only the
-solved part. **Fit** includes the mirrored part. The images are redrawn from the planes: nothing is stored twice.
+**In the Results step**, **Show the whole model (mirror the symmetry plane)** (Display tab, above "Show in the view") draws
+the mirror image(s) of the model and of whatever result is shown: the surface colours, sections (and the section view of
+a flow), contour planes, vortex surfaces, volume cloud, arrows, particles, the air box, and the outlines of moving zones
+and refinement regions. It is on by default and enabled only when the study has a symmetry plane; untick it to see only the
+solved part. The copy is marked: **mirrored copy** in the colour legend, a faint outline of each plane in the view and a line
+in the status bar. Values on the copy are the solved ones (scalars as they are, vectors reflected). A **sliding-mesh** propeller
+turns on the copy the other way about the mirrored axis, because each saved time is mirrored on its own; the time bar, Play, the
+picture and the MP4 show what the view shows. A zone centred on the plane is drawn once, one off the plane twice.
+**Probes and line plots read the solved part**: a point you click on the copy shows the solved value and is marked "mirrored side"
+(a line picked there is drawn on the solved part). The numbers in the Summary are the study's: a flow's forces are already the
+whole body's, other studies' numbers are for the solved part. With several planes (quarter, eighth) the images of all planes are drawn.
+The switch is a viewing choice of the session, not saved with the study. A contour plane across the symmetry normal is drawn on
+the solved side and at the mirrored position on the other (two planes); across any other axis it is one cut through the whole
+model. The volume cloud is mirrored for planes normal to x, y or z only. **Fit** includes the mirrored part.
 
 **What changes in the numbers** (the summary says so):
 
@@ -1019,3 +1384,224 @@ rotors, the weight is shared by all rotors including the mirrored ones.
 **Be honest about the assumption.** A mirror forces a symmetric flow. Real wakes behind bluff bodies shed vortices
 alternately and are not symmetric; a steady RANS run is fine, a transient run with vortex shedding is not.
 Likewise a structure may buckle or vibrate asymmetrically. If in doubt, run the whole model once and compare.
+
+
+## Reproducing a benchmark through the interface: static structural and vibration (modal)
+
+The literature benchmarks of these two studies (`docs/benchmarks/static_structural.md`, `docs/benchmarks/vibration_modal.md`) were run only with the mouse and the keyboard in this window. These are the
+steps a person takes; the complete, numbered record of the real run is in `docs/benchmarks/transcripts/`. The same steps work for any part.
+
+1. **New study.** On the start screen press **New study...** on the **Static structural** (or **Vibration (modal)**) card, type the name, press **Create study**.
+2. **Import the model.** File > **Import 3D model...**. The operating system's file window opens: type the full path of the STEP file into **File name** and press **Open**. Wait for the "N faces, 1 body" line of the Geometry step.
+3. **Material.** Step **Setup**. In the **Material** box of the part choose **+ Add a material...**; in the dialog type the name and the density, specific heat, conductivity, Young's modulus (GPa), Poisson's ratio and the yield strength, press **Add the material**. (To use a library material, just choose it in the box.)
+4. **Supports.** Click the face to hold in the 3D view (the view buttons **Iso / X / Y / Z** turn the model: press X again for the other side; drag with the mouse to turn freely, scroll to zoom), then in the **Add boundary condition** box choose **Fixed support** (or **Frictionless support / pin** for a symmetry face).
+5. **Loads.** Click the loaded face, choose **Force** (or **Pressure**) in the same box and type the components (N) in its boxes (the default is -100 N in z: type 0 in the components that must be zero). Several faces: hold **Ctrl** while clicking.
+6. **Vibration only.** In the **Modes and vibration source** boxes type the **Number of modes**. A free-free body needs no support.
+7. **Mesh.** Step **Mesh**: press a preset (**Quick ... Very fine**) or open **Advanced sizes and defeaturing** and type the largest cell size in mm; to refine a feature open **Part sizing**, press **Pick faces in the 3D view**, click the faces (the hole of a plate), **Size the selected faces**, press **Done** and type the cell size. Press **Generate mesh**. Do this before the first mesh: faces cannot be picked once a mesh is shown (issue #67). Mesh at least two sizes to see convergence.
+8. **Solve.** Step **Solve**, **Run the simulation**; the progress and the state line say when it is done.
+9. **Read the result.** Step **Results**. *Static:* the **Summary** cards give the largest deformation and the largest von Mises stress. For the stress at a place: **Display** tab: untick **Show the deformation** and **Label the highest and lowest values**; **Probe** tab: press **Probe**, press the **Z** (or another) view button, click the result at the place: the value and the point's position appear in the list (the position boxes can be typed). *Modal:* the **Summary** lists **Mode k - f Hz**; click a mode to see and animate its shape.
+10. **Cross-check (optional).** Setup > **Advanced settings** > **Solver** = calculix (installed from the Solve step), **Solve** again: same mesh and loads, other solver.
+
+Know before you start: a clamped end has a stress singularity (the maximum stress rises with refinement there), so compare with a formula at points one part-depth away from a clamp or a load; a free-free modal solve stops
+with "eigen-solution is inaccurate" on fine meshes (issue #66); give one condition per support face when you use CalculiX (issue #68).
+
+## Reproducing a benchmark through the interface: heat conduction and topology optimisation
+
+The literature benchmarks of these two studies (`docs/benchmarks/heat_conduction.md`, `docs/benchmarks/topology_optimization.md`) were run only with the mouse and the keyboard in this window; the numbered record of every
+run is in `docs/benchmarks/transcripts/`. The steps below work for any part. Steps 1 to 3 are as in the structural section above.
+
+**Where the models come from.** The STEP files of the benchmarks (boxes for the heat conduction cases, the whole MBB beam with its load and roller patches, the heated cavities) are written by `benchmarks/ui/cad_make.py` (Gmsh's OpenCASCADE kernel), once, as stand-ins for the CAD files a person brings from a CAD program; the benchmark then imports them through File > Import 3D model like any file. For your own part use your own CAD file.
+
+**Heat conduction**
+
+1. **New study** on the **Heat transfer in solids** card, **Import 3D model**, then the **Setup** step: choose the material (or **+ Add a material...** and type its conductivity, density and specific heat).
+2. **Conditions.** Look at the face with the view buttons (**X**, **Y**, **Z**; press again for the other side), click it (Ctrl-click to add faces: the four sides of a fin), choose **Fixed temperature** or **Convection to air** in **Add boundary condition**, and type T, or h and the air temperature. A face with no condition is adiabatic. Choose the condition **after** clicking the face.
+3. **Transient:** in the settings choose **transient** and type **End time**, **Initial temperature** and **Frames to save**.
+4. **Mesh** (a preset or a typed cell size), **Generate mesh**; **Solve**, **Run the simulation**.
+5. **Results.** The **Summary** lists the heat through every condition ("Convection to air: 7.2 W out", with the average temperature of the face). The **Probe** tab: press **Probe**, click the model, then **type the position** of the point into its three boxes to read the value at an exact place. For a transient result, the time slider is on the **Display** tab; the probes are cleared when it moves, so place them again at each time.
+6. **Compare** with a closed-form solution (a wall: `q = k A dT / L`; a fin: Incropera Table 3.4; a cooling wall: the Heisler series). Heat flows show 3 to 4 digits.
+
+**Topology optimisation (a published beam)**
+
+1. **New study** on the **Topology optimisation** card, import the STEP model of the whole beam, **Setup**, add a material (**+ Add a material...**: E and nu; with a unit-like material the compliance is a dimensionless number).
+2. **Symmetry:** press **YZ plane, across x**, type the position (the middle of the beam) and press the plane's set button; the same with **XZ plane, across y** for the mid-thickness. The window keeps one side of each plane (check which: flip if needed).
+3. **Loads:** a small face needs a close view: use the view buttons, then Shift-drag to move the view and the mouse wheel to zoom, click the face, choose **Force** and type its component, or **Frictionless support / pin** for a roller.
+4. Type **Mass to keep** (50 %) and **Smallest feature size** (the filter radius, at least 3 element sizes: the window raises a smaller value and says so). Mesh: **Advanced sizes and defeaturing**, largest and smallest cell, **Generate mesh**.
+5. **Solve** (**Find the shape**); watch the iterations. **Results:** mass and stiffness kept, the **Show material denser than** slider, **Save as STL** (the system's save window: type a path), **Check stress and stiffness** (the quadratic elements of the Static structural study).
+6. The compliance is in the summary text ("Compliance ... J for this shape, ... J for the solid part"). It is for the model that is kept (half the beam, half the thickness here): multiply by the factor of the symmetry before comparing with a paper.
+
+Know before you start: a mesh that gives fewer than about 4.5 element sizes per radius makes the stiffness figure mesh-dependent (the window says so); a very large radius on a fine mesh is refused ("filter links"), so a published 300 x 100 case does not run; a point load of a paper is a small face here, which changes the compliance by several per cent.
+
+## Reproducing a benchmark through the interface: electronics cooling (a heated cavity)
+
+The benchmark of the Electronics cooling study (`docs/benchmarks/cht_enclosure.md`) was run with the mouse and the keyboard only; the numbered record is `docs/benchmarks/transcripts/cht_cavity_*.txt`. Steps for a closed cavity whose walls are held at two temperatures (no part generates heat):
+
+1. **New study** on the **Electronics cooling** card, **Import 3D model**: one STEP file with the air layer and the two wall plates as three touching bodies. (The three cavity files come from `benchmarks/ui/cad_make.py`, as for the other benchmarks; any CAD program can make the same three boxes.)
+2. **Geometry step, Air volume:** choose **A body in the STEP is the air**, then the body that is the air layer in **Which body is the air?**.
+3. **Setup:** material of the plates; **Air flow = natural**, the **Room temperature**, **Flow model** (laminar for Ra below about 1e8), the **Initial temperature**, and **Max iterations** large (the run stops by itself when the results settle: 8000 for fine meshes).
+4. **Walls:** click the outer face of a plate (the view buttons X, Y, Z turn the model), **Add boundary condition > Wall at fixed temperature**, type the temperature; the other plate the same. For a flat (two dimensional) flow click the front face of the air, Ctrl-click the back face and add **Open side / symmetry (slip, adiabatic)**.
+5. **Mesh:** **Advanced sizes**, the largest cell, **Generate mesh**; **Solve:** **Run the simulation**. Wait for "Converged"; if the Summary says "Not converged after N iterations", press **Continue** in the Solve step.
+6. **Results, Summary:** under **Parts** the heat each plate gives to the air ("W into the air") or takes from it; the **Max air speed** tile. Nusselt number = Q / (k dT depth) for a wall of height L and depth `depth` (Q L / (k A dT)).
+
+**Choosing the temperature difference for a target Rayleigh number.** Ra = g beta dT L^3 / (nu alpha), so dT = Ra nu alpha / (g beta L^3). Use the air the solver uses (the library air at 1e5 Pa and the mean temperature T in kelvin): density rho = p M / (R T) = 1.188 kg/m3 at 20 C, nu = mu / rho with mu = 1.825e-5 Pa s, alpha = nu / Pr with Pr = 0.713, beta = 1 / T, g = 9.81. For L = 36 mm and Ra = 1e4 this gives dT = 2.119 K (walls at 21.06 and 18.94 C); `benchmarks/ui/run_cht_enclosure.py` has the function `delta_T_for(Ra, L_mm)`. The window itself does not report a Rayleigh number for a closed cavity.
+
+Know before you start: the heat flows of the two plates should agree (they differ by 0.1 to 1 % in the benchmark runs: that is the energy balance); a coarse mesh gives a good-looking but unsettled result if the run is stopped early, so look at the iteration count and the two heat flows; the Probe could not be used on the velocity in this study.
+
+
+## Reproducing a benchmark through the interface: external aerodynamics
+
+The benchmarks of the External aerodynamics study (laminar flat plate against Blasius, circular cylinder at Re = 20 and 40 against Dennis and Chang and against the more accurate values of Fornberg; `docs/benchmarks/external_aero.md` has the numbers, every picture and the limits) were run only with the mouse and the keyboard. The steps:
+
+1. **New study.** Start screen, **New study...** on the **External aerodynamics** card, name, **Create study**. File > **Import 3D model...** and type the path of the STEP file.
+2. **Air volume (Geometry step).** Press **Air box** (over the 3D view) and **Show all** to see it. To set your own box type the six sizes (x from / to, y, z, mm) and press **Apply**; the box must enclose the part with a gap of 2 % of its largest size.
+3. **Setup.** Choose the **Flow model** (laminar for a low Reynolds number), type the **Flow speed** (m/s; any value above 0 works) and **Max iterations**. For a slice of a long body click the faces to treat as frictionless (Ctrl-click for more) and choose **Slip wall (frictionless)** in **Add boundary condition**; hide the air box to click a face of the part.
+4. **Mesh.** Press a preset. Open **Advanced sizes and defeaturing** and tick **Show the planned cell sizes** to see the sizes before meshing. **Wall layers** and **Edge refinement** (tick **Refine sharp edges**, type the factor) are sections of the same panel. Under **Memory budget** press **MB** and type a limit: the estimate and what the program coarsened are listed. **Generate mesh**, then the **Cut through the mesh** buttons, the colour buttons (**Cell size**, **Quality**) and **Mesh report (HTML)** for the report.
+5. **Solve.** Step **Solve**, **Run the simulation**.
+6. **Read the result.** Results > **Summary**: the **Drag force** card and the line under **Drag area** (Cd on the reference area; set another **Reference area** in Setup to get Cd on, for example, the wetted area), the **Wall layers and y+** block and **Show y+ on the walls**. **Display** > **Field** > Velocity for the wake.
+
+Compare your number with the published one and write down the error. Read the limits first: the drag card is friction plus pressure; a Cd 7 % above the textbook value with a modest air box is probably the air box (blockage and far-field distance), not the mesh: that is a likely cause that has been only partly tested (see the module document).
+
+## Benchmark examples: the literature benchmarks, ready to mesh and solve
+
+The examples on the start screen are now the **literature benchmarks** of the benchmark documents (`docs/benchmarks/index.html` is the overview): problems with a published answer, each loaded with
+its model **and its whole setup**, so that you only mesh and solve, and then see your result next to the published value. The older examples (the heated plate, the camera mount, the heatsink duct, the quadcopter, the
+topology bracket) are still there as the first example of their card.
+
+**How to use one.**
+1. On the start screen, find the card of the study and look under **LITERATURE BENCHMARKS**. Hover over a button to read the problem and its source. Press it, name the study and choose where to save it.
+2. The model comes in. The **Geometry** step says the example is set up. In the **Setup** step the block **Literature benchmark** says what the problem is, the published value (with its source), how close the benchmark got in plain words,
+   and what to press next. The material, the supports and loads, the temperatures, the flow speed, the settings and the mesh size are already there (look at them, change them if you like).
+3. **Mesh**: press **Generate mesh**. **Solve**: press **Run the simulation**. (The mesh is a step of its own in the application, so the example does not make it for you.)
+4. **Results > Summary**: the card **Literature benchmark: this result against the published value** shows your value, the published value and the difference.
+
+**The examples.** Times are for a computer like the one the benchmarks ran on.
+
+| Study | Example | What it loads | Published value | Time |
+|---|---|---|---|---|
+| Static structural | Slender cantilever beam | steel bar 200 x 10 x 10 mm, fixed root, 100 N on the tip, 3.5 mm cells | tip deflection 1.5268 mm (Timoshenko) | seconds |
+| | Stocky cantilever beam | 60 x 10 x 10 mm, 300 N | 0.1261 mm (shear matters) | seconds |
+| | Plate with a hole | quarter plate, three symmetry faces, tension giving 50 MPa on the net section, hole cells 0.6 mm | Kt = 2.5065 (Peterson) | seconds |
+| Vibration | Cantilever bar | steel bar 200 x 10 x 5 mm clamped at one end, 10 modes | 104.4 Hz first mode (Blevins) | seconds |
+| | Free-free bar | the same bar with no support, 14 modes (the six rigid-body motions are not listed) | 664.6 Hz first mode | seconds |
+| Heat transfer in solids | Wall between two temperatures | aluminium wall, 100 C and 20 C at the ends | heat flow 53.44 W (Incropera) | seconds |
+| | Wall with convection on one end | steel wall, 100 C and air at 20 C, h = 450 | 7.2 W, end temperature 60 C | seconds |
+| | Straight fin, insulated tip / convective tip | aluminium 2024 fin 50 mm long, base 100 C, h = 100, air 25 C | heat flow 5.551 W / 5.621 W | seconds |
+| | Plate cooling over time | stainless plate, 200 C, h = 1620, 25 s (a transient run) | middle 115.2 C, face 82.1 C after 25 s | seconds |
+| Topology optimisation | Half MBB beam 150 x 50 | two mirror planes, load, roller, 50 % mass, smallest feature 4.5 mm, 1 mm cells | compliance 191.49 (Andreassen et al.) | about 25 minutes |
+| | Half MBB beam 60 x 20, quick | the same on a small beam, smallest feature 3.2 mm | 189.14 (printed for another radius, see the note) | seconds to a minute |
+| Electronics cooling | Heated cavity Ra 1e4 (and 1e3, 1e5) | air between two copper plates at fixed temperatures, natural convection, laminar | Nusselt number 2.243 (de Vahl Davis) | about 10 minutes (OpenFOAM) |
+| External aerodynamics | Flat plate | plate 1 m x 0.5 m, air 3 m/s, laminar, wall layers | friction force 0.016174 N (Blasius) | 2 minutes (OpenFOAM) |
+| | Cylinder Re 40 and Re 20 | 10 mm cylinder slice with slip walls, laminar | Cd 1.522 and 2.045 (Dennis and Chang) | several minutes, 600,000 cells |
+
+The files are `bench_cantilever_slender.step`, `bench_cantilever_stocky.step`, `bench_plate_with_hole.step`, `bench_cantilever_bar.step`, `bench_free_free_bar.step`, `bench_wall_fixed_temperatures.step`,
+`bench_wall_convection.step`, `bench_fin_adiabatic_tip.step`, `bench_fin_convective_tip.step`, `bench_plate_cooling.step`, `bench_mbb_beam_150x50.step`, `bench_mbb_beam_60x20.step`, `bench_cavity_ra1e4.step`,
+`bench_cavity_ra1e3.step`, `bench_cavity_ra1e5.step`, `bench_flat_plate.step`, `bench_cylinder_re40.step` and `bench_cylinder_re20.step` in the `examples` folder; the assistant can start any of them by name.
+
+**Read the accuracy line.** Every example says how close the benchmark got. Several are not close, and the example says so: the heated cavity at Ra 1e5 reads 8 % high in Nusselt number, the cylinder reads 6 to 8 % high in
+drag, the topology result is about 5 % from the paper's own code. These are the limits of the solver as it is, not mistakes in the example. The pictures, the mesh studies and the sources are in
+`docs/benchmarks/` (`index.html` first; `REFERENCES.md` lists the sources and the details that could not be checked).
+
+**Your own variants.** Everything the example set can be changed in the usual places (Setup, Mesh). The result card keeps comparing with the published value of the *original* problem, so it is only meaningful while you leave the problem as it was.
+
+**Flutter: coming soon.** The flutter study is shown on the start screen as *Flutter: coming soon*. It cannot be created or run in this version (the assistant and the scripting interface say so too), and it has no example.
+
+---
+
+## Appendix A. OpenFOAM settings and workflow tips (kept from the earlier README)
+
+The sections above are the main text. These two blocks are kept so that no information is lost.
+
+### OpenFOAM (CFD solver), built in
+
+The flow studies use OpenFOAM, and on Windows the workbench brings its own copy: on the first start it downloads
+the official openfoam.com Windows build (~200 MB download, ~1.2 GB installed, a few minutes, no admin rights) into
+its own folder `openfoam\` and uses it from there. `run_workbench.bat` does this during the first-time setup; a
+server started another way does it in the background (progress in the status bar), and a CFD run started meanwhile
+waits for it. Nothing to install by hand.
+
+CFD runs use several CPU cores: the workbench also unpacks the Microsoft MPI runtime (~12 MB download, three files,
+MIT licence) into its folder `mpi\` - nothing is installed on the system. Solve → **CPU cores**: *Auto* uses all
+physical cores for large meshes (about one core per 20k cells), or pick a number. The mesh is split
+(`decomposePar`), solved with `mpiexec`, and the latest result joined (`reconstructPar`) automatically.
+
+* An OpenFOAM that is already installed is used instead (`SIMWB_OPENFOAM_CMD`, Linux/macOS install, WSL,
+  `%USERPROFILE%\OpenFOAM`). Docker is not needed: on Windows it is used only with `SIMWB_USE_DOCKER=1`
+  (image `opencfd/openfoam-default:2512`); on Linux/macOS it is a fallback.
+* `SIMWB_OPENFOAM_DIR` moves the built-in copy; `SIMWB_AUTO_OPENFOAM=0` turns the automatic setup off.
+* Linux/macOS: install OpenFOAM from openfoam.com (e.g. `apt install openfoam2606-default`); it is found automatically.
+* OpenFOAM is free software (GPL) by OpenCFD Ltd; its licence files are in `openfoam\licenses`.
+
+Without OpenFOAM you can still set up, mesh and **export** the case (Solve → “Write OpenFOAM case only” / download .zip)
+and run it elsewhere with `./Allrun`.
+
+### Workflow tips
+
+* **Symmetry planes** — for a mirror-symmetric part (and symmetric loads or flow) add a plane in Setup: drag it, flip it,
+  press *Set plane*: the other side is cut away, only one side is meshed and solved (half the cells), and the Results
+  step can show the mirrored half. Forces, moments and heat flows in the results are those of the whole body.
+
+* **Simple / Expert** (top right) — Simple shows the essential settings and a *Next step* hint; Expert shows every
+  setting and tool. Switching never changes a value.
+* **Results** — *Probe* pins the value at a clicked point, *Picture* saves the view as a PNG, *Export* writes a
+  one-page report (HTML, prints to PDF), a CSV table of the node values, or a VTK file for ParaView.
+
+* **Geometry** — STL/OBJ meshes must be closed (watertight); they are read in mm, split into faces at edges sharper than 40°, and each closed shell becomes a solid (flow studies get an automatic air box).
+* **Geometry** — STEP units are honoured (converted to metres internally). Bodies touching each other are fused
+  into a conformal mesh (perfect thermal contact).
+* **Air volume** (flow studies, automatic air around the parts) — pick its shape: *Box*, *C-shape* (a half cylinder
+  upstream joined to a box downstream: its curved face is the inlet, fewer cells than a box for the same distance
+  to the inlet) or *Cylinder along the flow*. It starts fitted to the parts; drag the orange handles in the view or
+  type the sizes, then *Apply*; *Fit to parts* goes back to the automatic size, *Show all* zooms out to it. On a
+  curved inlet set the inlet's *Flow direction* to an axis (uniform flow, like wind) — *Auto-detect inlet & outlet*
+  does this. Curved shapes need a STEP file (STL/OBJ: box).
+* **What you see** — every condition is drawn on its faces with a label, in all studies: arrows for loads, flows
+  and heat input, blocks for fixed supports, balls for sliding supports, plates for slip / symmetry and open sides,
+  short outward arrows for convection, a ball for an added mass, glowing spheres for heat generated in a part,
+  the gravity arrow, the free stream on the air volume, and (aero) the oncoming air in front of the body, which
+  turns with speed, pitch and sideslip.
+* **Setup** — choose a boundary condition, then click faces in the 3D view (click again to remove). Hover a face
+  to see what it is. Unassigned faces get the study default (insulated / no-slip wall). The *Readiness* list
+  tells you what is still missing.
+  * Heatsink: *Auto-detect inlet & outlet* picks the two ends of the duct.
+  * Drone: rotors are placed on the motor tops automatically; thrust defaults to carrying the weight at the set pitch.
+* **No fan / still air** — heat in solids: the condition *Natural convection + radiation (still air)* works out h on
+  every face (size, orientation to gravity, temperature) and adds radiation to the room, so you do not have to
+  guess h. Electronics cooling: set *Air flow* to *natural* to simulate the air itself rising off the parts (no
+  inlet; an automatic air box is open to the room and leaves room above for the plume; in an enclosure mark the
+  vents as *Air outlet / opening*), and switch *Radiation between surfaces* on (often 30-50 % of the heat).
+* **Reaching faces inside** — untick *Air box* to hide the air around the parts, or use *Section* (also in Setup):
+  hidden and cut-away faces cannot be clicked, so you pick the face you see.
+* **Projects** — the project menu (top left) opens and deletes projects (with a confirmation); the SimWorkbench
+  logo goes to the start page; *Close* (top right) stops every running job and solver process and the server.
+* **Layout** — like commercial tools: the *Outline* (model tree: geometry, materials, boundary conditions, moving
+  zones, mesh, solution, results, each with a status tick or warning) sits above the details panel; click a node to
+  open and highlight it. Under the 3D view, *Messages* lists what is ready or missing and *Solver log* follows
+  the running job. The steps along the top and the *Next* buttons still guide you through in order.
+* **Explanations** — every simulation type (*About this simulation* in Setup) and every model option (analysis,
+  flow model, radiation, air flow, convection scheme, moving-zone method ...) shows a short plain-language
+  explanation of the selected choice.
+* **Advanced (OpenFOAM)** (Solve step, CFD studies) — convection scheme, non-orthogonal correctors, relaxation,
+  PIMPLE correctors, Courant number, solver tolerances; turbulence models k-ω SST, k-ω, k-ε, realizable k-ε,
+  Spalart-Allmaras or laminar. *Case files* lists every OpenFOAM dictionary of the case: open one to read or edit
+  it; your version replaces the generated file on every run until you revert it, so any OpenFOAM feature can be
+  used.
+* **Moving zones** (external aerodynamics) — a cylinder of air turning with a propeller, fan or wheel: add it,
+  set centre, axis, radius, length and rpm, or *Fit around part*. *MRF* (steady, rotating reference frame, fast)
+  or *Sliding mesh* (transient: the zone's cells rotate, its boundary becomes a cyclicAMI pair). The zone boundary
+  is meshed exactly; regenerate the mesh after changing a zone.
+* **Mesh** — start with *Coarse* for a quick look, then *Medium/Fine*. Use *Section* to look inside. For flow round a
+  body there is also a **hex-dominant** mesh (OpenFOAM snappyHexMesh); rotors and moving zones use the tetrahedral mesh.
+* **Selecting many faces** — Shift+click selects every face of that part, Ctrl+click selects all similar faces
+  (same surface type, parallel normal, similar area — e.g. all fin sides). Click a view button twice to look from the
+  opposite side; hide parts with the eye icon.
+* **Solve** — OpenFOAM runs stop automatically when the key results (hottest temperature / aerodynamic forces) no
+  longer change; you can continue a run for more iterations.
+* **Transient** — set *Analysis* to *transient* (heat in solids, electronics cooling, external aero) and give the end
+  time; the time step is automatic (heat: end time / 200; flow: Courant number about 1) or fixed. Results get a
+  time slider with play, and a plot over time (temperatures per part, or drag and lift). All loads switch on at
+  t = 0 from the start temperature / free stream; transient flow runs take far more time than steady ones.
+* **Results** — surface or section colour plots, plus an engineering summary (max temperatures, thermal resistance,
+  total-pressure drop, mass-flux energy balance, drag, CdA, trim pitch and rotor thrust split, convergence status,
+  model assumptions).
+* **Trust the numbers** — use *Run mesh-sensitivity check* on the Results page: the case is re-meshed one level finer
+  (in a copy of the project), re-solved, and the key outputs are compared.

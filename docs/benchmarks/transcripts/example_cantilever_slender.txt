@@ -1,0 +1,17 @@
+1. Start the Simulation Workbench window
+2. (picture of the window saved: example_cantilever_slender_1_start_screen.jpg)
+3. click the example button 'bench_cantilever_slender.step' on the card of the study
+4. click 'Create study (newstudy.create)'
+5. click '✦ Claude (chrome.claude)'
+6. click the menu 'View'
+7. press Escape
+8. click the step tab 'Setup'
+9. (picture of the window saved: example_cantilever_slender_2_setup_note.jpg)
+10. click the step tab 'Mesh'
+11. click 'Generate mesh (mesh.generate)'
+12. (picture of the window saved: example_cantilever_slender_3_mesh.jpg)
+13. click the step tab 'Solve'
+14. click 'Run the simulation (solve.run)'
+15. click the step tab 'Results'
+16. click 'Summary (results.tab.summary)'
+17. (picture of the window saved: example_cantilever_slender_4_result_card.jpg)

@@ -1,0 +1,69 @@
+1. Start the Simulation Workbench window
+2. click 'New study… (home.new.vibration_modal)'
+3. type Cantilever bar into 'Name (newstudy.name)'
+4. click 'Create study (newstudy.create)'
+5. (the file dialog opens) type the path <repository>\benchmarks\ui\cad\beam_modal.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. click '✦ Claude (chrome.claude)'
+9. click the menu 'View'
+10. press Escape
+11. click 'Iso (viewbar.iso)'
+12. (picture of the window saved: modal_cantilever_bar_1_geometry.jpg)
+13. click the step tab 'Setup'
+14. choose '＋ Add a material…' in the box '1 (setup.material.1)'
+15. type Structural steel 210 GPa into 'Name (materials.dialog.name)'
+16. type 7850.0 into 'Density [kg/m³] (materials.dialog.rho)'
+17. type 490.0 into 'Specific heat [J/(kg·K)] (materials.dialog.cp)'
+18. type 45.0 into 'Thermal conductivity [W/(m·K)] (materials.dialog.k)'
+19. type 210.0 into 'Young's modulus [GPa] (materials.dialog.E)'
+20. type 0.3 into 'Poisson's ratio [-] (materials.dialog.nu)'
+21. type 250.0 into 'Yield strength (optional) [MPa] (materials.dialog.Sy)'
+22. click 'Add the material (materials.dialog.ok)'
+23. click the view button 'Iso' to turn the model
+24. click the view button 'X' to turn the model
+25. click the view button 'X' to turn the model
+26. click the root face (x = 0) in the 3D view
+27. choose 'Fixed support' in the box 'Add (setup.bc.add)'
+28. type 10 into 'Number of modes (setup.setting.n_modes)'
+29. click 'Iso (viewbar.iso)'
+30. (picture of the window saved: modal_cantilever_bar_2_setup.jpg)
+31. click the step tab 'Mesh'
+32. click 'Advanced sizes and defeaturing (mesh.sizes.toggle)'
+33. type 5.0 into 'Size max (mesh.size_max)'
+34. click 'Generate mesh (mesh.generate)'
+35. click the step tab 'Solve'
+36. click 'Run the simulation (solve.run)'
+37. click the step tab 'Results'
+38. click 'Summary (results.tab.summary)'
+39. click the step tab 'Mesh'
+40. type 3.5 into 'Size max (mesh.size_max)'
+41. click 'Regenerate mesh (mesh.generate)'
+42. click the step tab 'Solve'
+43. click 'Run the simulation (solve.run)'
+44. click the step tab 'Results'
+45. click 'Summary (results.tab.summary)'
+46. click the step tab 'Mesh'
+47. type 2.7 into 'Size max (mesh.size_max)'
+48. click 'Regenerate mesh (mesh.generate)'
+49. click the step tab 'Solve'
+50. click 'Run the simulation (solve.run)'
+51. click the step tab 'Results'
+52. click 'Summary (results.tab.summary)'
+53. click the step tab 'Mesh'
+54. type 2.2 into 'Size max (mesh.size_max)'
+55. click 'Regenerate mesh (mesh.generate)'
+56. click 'Y (mesh.cut.y)'
+57. (picture of the window saved: modal_cantilever_bar_3_mesh.jpg)
+58. click 'Off (mesh.cut.off)'
+59. click the step tab 'Solve'
+60. click 'Run the simulation (solve.run)'
+61. click the step tab 'Results'
+62. click 'Summary (results.tab.summary)'
+63. (picture of the window saved: modal_cantilever_bar_4_results_list.jpg)
+64. click 'Mode 1 - 104.6 Hz · mass 0 / 0 / 61.2 % → (results.mode.1)'
+65. click 'Iso (viewbar.iso)'
+66. (picture of the window saved: modal_cantilever_bar_5_mode1.jpg)
+67. click 'Mode 2 - 208.8 Hz · mass 0 / 61.3 / 0 % → (results.mode.2)'
+68. click 'Iso (viewbar.iso)'
+69. (picture of the window saved: modal_cantilever_bar_5_mode2.jpg)

@@ -143,7 +143,7 @@ class GeometryPanel(_Panel):
         g = st["geometry"]
         busy = any((j or {}).get("status") == "running" for j in (st.get("jobs") or {}).values())
         o, al = self.orient, self.align
-        sig = repr([st.get("edits"), self.cad.op, self.cad.open, self.cad.notice, self.air.notice, self.air.key, self.air.dirty, st.get("domain"),
+        sig = repr([st.get("edits"), (st.get("benchmark") or {}).get("example"), self.cad.op, self.cad.open, self.cad.notice, self.air.notice, self.air.key, self.air.dirty, st.get("domain"),
                     sorted(self.win.hidden_parts) if self.win is not None else [], g.get("translation"), self.target_note, o.target, st["study"], g.get("status"), g.get("rotation"), g.get("original_name"), g.get("error"), busy,
                     [(b["id"], b["name"], b["role"]) for b in st["body_list"]], al.describe(),
                     o.R is not None and o.R.round(6).tolist(), o.shift.round(7).tolist(), [(s_["kind"], s_["axis"], str(np.round(s_["value"], 3))) for s_ in o.steps],
@@ -158,6 +158,9 @@ class GeometryPanel(_Panel):
         if g.get("error"):
             self.holder.addWidget(_muted(f"The last import or edit failed: {g['error']}"))
         if g.get("status") == "ready":
+            if st.get("benchmark"):                      # a literature benchmark example: say that it is already set up
+                self.holder.addWidget(wid(_muted(f"{st['benchmark'].get('title', 'Benchmark example')}: model and setup are loaded. "
+                                                 "Check Setup (the published value is there), then Mesh, then Solve."), "geometry.benchmark"))
             can_edit = (g.get("info") or {}).get("source_format") not in ("stl", "obj")
             self.orient.build_bar(self.holder, busy, can_edit)
             if self.align.active or self.align.picking or self.align.notice:
@@ -292,7 +295,7 @@ class GeometryPanel(_Panel):
     # ---- the parts
     def _bodies(self, st):
         self.holder.addWidget(_h("Bodies"))
-        self.holder.addWidget(_muted("Press Move this body to let the gizmo turn and move one body on its own; Move all (above) puts it back on the whole model."))
+        self.holder.addWidget(_muted("Move this body: the gizmo moves one body. Move all (above): the whole model."))
         from ..viewport import BODY_COLORS
         for i, b in enumerate(st["body_list"]):
             card = _item()

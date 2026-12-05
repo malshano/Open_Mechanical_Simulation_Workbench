@@ -1,0 +1,53 @@
+[
+  {
+    "nx": 60,
+    "ny": 20,
+    "radius_cells": 3.2,
+    "point": {
+      "solid_compliance": 125.8781411038699,
+      "heaviside_compliance": 215.03824378454368,
+      "ratio": 1.7083048883531116,
+      "iterations": 419
+    },
+    "patch": {
+      "solid_compliance": 114.73377374299106,
+      "heaviside_compliance": 194.67009516044484,
+      "ratio": 1.6967113414792303,
+      "iterations": 418
+    }
+  },
+  {
+    "nx": 60,
+    "ny": 20,
+    "radius_cells": 1.8,
+    "point": {
+      "solid_compliance": 125.8781411038699,
+      "heaviside_compliance": 189.14054218946137,
+      "ratio": 1.5025685995266622,
+      "iterations": 409
+    },
+    "patch": {
+      "solid_compliance": 114.73377374299106,
+      "heaviside_compliance": 173.4900729520346,
+      "ratio": 1.5121098809201583,
+      "iterations": 442
+    }
+  },
+  {
+    "nx": 150,
+    "ny": 50,
+    "radius_cells": 4.5,
+    "point": {
+      "solid_compliance": 129.1309605388904,
+      "heaviside_compliance": 191.48731762233757,
+      "ratio": 1.48289238168152,
+      "iterations": 577
+    },
+    "patch": {
+      "solid_compliance": 121.56821934691928,
+      "heaviside_compliance": 182.89409706478827,
+      "ratio": 1.504456494035364,
+      "iterations": 579
+    }
+  }
+]

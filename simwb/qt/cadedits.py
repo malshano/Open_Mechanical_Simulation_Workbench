@@ -148,9 +148,9 @@ class CadEditsBox:
         edits = self._pr().cad_edits()
         can = (g.get("info") or {}).get("source_format") not in ("stl", "obj")
         v.addWidget(_h("CAD edits"))
-        v.addWidget(_muted("Changes to the model: shapes added or cut, holes, fillets, chamfers, mirrored or repeated copies, moves. They are replayed "
-                           "on the imported file every time the geometry is built, so any of them can be removed again; the file is never changed. "
-                           "Faces get new numbers after an edit: check boundary conditions that sit on edited faces."))
+        v.addWidget(_muted("• Shapes added or cut, holes, fillets, chamfers, mirrors, copies, moves.\n"
+                           "• They are replayed on the imported file at every build. Remove any of them. The file does not change.\n"
+                           "• Faces get new numbers: check the conditions on edited faces."))
         if self.notice:
             v.addWidget(notice(*self.notice, name="geometry.cad.notice"))
         if not can:
@@ -193,7 +193,20 @@ class CadEditsBox:
         row.addWidget(un)
         row.addWidget(cl)
         v.addLayout(row)
+        dp = wid(QPushButton("Draw a patch on a face…"), "geometry.cad.patch")
+        dp.setObjectName("ghostBorder")
+        dp.setEnabled(not busy)
+        dp.setToolTip("A rectangle, circle or polygon drawn on a flat face becomes a face of its own, so a load or a support can go on part of a face. "
+                      "It is drawn in the Setup step (the same tool): this button takes you there" if not busy else "Wait: the geometry is being rebuilt")
+        dp.clicked.connect(lambda: self._try(self._to_patch))
+        v.addWidget(dp)
         self._form(v, st, busy)
+
+    def _to_patch(self):
+        """The patch tool lives in the Setup step, next to the conditions it serves: go there and start it."""
+        win = self.h.win
+        win.go("setup")
+        win.panels["setup"].patches.start()
 
     def _form(self, v: QVBoxLayout, st: dict, busy: bool):
         tg = wid(QPushButton("▼ Add an edit" if self.open else "▶ Add an edit…"), "geometry.cad.toggle")

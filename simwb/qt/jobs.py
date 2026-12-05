@@ -55,9 +55,19 @@ def install(name: str):
         if not installer.supported():
             raise RuntimeError("The built-in CalculiX setup is for Windows; install CalculiX with your package manager (it is found on "
                                "the PATH) or set SIMWB_CCX.")
+    elif name == "beso":
+        from ..solvers.beso import installer
+        from ..solvers.calculix import installer as ccx
+
+        if not ccx.supported():
+            raise RuntimeError("The built-in setup of CalculiX (which beso runs) is for Windows. Install CalculiX, then run: python -m simwb.solvers.beso.installer")
     else:
-        raise ValueError("Install 'openfoam' or 'calculix'")
+        raise ValueError("Install 'openfoam', 'calculix' or 'beso'")
     return installer.start(P.JOBS)
+
+
+def uses_beso(st: dict) -> bool:
+    return st["study"] == "topology_optimization" and str((st.get("settings") or {}).get("optimiser") or "").startswith("beso")
 
 
 def uses_calculix(st: dict) -> bool:
@@ -243,6 +253,7 @@ def register(ctl):
     win, eng, R = ctl.win, ctl.engine, ctl._reg
     S, N = "string", "number"
     control.MODAL.setdefault("solve.case_zip", "solve.case_zip")
+    control.MODAL.setdefault("solve.adopt_setup", "solve.adopt_setup")        # (the button asks "use it?": the action carries the answer)
 
     def sp():
         if not eng.pid:
@@ -297,6 +308,18 @@ def register(ctl):
             ctl._set(c, "solve.init_from", i)
         s = eng.state()["settings"]
         return {"cores": s.get("n_procs"), "iterations": s.get("iterations"), "init_from": p.init_from}
+
+    def sliding_from_mrf():
+        src = eng.project()
+        sp()
+        why = src.sliding_from_mrf_problem()
+        if why:
+            raise ValueError(why)
+        ctl._click("solve.sliding")
+        ctl._settle()
+        s = eng.state()
+        return {"project": s["id"], "name": s["name"], "start_from": src.id, "analysis": s["settings"].get("analysis"),
+                "end_time_s": s["settings"].get("end_time"), "next": "check the setup, then run the simulation (solve.run): it starts from the MRF solution"}
 
     def carry(iterations=None, end_time=None, write_interval=None):
         sp()
@@ -363,6 +386,9 @@ def register(ctl):
                        "the run ('' = uniform flow).",
       {"cores": (N, "0 = Auto, else 1..N", False), "iterations": (N, "max iterations of a steady run", False),
        "init_from": (S, "study id or name to start from; '' for uniform flow", False)}, run_opts)
+    R("solve.sliding_from_mrf", "After a converged steady MRF run: make the study for the transient sliding-mesh run that follows it (same parts, mesh "
+                                "and setup; MRF zones become sliding, Analysis transient, end time two revolutions) and open it on the Solve step "
+                                "with Start from set to this study. This study is not changed.", {}, sliding_from_mrf)
     R("solve.continue", "Carry the last OpenFOAM run on: more iterations (steady), resume a stopped transient run, or extend a finished "
                         "transient run to a later end time; a job.",
       {"iterations": (N, "extra iterations (steady)", False), "end_time": (N, "new end time in s (transient)", False),
@@ -371,6 +397,22 @@ def register(ctl):
     R("solve.cancel", "Cancel the running job of the study (nothing new is kept).", {}, lambda: (sp(), ctl._click("solve.cancel"), {"cancelled": True})[2])
     R("solve.write_case", "Write the OpenFOAM case files without running the solver; a job.", {},
       lambda: (sp(), ctl._click("solve.case"), {"started": True})[2])
+    R("solve.load_case", "Join the saved times already in the OpenFOAM case folder and load them as the results, without running the "
+                         "solver (a time that cannot be read is left out and named); a job.", {},
+      lambda: (sp(), ctl._click("solve.load_case"), {"started": True})[2])
+    def adopt(confirm=False):
+        if not confirm:
+            raise ValueError("This takes the current setup as the one the case folder was made with (the study was run by an older "
+                             "version that kept no record). Results would be worked out with today's settings, with a warning. "
+                             "Pass confirm=true only if you know the setup was not changed since the run")
+        ctl.engine.project().adopt_current_setup()
+        ctl.engine.changed.emit()
+        return {"adopted": True}
+
+    R("solve.adopt_setup", "Confirm that the setup is what the case folder was made with (a study run by an older version kept no "
+                           "record), so the old run can be carried on. The workbench refuses when the case folder records something "
+                           "else (speed, fluid, mesh size, rotors, zones); results of an adopted study carry a warning.",
+      {"confirm": ("boolean", "true: you know the setup was not changed since the run", False)}, adopt)
     R("solve.advanced", "Advanced OpenFOAM numerics: set some ({key: value}, keys as in the panel: convection, non_orth, relax_p ...) or reset "
                         "all to the defaults.", {"values": ("object", "{key: value}", False), "reset": ("boolean", "reset to defaults first", False)},
       advanced)
@@ -380,8 +422,8 @@ def register(ctl):
       {"dictionary": (S, "the dictionary inside the case, e.g. system/fvSchemes", True), "text": (S, "its new text", False),
        "revert": ("boolean", "back to the generated version", False)}, case_file)
     R("solve.case_zip", "Save the study's OpenFOAM case folder as a zip file.", {"path": (S, "where to write the .zip", True)}, zip_case)
-    R("software.install", "Check for the solver programs (recheck) or install one: openfoam or calculix (a download; a job).",
-      {"name": (S, "openfoam|calculix", False), "recheck": ("boolean", "look for the programs again", False)}, software)
+    R("software.install", "Check for the solver programs (recheck) or install one: openfoam, calculix or beso (a download; a job).",
+      {"name": (S, "openfoam|calculix|beso", False), "recheck": ("boolean", "look for the programs again", False)}, software)
 
 
 def _open(ctl, toggle_id):

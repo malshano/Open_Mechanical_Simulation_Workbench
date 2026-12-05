@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ... import materials
+from ... import materials, studies
 from ...studies import AXES
 from .foamio import header, polymesh_quality, read_polymesh, sanitize, tet_mesh_to_polymesh, write_polymesh
 
@@ -174,7 +174,7 @@ def frame_interval(tr: dict, s: dict, omega: float) -> dict:
     """Sliding-mesh runs: save a time every `frame_deg` degrees of turn of the fastest zone, a whole number of time
     steps (every saved time is a solved step), and end on a saved time. A smooth video needs the blades, the vortices
     and the field from the same instant, so the saved times must be close in rotation: the default 8 degrees (45 per
-    turn) looks smooth, 30 degrees looks stepped. frame_deg = 0: the number of saved times as set (Saved time points)."""
+    turn) looks smooth, 30 degrees looks stepped. frame_deg = 0: the number of saved times as set (Frames to save)."""
     deg = float(s.get("frame_deg") or 0)
     if deg <= 0 or omega <= 0 or not tr.get("fixed_dt"):
         return tr
@@ -539,7 +539,7 @@ def write_external_aero(case: Path, project: dict, mesh: dict, faces: list, info
         return "\n".join(out) + extra
 
     U = _vec(Uinf)
-    hover = V < 1.0
+    hover = V < 1.0 and bool(rotors)     # (a body without rotors in a slow stream still needs its free stream: low Reynolds number, small bodies, slow liquids)
     if hover:
         # near hover the freestream pair is ill-posed for entrainment: open boundary at ambient total pressure
         far_U = "        type pressureInletOutletVelocity;\n        value uniform (0 0 0);\n"
@@ -951,11 +951,20 @@ relaxationFactors
     lay = (project.get("mesh") or {}).get("layers") or {}
     # (a hex-dominant mesh already has its layers: they are made together with it, not added again at the run)
     n_lay = int(lay.get("n") or 0) if wall_names and not hexmesh else 0
+    clamp = None
     if n_lay:
         g = float(lay.get("growth", 1.2))
         # automatic first layer: y+ ~ 30 for the wall-function models, a resolved boundary layer when laminar
         first = layer_plan(V, L, nu, s.get("turbulence", "kOmegaSST"), n_lay, g, project.get("moving_zones") or [],
                            lay.get("first"), lay.get("y_plus"))["first"]
+        if lay.get("clamp"):
+            # (#33) all the layers together fit inside a share (half) of the local thickness of the body on most of the wall: fewer layers, or a thinner one
+            from . import layermesh
+            ck = lay["clamp"]
+            fr = float(ck.get("fraction", 0.5))
+            th = layermesh.wall_thickness(faces, "external_aero", L, 1.5 * first * (g ** n_lay - 1.0) / (g - 1.0) / fr)
+            clamp = layermesh.clamp_layers(first, g, n_lay, th, fr, float(ck.get("coverage", 0.95)))
+            n_lay, first = clamp["n"], clamp["first"]
         size = (f"relativeSizes       false;\n    firstLayerThickness {float(first):.8g};\n"
                 f"    minThickness        {float(first) * 0.1:.8g};")
         # tolerant layers (opt-in): with the strict limits snappyHexMesh removes layers wherever the cells are small
@@ -1028,7 +1037,7 @@ mergeTolerance 1e-6;
         "force_patches": force_patches, "rotors": rotor_info, "moving_zones": mzones,
         "ref_area": projected_area(faces, Uinf if V > 0 else AXES[s.get("up_axis", "+z")]),
         "ref_length": L, "CofR": cofr.tolist(), "symmetry": planes,
-        "mesh_quality": q, "n_cells": pm["n_cells"],
+        "mesh_quality": q, "n_cells": pm["n_cells"], "layer_clamp": clamp,
         "steps": [
             {"app": "checkMesh", "args": ["-allGeometry", "-allTopology"], "log": "log.checkMesh", "allow_fail": True},
             *([{"app": "snappyHexMesh", "args": ["-overwrite"], "log": "log.snappyHexMesh"}] if n_lay else []),
@@ -1171,6 +1180,21 @@ def _wetted_areas(faces: list, fluid_ids) -> dict:
             for v in vols - set(fluid_ids):
                 out[str(v)] = out.get(str(v), 0.0) + float(f["area"])
     return out
+
+
+def wall_heat_flux_function(cooled: list) -> str:
+    """The wallHeatFlux function object of the air region: the interfaces to the solids and the walls held at a temperature or cooled by convection. The quoted pattern
+    comes last in the list: the case-file check (advanced.check_safe) allows a quoted string to be followed by one plain word at most, so with two or more cooled walls
+    '("air_to_.*" wallA wallB)' was refused and the run never started."""
+    return f"""    wallHeatFlux
+    {{
+        type            wallHeatFlux;
+        libs            (fieldFunctionObjects);
+        region          air;
+        patches         ({''.join(c + ' ' for c in cooled)}"air_to_.*");
+        writeControl    writeTime;
+        log             true;
+    }}"""
 
 
 def write_cht(case: Path, project: dict, mesh: dict, faces: list, info: dict, bodies: list) -> dict:
@@ -1365,8 +1389,8 @@ heatSource
     }}
 }}
 """)
-    if sum(heat_info.values()) <= 0:
-        raise ValueError("No solid generates heat - set 'Heat generated' on at least one body (e.g. the chip).")
+    if not studies.cht_has_heat_source(sum(heat_info.values()), project.get("bcs", []), s):           # (walls held at different temperatures are a heat source too: a heated cavity)
+        raise ValueError("No solid generates heat - set 'Heat generated' on at least one body (e.g. the chip), or hold a wall at a temperature that differs from the room's.")
 
     # ---- boundary conditions (fields in 0.orig/<region>)
     def inlet_turb(bc):
@@ -1719,6 +1743,17 @@ snGradSchemes { default corrected; }
         writeInterval   10;
         log             true;
     }}""")
+    funcs.append("""    air_U
+    {
+        type            fieldMinMax;
+        libs            (fieldFunctionObjects);
+        region          air;
+        fields          (U);
+        location        false;
+        writeControl    timeStep;
+        writeInterval   10;
+        log             true;
+    }""")
     for pn in out_patches + in_patches:
         funcs.append(f"""    flow_{pn}
     {{
@@ -1736,15 +1771,7 @@ snGradSchemes { default corrected; }
         log             true;
     }}""")
     cooled = [p["name"] for p in patches if p["bc"]["type"] in ("wall_fixed_temperature", "wall_convection")]
-    funcs.append(f"""    wallHeatFlux
-    {{
-        type            wallHeatFlux;
-        libs            (fieldFunctionObjects);
-        region          air;
-        patches         ("air_to_.*"{''.join(' ' + c for c in cooled)});""" + """
-        writeControl    writeTime;
-        log             true;
-    }""")
+    funcs.append(wall_heat_flux_function(cooled))
     n_procs = int(s.get("n_procs", 1))
     it = int(s.get("iterations", 2000))
     app = "chtMultiRegionFoam" if tr else "chtMultiRegionSimpleFoam"

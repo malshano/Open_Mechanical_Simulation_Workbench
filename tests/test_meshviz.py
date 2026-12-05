@@ -166,4 +166,5 @@ def test_the_project_views_and_metrics_reach_the_viewer_and_the_tools(workspace,
     # the new mesh settings are reachable through the tool
     tools_set = dict((n, f) for n, _, _, f in tools.TOOLS)["set_mesh_settings"]
     tools_set(pr, {"edge_refinement": True, "layers": {"n": 3, "growth": 1.2, "tolerant": True}})
-    assert pr.data["mesh"]["edge_refine"] == {"factor": 6.0} and pr.data["mesh"]["layers"]["tolerant"] is True
+    # switching it on again keeps the factor set before (4, above); it is not reset to the default
+    assert pr.data["mesh"]["edge_refine"] == {"factor": 4.0} and pr.data["mesh"]["layers"]["tolerant"] is True

@@ -1,0 +1,102 @@
+1. Start the Simulation Workbench window
+2. click 'New study… (home.new.static_structural)'
+3. type Plate with a hole into 'Name (newstudy.name)'
+4. click 'Create study (newstudy.create)'
+5. (the file dialog opens) type the path <repository>\benchmarks\ui\cad\plate_hole.step into the 'File name' box and press Open
+6. click the menu 'File'
+7. click the menu item 'Import 3D model'
+8. click '✦ Claude (chrome.claude)'
+9. click the menu 'View'
+10. press Escape
+11. click 'Iso (viewbar.iso)'
+12. (picture of the window saved: static_plate_with_a_hole_1_geometry.jpg)
+13. click the step tab 'Setup'
+14. choose '＋ Add a material…' in the box '1 (setup.material.1)'
+15. type Structural steel 210 GPa into 'Name (materials.dialog.name)'
+16. type 7850.0 into 'Density [kg/m³] (materials.dialog.rho)'
+17. type 490.0 into 'Specific heat [J/(kg·K)] (materials.dialog.cp)'
+18. type 45.0 into 'Thermal conductivity [W/(m·K)] (materials.dialog.k)'
+19. type 210.0 into 'Young's modulus [GPa] (materials.dialog.E)'
+20. type 0.3 into 'Poisson's ratio [-] (materials.dialog.nu)'
+21. type 250.0 into 'Yield strength (optional) [MPa] (materials.dialog.Sy)'
+22. click 'Add the material (materials.dialog.ok)'
+23. click the view button 'Iso' to turn the model
+24. click the view button 'X' to turn the model
+25. click the view button 'X' to turn the model
+26. click the symmetry face x = 0 in the 3D view
+27. choose 'Frictionless support / pin' in the box 'Add (setup.bc.add)'
+28. click the view button 'Iso' to turn the model
+29. click the symmetry face y = 0 in the 3D view
+30. choose 'Frictionless support / pin' in the box 'Add (setup.bc.add)'
+31. click the view button 'Iso' to turn the model
+32. click the view button 'X' to turn the model
+33. click the view button 'X' to turn the model
+34. click the view button 'Y' to turn the model
+35. click the view button 'Y' to turn the model
+36. click the view button 'Z' to turn the model
+37. click the view button 'Z' to turn the model
+38. click the mid-plane face z = 0 in the 3D view
+39. choose 'Frictionless support / pin' in the box 'Add (setup.bc.add)'
+40. click the view button 'Iso' to turn the model
+41. click the loaded end face x = 75 in the 3D view
+42. choose 'Force' in the box 'Add (setup.bc.add)'
+43. type 1000.0 into 'Force x [N] (setup.bc.3.param.fx_N)'
+44. type 0 into 'Force z [N] (setup.bc.3.param.fz_N)'
+45. click 'Iso (viewbar.iso)'
+46. (picture of the window saved: static_plate_with_a_hole_2_setup.jpg)
+47. click the step tab 'Mesh'
+48. click 'Advanced sizes and defeaturing (mesh.sizes.toggle)'
+49. type 3.0 into 'Size max (mesh.size_max)'
+50. click 'Part sizing (0) (mesh.parts.toggle)'
+51. click 'Pick faces in the 3D view (mesh.part.pick_faces)'
+52. click the the hole's face in the 3D view
+53. click '＋ Size the 1 selected face(s) (mesh.part.add_selected)'
+54. click 'Done' under the 3D view to stop picking faces
+55. type 3.0 into 'Size (mesh.part.0.size)'
+56. click 'Generate mesh (mesh.generate)'
+57. click the step tab 'Solve'
+58. click 'Run the simulation (solve.run)'
+59. click the step tab 'Results'
+60. click 'Summary (results.tab.summary)'
+61. click 'Z (viewbar.z)'
+62. (picture of the window saved: static_plate_with_a_hole_4_results_3.0mm_hole3.0.jpg)
+63. click the step tab 'Mesh'
+64. type 3.0 into 'Size max (mesh.size_max)'
+65. type 0.6 into 'Size (mesh.part.0.size)'
+66. click 'Regenerate mesh (mesh.generate)'
+67. click the step tab 'Solve'
+68. click 'Run the simulation (solve.run)'
+69. click the step tab 'Results'
+70. click 'Summary (results.tab.summary)'
+71. click 'Z (viewbar.z)'
+72. (picture of the window saved: static_plate_with_a_hole_4_results_3.0mm_hole0.6.jpg)
+73. click the step tab 'Mesh'
+74. type 3.0 into 'Size max (mesh.size_max)'
+75. type 0.3 into 'Size (mesh.part.0.size)'
+76. click 'Regenerate mesh (mesh.generate)'
+77. click the step tab 'Solve'
+78. click 'Run the simulation (solve.run)'
+79. click the step tab 'Results'
+80. click 'Summary (results.tab.summary)'
+81. click 'Z (viewbar.z)'
+82. (picture of the window saved: static_plate_with_a_hole_4_results_3.0mm_hole0.3.jpg)
+83. click the step tab 'Mesh'
+84. type 3.0 into 'Size max (mesh.size_max)'
+85. type 0.15 into 'Size (mesh.part.0.size)'
+86. click 'Regenerate mesh (mesh.generate)'
+87. click 'Z (viewbar.z)'
+88. (picture of the window saved: static_plate_with_a_hole_3_mesh.jpg)
+89. click 'Iso (viewbar.iso)'
+90. click the step tab 'Solve'
+91. click 'Run the simulation (solve.run)'
+92. click the step tab 'Results'
+93. click 'Summary (results.tab.summary)'
+94. click 'Z (viewbar.z)'
+95. (picture of the window saved: static_plate_with_a_hole_4_results_3.0mm_hole0.15.jpg)
+96. click the step tab 'Setup'
+97. choose 'calculix' in the box 'Solver (setup.setting.structural_solver)'
+98. click the step tab 'Solve'
+99. click 'Run the simulation (solve.run)'
+100. click the step tab 'Results'
+101. click 'Summary (results.tab.summary)'
+102. (picture of the window saved: static_plate_with_a_hole_6_calculix_check.jpg)

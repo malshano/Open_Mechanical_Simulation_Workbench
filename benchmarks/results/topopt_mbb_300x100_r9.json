@@ -1,0 +1,132 @@
+{
+  "case": "mbb",
+  "mesh": "300x100",
+  "radius_mm": 9.0,
+  "version": {
+    "simwb": "0.4.0b5",
+    "git": "7e9ad5d"
+  },
+  "ok": false,
+  "mirror_planes": [
+    "keeps +x",
+    "keeps +y"
+  ],
+  "conditions_read_back": [
+    [
+      "Symmetry plane 1",
+      [
+        [
+          300.0,
+          1.5,
+          50.0
+        ]
+      ]
+    ],
+    [
+      "Symmetry plane 2",
+      [
+        [
+          450.0,
+          1.0,
+          50.0
+        ]
+      ]
+    ],
+    [
+      "Force",
+      [
+        [
+          300.5,
+          1.5,
+          100.0
+        ]
+      ]
+    ],
+    [
+      "Frictionless support / pin",
+      [
+        [
+          599.5,
+          1.5,
+          0.0
+        ]
+      ]
+    ]
+  ],
+  "mesh_stats": " 216,905  cells · 72,292 nodes · near-wall 1 mm, bulk 1 mm quality: min 0.28, mean 0.84, 0 poor cells",
+  "preflight": "Fix before solving:• The smallest feature size (9 mm) is large for a mesh with 216,905 elements (369 million filter links). Reduce the feature size or use a coarser mesh. Before it can run: The smallest feature size (9 mm) is large for a mesh with 216,905 elements (369 million filter links). Reduce the feature size or use a coarser mesh. The optimisation cannot start: The smallest feature size (9 ",
+  "error": "Traceback (most recent call last):\n  File \"benchmarks\\ui\\run_topology_optimization.py\", line 108, in run\n    ui.click(\"solve.run\")\n  File \"benchmarks\\ui\\helpers.py\", line 44, in run\n    return orig(self, *a, **k)\n           ^^^^^^^^^^^^^^^^^^^\n  File \"benchmarks\\ui\\driver.py\", line 309, in click\n    self._usable(w)\n  File \"benchmarks\\ui\\driver.py\", line 301, in _usable\n    raise UIError(f\"'{self._describe(w)}' is disabled\")\nbenchmarks.ui.driver.UIError: 'solve.run' is disabled\n",
+  "transcript": [
+    "1. Start the Simulation Workbench window",
+    "2. click home.new.topology_optimization",
+    "3. type Half MBB beam 300x100 into newstudy.name",
+    "4. click newstudy.create",
+    "5. (the file dialog opens) type the path benchmarks\\ui\\cad\\mbb_300x100.step into the 'File name' box and press Open",
+    "6. click the menu 'File'",
+    "7. click the menu item 'Import 3D model'",
+    "8. (picture of the window saved: topopt_mbb_300x100_r9_1_geometry.jpg)",
+    "9. click the step tab 'Setup'",
+    "10. click setup.materials.open",
+    "11. click materials.library.add",
+    "12. type Unit stiffness (E = 2 GPa) into materials.dialog.name",
+    "13. type 1000.0 into materials.dialog.rho",
+    "14. type 1000.0 into materials.dialog.cp",
+    "15. type 1.0 into materials.dialog.k",
+    "16. type 2.0 into materials.dialog.E",
+    "17. type 0.3 into materials.dialog.nu",
+    "18. click materials.dialog.ok",
+    "19. click materials.library.close",
+    "20. choose 'Unit stiffness (E = 2 GPa)' in setup.material.1",
+    "21. click setup.sym.add_x",
+    "22. type 300 into setup.sym.draft.pos",
+    "23. click setup.sym.draft.set",
+    "24. click setup.sym.add_y",
+    "25. type 1 into setup.sym.draft.pos",
+    "26. click setup.sym.draft.set",
+    "27. click viewbar.z",
+    "28. drag with Shift held in the 3D view from (352, 239) to (541, 151) (pan)",
+    "29. drag with Shift held in the 3D view from (352, 239) to (338, 246) (pan)",
+    "30. turn the mouse wheel +1 over the 3D view",
+    "31. turn the mouse wheel +1 over the 3D view",
+    "32. turn the mouse wheel +1 over the 3D view",
+    "33. turn the mouse wheel +1 over the 3D view",
+    "34. turn the mouse wheel +1 over the 3D view",
+    "35. turn the mouse wheel +1 over the 3D view",
+    "36. turn the mouse wheel +1 over the 3D view",
+    "37. turn the mouse wheel +1 over the 3D view",
+    "38. turn the mouse wheel +1 over the 3D view",
+    "39. turn the mouse wheel +1 over the 3D view",
+    "40. click the 3D view at screen (345, 256)",
+    "41. choose 'Force' in setup.bc.add",
+    "42. type -1000.0 into setup.bc.2.param.fz_N",
+    "43. click viewbar.fit",
+    "44. click viewbar.z",
+    "45. click viewbar.z",
+    "46. drag with Shift held in the 3D view from (352, 239) to (544, 162) (pan)",
+    "47. drag with Shift held in the 3D view from (352, 239) to (315, 253) (pan)",
+    "48. drag with Shift held in the 3D view from (352, 239) to (359, 237) (pan)",
+    "49. turn the mouse wheel +1 over the 3D view",
+    "50. turn the mouse wheel +1 over the 3D view",
+    "51. turn the mouse wheel +1 over the 3D view",
+    "52. turn the mouse wheel +1 over the 3D view",
+    "53. turn the mouse wheel +1 over the 3D view",
+    "54. turn the mouse wheel +1 over the 3D view",
+    "55. turn the mouse wheel +1 over the 3D view",
+    "56. turn the mouse wheel +1 over the 3D view",
+    "57. click the 3D view at screen (374, 247)",
+    "58. choose 'Frictionless support / pin' in setup.bc.add",
+    "59. click viewbar.fit",
+    "60. type 50 into setup.setting.mass_percent",
+    "61. type 9 into setup.setting.member_mm",
+    "62. click viewbar.iso",
+    "63. (picture of the window saved: topopt_mbb_300x100_r9_2_setup.jpg)",
+    "64. click the step tab 'Mesh'",
+    "65. click mesh.sizes.toggle",
+    "66. type 1.0 into mesh.size_max",
+    "67. type 1.0 into mesh.size_min",
+    "68. click mesh.generate",
+    "69. (picture of the window saved: topopt_mbb_300x100_r9_3_mesh.jpg)",
+    "70. click the step tab 'Solve'",
+    "71. (picture of the window saved: topopt_mbb_300x100_r9_error.jpg)"
+  ]
+}

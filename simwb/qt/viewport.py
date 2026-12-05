@@ -30,10 +30,12 @@ import vtkmodules.vtkRenderingFreeType  # noqa: F401
 
 from . import colormaps, theme
 from .banner import Banner
+from .handles import HandleSet
 from .planehandle import PlaneHandle
 from .layerview import LayerView
 from .regionview import RegionView
-from .scalehandles import ScaleHandles
+from .edgeview import EdgeView
+from .zoneview import ZoneView
 from .gizmo import RotateGizmo
 from .legend import Legend
 from .picking import FaceIndex, locator_for, long_segment
@@ -127,6 +129,8 @@ class Viewport(QWidget):
         cam.SetViewUp(0, 0, 1)
         self.geo_actors: list = []
         self.air_actors: list = []          # the air box of a flow study: translucent, shown or hidden on request
+        self.air_mirror_key = None          # (set by the Results step when the air box drawn is the whole one, mirrored across the symmetry planes)
+        self.air_over_results = False       # (the Results step draws the air box over the result too when it is switched on)
         self.air_on = False
         self.choose_air = False             # a real click on the air volume where its walls overlap asks which wall (set while a plane is picked)
         self._geo_shown = True
@@ -141,9 +145,13 @@ class Viewport(QWidget):
         self.mark_actors: list = []         # selection, hover and tint highlights
         self.layer_view = LayerView(self)           # the wall layers as a shell round the object (layerview.py)
         self.region_view = RegionView(self)         # the refinement regions of the Mesh step (regionview.py)
+        self.sharp_view = EdgeView(self)            # the sharp edges the edge refinement will make finer (edgeview.py)
+        self.zone_view = ZoneView(self)             # the rotating zones of the Setup and Mesh steps (zoneview.py)
         self.plane_handle = PlaneHandle(self)      # the preview of a symmetry plane and its handle (planehandle.py)
-        self.scale_handles = ScaleHandles(self)  # the resize handles of a refinement region (scalehandles.py)
-        self.region_gizmo = RotateGizmo(self)    # moves and turns a refinement region (its own: the model is not previewed with it)
+        self.handles = HandleSet(self)          # the drag handles of the 3D view: the Results step's positioning controls, the refinement regions, the rotating zones (handles.py)
+        self._hset_drag = False
+        self.patch_tool = None              # the tool that draws a face patch (patchtool.py; the Setup step makes it): while it is on, a press on a face starts a shape
+        self._patch_drag = False
         self.gizmo = RotateGizmo(self)      # the rings that turn the model, its preview and the align arrow (gizmo.py)
         self._gizmo_drag = False
         self._gz = self.gizmo                # the gizmo that took the press
@@ -184,6 +192,7 @@ class Viewport(QWidget):
             self.iren.AddObserver("LeftButtonPressEvent", self._on_press, 100)
             self.iren.AddObserver("LeftButtonReleaseEvent", self._on_release, 100)
             self.iren.AddObserver("MouseMoveEvent", self._on_move, 100)
+            self.iren.AddObserver("KeyPressEvent", self._on_key, 100)
 
     # ------------------------------------------------------------------ small things
     def apply_theme(self):
@@ -356,6 +365,40 @@ class Viewport(QWidget):
         w1, w2 = (d11 * d20 - d01 * d21) / den, (d00 * d21 - d01 * d20) / den
         w = np.array([1 - w1 - w2, w1, w2])
         return [float(x) for x in w @ o["base"][tri]]
+
+    def mirror_side(self, cell: int) -> int:
+        """0 when triangle `cell` of the drawn result belongs to the solved part, k when it is the k-th mirror image of it (the whole-model view)."""
+        m = (getattr(self, "_ov", None) or {}).get("mirror")
+        if not m or cell < 0:
+            return 0
+        from .. import mirrorview
+        return mirrorview.side_of_triangle(m, cell)
+
+    def solved_point(self, cell: int, point) -> list:
+        """The point of the solved part that a point of the drawn result is (on a mirror image: the point it is the copy of)."""
+        m = (getattr(self, "_ov", None) or {}).get("mirror")
+        side = self.mirror_side(cell)
+        if not m or not side:
+            return [float(c) for c in point]
+        from .. import mirrorview
+        return mirrorview.to_solved(point, m, side)
+
+    def surface_point_under(self, x: float, y: float):
+        """(cell, point) of the drawn result under the pixel (x, y) (device pixels, origin top-left, as the handles count), or None."""
+        o, d = self.gizmo.ray(x, y)
+        reach = 50.0 * float(np.linalg.norm(np.array(self.ren.GetActiveCamera().GetPosition()) - np.array(self.ren.GetActiveCamera().GetFocalPoint()))) + 1.0
+        h = self.pick_ray(o.tolist(), (o + d * reach).tolist())
+        return (h["cell"], h["point"]) if h and h["kind"] == "surface" else None
+
+    def closest_surface_point(self, p):
+        """(cell, point) of the drawn result nearest to the world point p, or None when nothing is drawn."""
+        idx = self._overlay_index
+        if idx is None or not self.overlay_actors:
+            return None
+        from vtkmodules.vtkCommonCore import mutable
+        pt, cell, sub_id, d2 = [0.0, 0.0, 0.0], mutable(0), mutable(0), mutable(0.0)
+        idx.loc.FindClosestPoint([float(p[0]), float(p[1]), float(p[2])], pt, cell, sub_id, d2)
+        return int(cell), [float(c) for c in pt]
 
     def value_at(self, cell: int, point):
         """The field's value at a point of the drawn surface (a face's value, or the corners' values weighted by where in the triangle)."""
@@ -620,7 +663,7 @@ class Viewport(QWidget):
     # (the mouse: a press and release that hardly moved is a click, anything else is the camera being turned)
     def _on_press(self, obj, event):
         self._press = tuple(self.iren.GetEventPosition())
-        for g in (self.scale_handles, self.gizmo, self.region_gizmo):
+        for g in (self.gizmo,):
             if g.press(self._press[0], self.gizmo._size()[1] - 1 - self._press[1]):         # a ring is taken: it turns the model, the camera stays
                 self._gz = g
                 self._gizmo_drag = True
@@ -630,10 +673,48 @@ class Viewport(QWidget):
             self._plane_drag = True
             self.iren.SetInteractorStyle(None)
             return
+        if self.handles.on and self.handles.press(self._press[0], self.gizmo._size()[1] - 1 - self._press[1]):       # a handle of a positioning control
+            self._hset_drag = True
+            self.iren.SetInteractorStyle(None)
+            return
+        if self.patch_tool is not None and self.patch_tool.on and self.patch_tool.press(self._press[0], self.gizmo._size()[1] - 1 - self._press[1]):       # a patch is being drawn
+            self._patch_drag = True
+            self.iren.SetInteractorStyle(None)
+            return
         i = self._label_at(*self._press) if self._label_state and self._style is not None else None
         if i is not None:                                   # a label is taken: it moves with the mouse and the camera stays where it is
             self._drag = (i, self._press, self._label_state[i]["off"], self._style)
             self.iren.SetInteractorStyle(None)
+
+    def _on_key(self, obj, event):
+        """Escape while a handle is being dragged (when the window has no Esc shortcut of its own): the drag is cancelled. While a patch is drawn: Return closes
+        a polygon, BackSpace takes the last corner back, Escape drops the shape."""
+        sym = self.iren.GetKeySym()
+        if self.patch_tool is not None and self.patch_tool.on and sym in ("Escape", "Return", "KP_Enter", "BackSpace") and self.patch_tool.key(sym):
+            self._patch_drag = False
+            if self._style is not None:
+                self.iren.SetInteractorStyle(self._style)
+            return
+        if sym == "Escape":
+            self.cancel_drag()
+
+    def cancel_drag(self) -> bool:
+        """Escape during the drag of a handle - a shared one (rings, arrows, faces, planes, points), the Geometry step's gizmo or a symmetry plane's arrow: it goes back to
+        where it was when the mouse went down and the drag ends there. True when there was a drag."""
+        if self._hset_drag and self.handles.cancel():
+            self._hset_drag = False
+        elif self._gizmo_drag and self._gz.cancel():
+            self._gizmo_drag = False
+        elif self._plane_drag and self.plane_handle.cancel():
+            self._plane_drag = False
+        elif self._patch_drag and self.patch_tool is not None and self.patch_tool.cancel_drag():
+            self._patch_drag = False
+        else:
+            return False
+        self._press = None
+        if self._style is not None:
+            self.iren.SetInteractorStyle(self._style)
+        return True
 
     def _on_release(self, obj, event):
         p, self._press = self._press, None
@@ -641,6 +722,21 @@ class Viewport(QWidget):
             self._gizmo_drag = False
             q = self.iren.GetEventPosition()
             self._gz.release(q[0], self.gizmo._size()[1] - 1 - q[1], bool(self.iren.GetShiftKey()))
+            if self._style is not None:
+                self.iren.SetInteractorStyle(self._style)
+            return
+        if self._hset_drag:
+            self._hset_drag = False
+            q = self.iren.GetEventPosition()
+            self.handles.release(q[0], self.gizmo._size()[1] - 1 - q[1], bool(self.iren.GetShiftKey()))
+            if self._style is not None:
+                self.iren.SetInteractorStyle(self._style)
+            return
+        if self._patch_drag:
+            self._patch_drag = False
+            q = self.iren.GetEventPosition()
+            if self.patch_tool is not None:
+                self.patch_tool.release(q[0], self.gizmo._size()[1] - 1 - q[1], bool(self.iren.GetShiftKey()))
             if self._style is not None:
                 self.iren.SetInteractorStyle(self._style)
             return
@@ -669,8 +765,14 @@ class Viewport(QWidget):
         if self._gizmo_drag:
             self._gz.drag_to(q[0], self.gizmo._size()[1] - 1 - q[1], bool(self.iren.GetShiftKey()))
             return
+        if self._patch_drag:
+            self.patch_tool.drag_to(q[0], self.gizmo._size()[1] - 1 - q[1], bool(self.iren.GetShiftKey()))
+            return
         if self._plane_drag:
             self.plane_handle.drag_to(q[0], self.gizmo._size()[1] - 1 - q[1], bool(self.iren.GetShiftKey()))
+            return
+        if self._hset_drag:
+            self.handles.drag_to(q[0], self.gizmo._size()[1] - 1 - q[1], bool(self.iren.GetShiftKey()))
             return
         if self._drag is not None:
             i, p0, off0, _ = self._drag
@@ -682,10 +784,14 @@ class Viewport(QWidget):
         if now - self._hover_t < 0.05:
             return
         self._hover_t = now
-        if any(g.on and g.hover_at(q[0], self.gizmo._size()[1] - 1 - q[1]) is not None for g in (self.scale_handles, self.gizmo, self.region_gizmo)):
+        if any(g.on and g.hover_at(q[0], self.gizmo._size()[1] - 1 - q[1]) is not None for g in (self.gizmo,)):
             return                                          # (over a ring: the cursor is a hand, no face is hovered)
         if self.plane_handle.on and self.plane_handle.hover_at(q[0], self.gizmo._size()[1] - 1 - q[1]):
             return                                          # (over the plane's arrow: the cursor is a hand)
+        if self.handles.on and self.handles.hover_at(q[0], self.gizmo._size()[1] - 1 - q[1]) is not None:
+            return                                          # (over a handle of a positioning control)
+        if self.patch_tool is not None and self.patch_tool.on:
+            self.patch_tool.hover(q[0], self.gizmo._size()[1] - 1 - q[1])          # (a polygon under construction follows the pointer; the face under it is lit below)
         over = bool(self._label_state) and self._label_at(*q) is not None        # (the cursor says that a label can be dragged)
         self.iren.setCursor(Qt.SizeAllCursor) if over else self.iren.unsetCursor()
         self.hover_at(*self._to_view(q))
@@ -713,14 +819,14 @@ class Viewport(QWidget):
         for a in self.label_actors:
             a.SetVisibility(self._labels_visible())
         for a in self.air_actors:
-            a.SetVisibility(bool(on) and self.air_on)
+            a.SetVisibility((bool(on) or self.air_over_results) and self.air_on)
         self.render()
 
     def set_air_visible(self, on: bool):
         """Show or hide the air box (it never hides the part: it is translucent)."""
         self.air_on = bool(on)
         for a in self.air_actors:
-            a.SetVisibility(self._geo_shown and self.air_on)
+            a.SetVisibility((self._geo_shown or self.air_over_results) and self.air_on)
         if not self.air_on and self.hover_id in {p[0] for p in self._air_parts}:    # (a wall that was under the pointer must not stay lit once the box is hidden:
             self._set_hover(-1)                                                       #  its highlight is as big as the air volume and covers the model)
         self.geometry_info["air_visible"] = self.air_on and bool(self.air_actors)
@@ -733,6 +839,7 @@ class Viewport(QWidget):
         translucent surface with its edges, visible only when air_visible (see set_air_visible)."""
         self._clear(self.geo_actors)
         self._clear(self.air_actors)
+        self.air_mirror_key = None         # (the Results step says when the air box it draws is the whole one)
         self.air_on = bool(air_visible)
         air = [f for f in faces if f.get("kind") in air_kinds]
         faces = [f for f in faces if f.get("kind") not in air_kinds]
@@ -961,12 +1068,13 @@ class Viewport(QWidget):
     # ------------------------------------------------------------------ a field on a surface
     def show_surface(self, p: dict, *, name: str = "", unit: str = "", cmap: str = "turbo", reverse: bool = False,
                      bands: int = 0, vrange=None, edges: bool = False, deform: float | None = None, fixed_quality: bool = False,
-                     animate: bool = False, solid=None, contours=None, opacity: float = 1.0, outline: bool = False):
+                     animate: bool = False, solid=None, contours=None, opacity: float = 1.0, outline: bool = False, smooth_shading: bool = False):
         """A surface payload {positions, indices, values, per, [categories, present, scale, disp, disp_kind]} coloured by
         its values. vrange: (lo, hi) or None for the payload's own; fixed_quality: the red-is-bad scale of cell quality. solid: (r, g, b) draws it
         in that colour instead (the object, when a flow tool shows its own field); no colour bar then. contours: {'on', 'n', 'levels'}: lines of
         equal value, n evenly spaced between the lowest and highest value and any extra levels. opacity: 0.1..1 (see-through surfaces);
-        outline: with a deformation drawn, the thin outline of the part before it deformed."""
+        outline: with a deformation drawn, the thin outline of the part before it deformed. smooth_shading: shade it as a smooth surface (vertex normals,
+        kept sharp at edges over 50 degrees) instead of flat facets: for surfaces that were smoothed, such as vortex surfaces."""
         self.clear_overlay()
         if name != self._shown_name:
             self._shown_name = name
@@ -1020,13 +1128,15 @@ class Viewport(QWidget):
             lut.SetNanColor(0.6, 0.6, 0.6, 1.0)
             lut.Build()
         self._overlay_index = locator_for(pd)
-        self._ov = {"pos": pos, "base": base, "idx": idx, "val": val, "per": p.get("per"), "unit": unit, "name": name}
+        self._ov = {"pos": pos, "base": base, "idx": idx, "val": val, "per": p.get("per"), "unit": unit, "name": name, "mirror": p.get("mirror")}
         self.overlay_info = {"kind": "categories" if cats else "scalar", "name": name, "unit": unit, "range": [float(lo), float(hi)],
                              "triangles": int(len(idx)), "per": p.get("per"), "scale": p.get("scale") or "linear",
                              "colormap": None if cats else ("quality (fixed)" if fixed_quality else cmap), "reverse": bool(reverse),
                              "bands": int(bands), "edges": bool(edges), "deform": info.get("deform"),
                              "animated": bool(self._anim), "nan_values": int(np.isnan(val).sum()),
                              "categories": [c["name"] for c in (cats or [])]}
+        if p.get("mirror"):        # (the whole model drawn from the solved part: how much of the drawing is the solved part, how much its copies)
+            self.overlay_info["mirror"] = {"solved_triangles": p["mirror"]["solved_tris"], "copies": p["mirror"]["copies"]}
         if p.get("per") == "face":
             pd.GetCellData().SetScalars(arr)
         else:
@@ -1043,12 +1153,23 @@ class Viewport(QWidget):
             m.SetScalarModeToUsePointData()
         if solid is not None:
             m.ScalarVisibilityOff()
-        act = self._actor(pd, mapper=m, color=solid)
+        drawn = pd
+        if smooth_shading and not self._anim:
+            nf = vtkPolyDataNormals()
+            nf.SetInputData(pd)
+            nf.ComputePointNormalsOn()
+            nf.SplittingOn()
+            nf.SetFeatureAngle(50.0)
+            nf.ConsistencyOn()
+            nf.Update()
+            drawn = nf.GetOutput()
+        act = self._actor(drawn, mapper=m, color=solid)
         act.GetProperty().SetEdgeVisibility(1 if edges else 0)
         act.GetProperty().SetLineWidth(1.0)
         op = min(max(float(opacity if opacity is not None else 1.0), 0.05), 1.0)
         act.GetProperty().SetOpacity(op)
         self.overlay_info["opacity"] = op
+        self.overlay_info["smooth_shading"] = drawn is not pd
         self.overlay_info["outline"] = False
         if outline and (self._anim or info.get("deform")):          # the undeformed part as a thin outline (its sharp edges and border)
             fe = vtkFeatureEdges()
@@ -1074,7 +1195,7 @@ class Viewport(QWidget):
             self.overlay_info["outline"] = True
             self.overlay_info["outline_segments"] = int(fe.GetOutput().GetNumberOfCells())
         # (flat per-face shading on the CAD facets, so the shape reads as a model)
-        act.GetProperty().SetInterpolationToFlat()
+        act.GetProperty().SetInterpolationToPhong() if drawn is not pd else act.GetProperty().SetInterpolationToFlat()
         self.ren.AddActor(act)
         self.overlay_actors.append(act)
         self._anim_poly = pd

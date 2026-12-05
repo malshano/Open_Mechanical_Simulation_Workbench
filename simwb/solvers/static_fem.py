@@ -220,15 +220,21 @@ def solve(mesh: dict, body_props: dict, bcs: list, gravity=None, log=print) -> d
                     ds.append(int(3 * nd + k))
             bc_dofs[bc["name"]] = np.array(ds, np.int64)
         elif kind in ("frictionless_support", "symmetry"):  # (a mirror plane: no movement through it)
-            # area-weighted normal at every face node (corners and mid-edges)
-            nn = np.zeros((len(p10), 3))
-            for col in range(3):
-                np.add.at(nn, tr[:, col], n_hat * A[:, None])
-                np.add.at(nn, mids[:, col], n_hat * A[:, None])
-            nn = nn[nodes6]
-            nn /= np.maximum(np.linalg.norm(nn, axis=1), 1e-300)[:, None]
-            pen_rows.append(nodes6)
-            pen_n.append(nn)
+            # area-weighted normal at every face node (corners and mid-edges), worked out for each CAD face on its own: a node on the edge
+            # between two faces of one condition (the three symmetry planes of a quarter model chosen as one support) must be held along
+            # BOTH normals; one normal averaged over the two faces (a diagonal) left it free to slide along the edge
+            tsel = ts[sel]
+            for fid in np.unique(tsel):
+                mk = tsel == fid
+                nn = np.zeros((len(p10), 3))
+                for col in range(3):
+                    np.add.at(nn, tr[mk][:, col], n_hat[mk] * A[mk][:, None])
+                    np.add.at(nn, mids[mk][:, col], n_hat[mk] * A[mk][:, None])
+                nodes_f = np.unique(np.concatenate([tr[mk].ravel(), mids[mk].ravel()]))
+                nn = nn[nodes_f]
+                nn /= np.maximum(np.linalg.norm(nn, axis=1), 1e-300)[:, None]
+                pen_rows.append(nodes_f)
+                pen_n.append(nn)
             bc_dofs[bc["name"]] = (3 * nodes6[:, None] + np.arange(3)).ravel()
         elif kind in ("force", "pressure"):
             if kind == "force":

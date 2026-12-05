@@ -1,0 +1,485 @@
+{
+  "module": "vibration_modal",
+  "version": "0.4.0b5",
+  "date": "2026-11-28",
+  "cases": {
+    "cantilever_bar": {
+      "reference": {
+        "bending about y (in the z direction), mode 1": 104.43957444899247,
+        "bending about y (in the z direction), mode 2": 654.5116390002617,
+        "bending about y (in the z direction), mode 3": 1832.6515444362926,
+        "bending about y (in the z direction), mode 4": 3591.2655861167527,
+        "bending about y (in the z direction), mode 5": 5936.619340140712,
+        "bending about z (in the y direction), mode 1": 208.87914889798495,
+        "bending about z (in the y direction), mode 2": 1309.0232780005233,
+        "bending about z (in the y direction), mode 3": 3665.3030888725852,
+        "bending about z (in the y direction), mode 4": 7182.5311722335055,
+        "bending about z (in the y direction), mode 5": 11873.238680281424,
+        "axial, mode 1": 6465.242691293564,
+        "torsion, mode 1": 2971.7200807345666
+      },
+      "inputs": {
+        "L_mm": 200.0,
+        "b_mm": 10.0,
+        "h_mm": 5.0,
+        "E_GPa": 210,
+        "nu": 0.3,
+        "rho": 7850.0,
+        "free_free": false
+      },
+      "runs": [
+        {
+          "size_max_mm": 5.0,
+          "cells": 4833,
+          "nodes": 1504,
+          "solve_seconds": 4.2,
+          "modes": [
+            {
+              "computed_Hz": 104.6,
+              "reference": "bending about y (in the z direction), mode 1",
+              "reference_Hz": 104.43957444899247,
+              "error_pct": 0.1536060941016867
+            },
+            {
+              "computed_Hz": 208.8,
+              "reference": "bending about z (in the y direction), mode 1",
+              "reference_Hz": 208.87914889798495,
+              "error_pct": -0.03789219670920429
+            },
+            {
+              "computed_Hz": 653.9,
+              "reference": "bending about y (in the z direction), mode 2",
+              "reference_Hz": 654.5116390002617,
+              "error_pct": -0.093449675118983
+            },
+            {
+              "computed_Hz": 1293.6,
+              "reference": "bending about z (in the y direction), mode 2",
+              "reference_Hz": 1309.0232780005233,
+              "error_pct": -1.1782279398485402
+            },
+            {
+              "computed_Hz": 1822.8,
+              "reference": "bending about y (in the z direction), mode 3",
+              "reference_Hz": 1832.6515444362926,
+              "error_pct": -0.5375568785130355
+            },
+            {
+              "computed_Hz": 2998.5,
+              "reference": "torsion, mode 1",
+              "reference_Hz": 2971.7200807345666,
+              "error_pct": 0.9011588755968479
+            },
+            {
+              "computed_Hz": 3549.1,
+              "reference": "bending about y (in the z direction), mode 4",
+              "reference_Hz": 3591.2655861167527,
+              "error_pct": -1.1741149493303447
+            },
+            {
+              "computed_Hz": 3558.4,
+              "reference": "bending about z (in the y direction), mode 3",
+              "reference_Hz": 3665.3030888725852,
+              "error_pct": -2.9166234355115117
+            },
+            {
+              "computed_Hz": 5819.5,
+              "reference": "bending about y (in the z direction), mode 5",
+              "reference_Hz": 5936.619340140712,
+              "error_pct": -1.9728288682551063
+            },
+            {
+              "computed_Hz": 6472.6,
+              "reference": "axial, mode 1",
+              "reference_Hz": 6465.242691293564,
+              "error_pct": 0.11379787361027845
+            }
+          ]
+        },
+        {
+          "size_max_mm": 3.5,
+          "cells": 12401,
+          "nodes": 3501,
+          "solve_seconds": 5.6,
+          "modes": [
+            {
+              "computed_Hz": 104.6,
+              "reference": "bending about y (in the z direction), mode 1",
+              "reference_Hz": 104.43957444899247,
+              "error_pct": 0.1536060941016867
+            },
+            {
+              "computed_Hz": 208.8,
+              "reference": "bending about z (in the y direction), mode 1",
+              "reference_Hz": 208.87914889798495,
+              "error_pct": -0.03789219670920429
+            },
+            {
+              "computed_Hz": 653.8,
+              "reference": "bending about y (in the z direction), mode 2",
+              "reference_Hz": 654.5116390002617,
+              "error_pct": -0.10872824222785343
+            },
+            {
+              "computed_Hz": 1293.5,
+              "reference": "bending about z (in the y direction), mode 2",
+              "reference_Hz": 1309.0232780005233,
+              "error_pct": -1.1858672234029668
+            },
+            {
+              "computed_Hz": 1822.5,
+              "reference": "bending about y (in the z direction), mode 3",
+              "reference_Hz": 1832.6515444362926,
+              "error_pct": -0.5539266025290775
+            },
+            {
+              "computed_Hz": 2990.0,
+              "reference": "torsion, mode 1",
+              "reference_Hz": 2971.7200807345666,
+              "error_pct": 0.6151292439668419
+            },
+            {
+              "computed_Hz": 3548.4,
+              "reference": "bending about y (in the z direction), mode 4",
+              "reference_Hz": 3591.2655861167527,
+              "error_pct": -1.193606685132506
+            },
+            {
+              "computed_Hz": 3558.1,
+              "reference": "bending about z (in the y direction), mode 3",
+              "reference_Hz": 3665.3030888725852,
+              "error_pct": -2.9248082975195393
+            },
+            {
+              "computed_Hz": 5817.8,
+              "reference": "bending about y (in the z direction), mode 5",
+              "reference_Hz": 5936.619340140712,
+              "error_pct": -2.001464694515773
+            },
+            {
+              "computed_Hz": 6472.5,
+              "reference": "axial, mode 1",
+              "reference_Hz": 6465.242691293564,
+              "error_pct": 0.11225114126355573
+            }
+          ]
+        },
+        {
+          "size_max_mm": 2.7,
+          "cells": 20379,
+          "nodes": 5505,
+          "solve_seconds": 7.8,
+          "modes": [
+            {
+              "computed_Hz": 104.6,
+              "reference": "bending about y (in the z direction), mode 1",
+              "reference_Hz": 104.43957444899247,
+              "error_pct": 0.1536060941016867
+            },
+            {
+              "computed_Hz": 208.8,
+              "reference": "bending about z (in the y direction), mode 1",
+              "reference_Hz": 208.87914889798495,
+              "error_pct": -0.03789219670920429
+            },
+            {
+              "computed_Hz": 653.8,
+              "reference": "bending about y (in the z direction), mode 2",
+              "reference_Hz": 654.5116390002617,
+              "error_pct": -0.10872824222785343
+            },
+            {
+              "computed_Hz": 1293.4,
+              "reference": "bending about z (in the y direction), mode 2",
+              "reference_Hz": 1309.0232780005233,
+              "error_pct": -1.1935065069573934
+            },
+            {
+              "computed_Hz": 1822.3,
+              "reference": "bending about y (in the z direction), mode 3",
+              "reference_Hz": 1832.6515444362926,
+              "error_pct": -0.5648397518731099
+            },
+            {
+              "computed_Hz": 2988.3,
+              "reference": "torsion, mode 1",
+              "reference_Hz": 2971.7200807345666,
+              "error_pct": 0.5579233176408468
+            },
+            {
+              "computed_Hz": 3548.0,
+              "reference": "bending about y (in the z direction), mode 4",
+              "reference_Hz": 3591.2655861167527,
+              "error_pct": -1.2047448198766038
+            },
+            {
+              "computed_Hz": 3557.8,
+              "reference": "bending about z (in the y direction), mode 3",
+              "reference_Hz": 3665.3030888725852,
+              "error_pct": -2.932993159527554
+            },
+            {
+              "computed_Hz": 5817.0,
+              "reference": "bending about y (in the z direction), mode 5",
+              "reference_Hz": 5936.619340140712,
+              "error_pct": -2.014940377461973
+            },
+            {
+              "computed_Hz": 6472.3,
+              "reference": "axial, mode 1",
+              "reference_Hz": 6465.242691293564,
+              "error_pct": 0.10915767657012437
+            }
+          ]
+        },
+        {
+          "size_max_mm": 2.2,
+          "cells": 33768,
+          "nodes": 8702,
+          "solve_seconds": 18.2,
+          "modes": [
+            {
+              "computed_Hz": 104.6,
+              "reference": "bending about y (in the z direction), mode 1",
+              "reference_Hz": 104.43957444899247,
+              "error_pct": 0.1536060941016867
+            },
+            {
+              "computed_Hz": 208.8,
+              "reference": "bending about z (in the y direction), mode 1",
+              "reference_Hz": 208.87914889798495,
+              "error_pct": -0.03789219670920429
+            },
+            {
+              "computed_Hz": 653.8,
+              "reference": "bending about y (in the z direction), mode 2",
+              "reference_Hz": 654.5116390002617,
+              "error_pct": -0.10872824222785343
+            },
+            {
+              "computed_Hz": 1293.4,
+              "reference": "bending about z (in the y direction), mode 2",
+              "reference_Hz": 1309.0232780005233,
+              "error_pct": -1.1935065069573934
+            },
+            {
+              "computed_Hz": 1822.3,
+              "reference": "bending about y (in the z direction), mode 3",
+              "reference_Hz": 1832.6515444362926,
+              "error_pct": -0.5648397518731099
+            },
+            {
+              "computed_Hz": 2987.2,
+              "reference": "torsion, mode 1",
+              "reference_Hz": 2971.7200807345666,
+              "error_pct": 0.520907718253422
+            },
+            {
+              "computed_Hz": 3547.8,
+              "reference": "bending about y (in the z direction), mode 4",
+              "reference_Hz": 3591.2655861167527,
+              "error_pct": -1.210313887248646
+            },
+            {
+              "computed_Hz": 3557.8,
+              "reference": "bending about z (in the y direction), mode 3",
+              "reference_Hz": 3665.3030888725852,
+              "error_pct": -2.932993159527554
+            },
+            {
+              "computed_Hz": 5816.7,
+              "reference": "bending about y (in the z direction), mode 5",
+              "reference_Hz": 5936.619340140712,
+              "error_pct": -2.0199937585668004
+            },
+            {
+              "computed_Hz": 6472.3,
+              "reference": "axial, mode 1",
+              "reference_Hz": 6465.242691293564,
+              "error_pct": 0.10915767657012437
+            }
+          ]
+        }
+      ]
+    },
+    "free_free_bar": {
+      "reference": {
+        "bending about y (in the z direction), mode 1": 664.5751581743172,
+        "bending about y (in the z direction), mode 2": 1831.9270162252844,
+        "bending about y (in the z direction), mode 3": 3591.309417459297,
+        "bending about y (in the z direction), mode 4": 5936.616904547693,
+        "bending about z (in the y direction), mode 1": 1329.1503163486343,
+        "bending about z (in the y direction), mode 2": 3663.854032450569,
+        "bending about z (in the y direction), mode 3": 7182.618834918594,
+        "bending about z (in the y direction), mode 4": 11873.233809095385,
+        "axial, mode 1": 12930.485382587129,
+        "torsion, mode 1": 5943.440161469133
+      },
+      "inputs": {
+        "L_mm": 200.0,
+        "b_mm": 10.0,
+        "h_mm": 5.0,
+        "E_GPa": 210,
+        "nu": 0.3,
+        "rho": 7850.0,
+        "free_free": true
+      },
+      "runs": [
+        {
+          "size_max_mm": 5.0,
+          "cells": 4853,
+          "nodes": 1509,
+          "solve_seconds": 5.6,
+          "modes": [
+            {
+              "computed_Hz": 663.1,
+              "reference": "bending about y (in the z direction), mode 1",
+              "reference_Hz": 664.5751581743172,
+              "error_pct": -0.22197010468606743
+            },
+            {
+              "computed_Hz": 1317.4,
+              "reference": "bending about z (in the y direction), mode 1",
+              "reference_Hz": 1329.1503163486343,
+              "error_pct": -0.8840472145328161
+            },
+            {
+              "computed_Hz": 1820.8,
+              "reference": "bending about y (in the z direction), mode 2",
+              "reference_Hz": 1831.9270162252844,
+              "error_pct": -0.6073940788433743
+            },
+            {
+              "computed_Hz": 3549.3,
+              "reference": "bending about y (in the z direction), mode 3",
+              "reference_Hz": 3591.309417459297,
+              "error_pct": -1.1697521036496148
+            },
+            {
+              "computed_Hz": 3573.9,
+              "reference": "bending about z (in the y direction), mode 2",
+              "reference_Hz": 3663.854032450569,
+              "error_pct": -2.455175114888598
+            },
+            {
+              "computed_Hz": 5823.8,
+              "reference": "bending about y (in the z direction), mode 4",
+              "reference_Hz": 5936.616904547693,
+              "error_pct": -1.9003568254719303
+            },
+            {
+              "computed_Hz": 5964.4,
+              "reference": "torsion, mode 1",
+              "reference_Hz": 5943.440161469133,
+              "error_pct": 0.35265499376518317
+            },
+            {
+              "computed_Hz": 6851.9,
+              "reference": "bending about z (in the y direction), mode 3",
+              "reference_Hz": 7182.618834918594,
+              "error_pct": -4.604432485137473
+            },
+            {
+              "computed_Hz": 8621.0,
+              "reference": null,
+              "reference_Hz": null,
+              "error_pct": null
+            },
+            {
+              "computed_Hz": 11015.5,
+              "reference": "bending about z (in the y direction), mode 4",
+              "reference_Hz": 11873.233809095385,
+              "error_pct": -7.224096003553186
+            }
+          ]
+        },
+        {
+          "size_max_mm": 4.2,
+          "cells": 8100,
+          "nodes": 2367,
+          "solve_seconds": 7.0,
+          "modes": [
+            {
+              "computed_Hz": 663.1,
+              "reference": "bending about y (in the z direction), mode 1",
+              "reference_Hz": 664.5751581743172,
+              "error_pct": -0.22197010468606743
+            },
+            {
+              "computed_Hz": 1317.4,
+              "reference": "bending about z (in the y direction), mode 1",
+              "reference_Hz": 1329.1503163486343,
+              "error_pct": -0.8840472145328161
+            },
+            {
+              "computed_Hz": 1820.8,
+              "reference": "bending about y (in the z direction), mode 2",
+              "reference_Hz": 1831.9270162252844,
+              "error_pct": -0.6073940788433743
+            },
+            {
+              "computed_Hz": 3549.1,
+              "reference": "bending about y (in the z direction), mode 3",
+              "reference_Hz": 3591.309417459297,
+              "error_pct": -1.175321103052116
+            },
+            {
+              "computed_Hz": 3573.9,
+              "reference": "bending about z (in the y direction), mode 2",
+              "reference_Hz": 3663.854032450569,
+              "error_pct": -2.455175114888598
+            },
+            {
+              "computed_Hz": 5823.1,
+              "reference": "bending about y (in the z direction), mode 4",
+              "reference_Hz": 5936.616904547693,
+              "error_pct": -1.9121480528873895
+            },
+            {
+              "computed_Hz": 5952.7,
+              "reference": "torsion, mode 1",
+              "reference_Hz": 5943.440161469133,
+              "error_pct": 0.15579930611394674
+            },
+            {
+              "computed_Hz": 6851.8,
+              "reference": "bending about z (in the y direction), mode 3",
+              "reference_Hz": 7182.618834918594,
+              "error_pct": -4.605824734988089
+            },
+            {
+              "computed_Hz": 8619.6,
+              "reference": null,
+              "reference_Hz": null,
+              "error_pct": null
+            },
+            {
+              "computed_Hz": 11015.2,
+              "reference": "bending about z (in the y direction), mode 4",
+              "reference_Hz": 11873.233809095385,
+              "error_pct": -7.226622695142207
+            }
+          ]
+        },
+        {
+          "size_max_mm": 3.5,
+          "cells": 12397,
+          "nodes": 3500,
+          "failed": "the run did not finish well: The last run failed: see the output below. | for a mounted part.\n\u2139  [Mesh] Mesh: 12,397 cells\n18:24:50  Geometry: Geometry ready\n18:25:00  Mesh: Mesh ready: 4,853 cells\n18:25:06  Solver: Saving results\n18:25:10  Mesh: Mesh ready: 8,100 cells\n18:25:17  Solver: Saving results\n18:25:22  Mesh: Mesh ready: 12,397 cells\n18:25:28  Solver: Failed: The eigen-solution is inaccur"
+        },
+        {
+          "size_max_mm": 3.0,
+          "cells": 16437,
+          "nodes": 4535,
+          "failed": "the run did not finish well: The last run failed: see the output below. | 18:25:28  Solver: Failed: The eigen-solution is inaccurate (relative residual 2.9e-02): the stiffness of the parts differs too much (very soft and very stiff materials in a free part?). Add a fixed support or check the materials.\n18:25:32  Mesh: Mesh ready: 16,437 cells\n18:25:38  Solver: Failed: The eigen-solution is inaccur"
+        },
+        {
+          "size_max_mm": 2.5,
+          "cells": 25080,
+          "nodes": 6663,
+          "failed": "the run did not finish well: The last run failed: see the output below. | 18:25:38  Solver: Failed: The eigen-solution is inaccurate (relative residual 7.6e-03): the stiffness of the parts differs too much (very soft and very stiff materials in a free part?). Add a fixed support or check the materials.\n18:25:43  Mesh: Mesh ready: 25,080 cells\n18:25:55  Solver: Failed: The eigen-solution is inaccur"
+        }
+      ]
+    }
+  }
+}
