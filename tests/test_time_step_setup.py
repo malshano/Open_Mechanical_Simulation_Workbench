@@ -125,3 +125,21 @@ def test_a_flow_study_without_a_mesh_still_has_a_step_and_many_frames_are_allowe
     n = round(a["steps"] / 10) + 1
     c.widget_do("setup.setting.save_every", "set", "10")                                      # (more than 201 frames: the old limit)
     assert pr.data["settings"]["n_frames"] == min(n, timeplan.FRAMES_MAX) and pr.data["settings"]["n_frames"] > 201
+
+
+def test_a_flow_study_gets_no_use_it_for_a_fixed_step_and_a_warning_when_one_is_set(ctl, box_step):
+    c = ctl
+    c.do("study.new", {"name": "Flow", "study": "external_aero"})
+    c.do("geometry.import", {"path": str(box_step)})
+    wait(c)
+    c.do("step.go", {"step": "setup"})
+    c.widget_do("setup.setting.analysis", "set", "transient")
+    c.widget_do("setup.setting.end_time", "set", "1")
+    with pytest.raises(ValueError):                                                       # (a fixed step ignores the smallest cells: no button)
+        c.widget_do("setup.setting.time_step.use")
+    from PySide6.QtWidgets import QLabel
+    texts = [w.text() for w in c.win.findChildren(QLabel) if w.isVisible()]
+    assert any("adjusts the step to keep the Courant number" in t for t in texts)
+    c.widget_do("setup.setting.time_step", "set", "0.00001")
+    texts = [w.text() for w in c.win.findChildren(QLabel) if w.isVisible()]
+    assert any("is not adjusted" in t and "Courant number is far above 1" in t for t in texts)

@@ -634,24 +634,40 @@ class SetupPanel(_Panel):
         self.holder.addWidget(card)
 
     def _time_notes(self, f, a):
-        """Under Time step: the suggested step and the steps of the run, with Use it. Under Save results every: the time between two saved results."""
-        warn = theme.tokens()["warn_text"]
+        """Under Time step: what the run will do and, for heat, the suggested step with Use it. Under Save results every: the time between two saved results.
+        A flow run gets no Use it: a fixed step is not adjusted, and the estimate (wall cell size / flow speed) ignores the smallest cells."""
+        flow = self._flow_study()
         steps = f"about {round(a['steps']):,} steps" if a["steps"] else "the number of steps is not known yet (generate the mesh)"
-        if a["dt"]:
-            sug = f"Suggested: {fmt_num(a['dt'])} s ({a['why']})."
-            head = (f"Automatic now: the run picks the step itself, {steps}. " if a["auto"] else f"Your step gives {steps}. ")
-            note = head + sug + (" A flow run adjusts an automatic step as it goes, so the count is a guess." if a["auto"] and a["steps"] and self._flow_study() else "")
+        use = None
+        if flow:
+            if a["auto"]:
+                note = (f"Automatic: the solver adjusts the step to keep the Courant number near 1 in every cell, so {steps} is a guess "
+                        + (f"(typical step {fmt_num(a['dt'])} s). " if a["dt"] else ". ") + "Small cells make the real step smaller.")
+            else:
+                note = (f"⚠ A fixed step of {fmt_num(a['cur'])} s is not adjusted: {steps}. If any cell is smaller or the flow faster than expected, the "
+                        "Courant number is far above 1 and the run stops in its first steps. Set 0 (automatic) unless you know the smallest cell.")
+        elif a["dt"]:
+            head = f"Automatic now: the run uses {fmt_num(a['dt'])} s, {steps}. " if a["auto"] else f"Your step gives {steps}. "
+            note = head + f"Suggested: {fmt_num(a['dt'])} s ({a['why']})."
             use = None if a["same"] else (f"Use {fmt_num(a['dt'])} s", lambda t=a["dt"]: self._setting("time_step", t))
         else:
             note = f"Automatic: the run picks the step itself ({steps})."
-            use = None
         if a["many"]:
             note = f"⚠ {round(a['steps']):,} steps is a very long run. " + note
-        f.set_note("time_step", note, *(use or (None, None)),
-                   tip="Set a fixed time step to the suggested value (a flow run then no longer adjusts it)")
+        f.set_note("time_step", note, *(use or (None, None)), tip="Set a fixed time step to the suggested value")
         if a["used"] and a["every"]:
-            gb = a["frames"] * a["cells"] * 170 / 2 ** 30 if a.get("cells") and self._flow_study() else 0
-            disk = f" About {gb:.1f} GB on disk." + (" ⚠ Check the free disk space: every saved result is a full copy of the fields." if gb > 20 else "") if gb else ""
+            disk = ""
+            if a.get("cells") and flow:
+                gb = a["frames"] * a["cells"] * 170 / 2 ** 30
+                try:
+                    import shutil
+
+                    from ...project import WORKSPACE
+                    free = shutil.disk_usage(WORKSPACE).free / 2 ** 30
+                except Exception:  # noqa: BLE001
+                    free = float("inf")
+                disk = f" About {gb:,.1f} GB on disk." + (f" ⚠ More than the {free:,.0f} GB free: the run will fill the disk." if gb > free else
+                                                             " ⚠ Check the free disk space: every saved result is a full copy of the fields." if gb > 20 else "")
             f.set_note("save_every", f"One saved result every {fmt_time(a['every'] * a['used'])} of run time ({a['frames']} frames)." + disk)
 
     def _flow_study(self) -> bool:
