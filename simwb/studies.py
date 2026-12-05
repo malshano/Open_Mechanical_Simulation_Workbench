@@ -75,7 +75,7 @@ STUDIES = {
             P("T_initial", "Start temperature", "°C", 25.0, show_if={"analysis": "transient"},
               help="Temperature of every part at t = 0. Use the ambient or soak temperature the part starts from "
                    "(25 °C room, or a cold start such as -20 °C)."),
-            P("n_frames", "Frames to save", "", 21, min=2, max=2001, show_if={"analysis": "transient"},
+            P("n_frames", "Frames to save", "", 21, min=2, max=50000, show_if={"analysis": "transient"},
               help="The number of saved results (temperature fields for the results time slider). \"Save results every\" "
                    "above is worked out from it, the end time and the time step: change either one. The temperature-history "
                    "plot uses every step."),
@@ -360,7 +360,7 @@ STUDIES = {
                    "the run cost grows in proportion."),
             P("time_step", "Time step (0 = auto)", "s", 0.0, min=0, max=1e6, show_if={"analysis": "transient"},
               help="0 = from the flow speed and the cell size (Courant number about 1), adjusted as the run goes."),
-            P("n_frames", "Frames to save", "", 21, min=2, max=2001, show_if={"analysis": "transient"},
+            P("n_frames", "Frames to save", "", 21, min=2, max=50000, show_if={"analysis": "transient"},
               help="The number of saved results (fields for the results time slider). \"Save results every\" above is worked "
                    "out from it, the end time and the time step: change either one. The history plots use every step."),
             P("T_initial", "Initial temperature", "°C", 25.0,
@@ -468,7 +468,7 @@ STUDIES = {
                    "(revolutions / (rpm / 60)) for a check, more for averaged forces; the cost is proportional."),
             P("time_step", "Time step (0 = auto)", "s", 0.0, min=0, max=1e6, show_if={"analysis": "transient"},
               help="0 = from the flow speed and the cell size (Courant number about 1), adjusted as the run goes."),
-            P("n_frames", "Frames to save", "", 21, min=2, max=2001, show_if={"analysis": "transient"},
+            P("n_frames", "Frames to save", "", 21, min=2, max=50000, show_if={"analysis": "transient"},
               help="The number of saved results (fields for the results time slider). \"Save results every\" above is worked "
                    "out from it, the end time and the time step: change either one. The history plots use every step."),
             P("frame_deg", "Saved frame every", "deg", 8.0, min=0, max=90, show_if={"analysis": "transient"},

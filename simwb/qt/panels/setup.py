@@ -650,7 +650,8 @@ class SetupPanel(_Panel):
         f.set_note("time_step", note, *(use or (None, None)),
                    tip="Set a fixed time step to the suggested value (a flow run then no longer adjusts it)")
         if a["used"] and a["every"]:
-            disk = f" About {a['frames'] * a['cells'] * 170 / 2 ** 30:.1f} GB on disk." if a.get("cells") and self._flow_study() else ""
+            gb = a["frames"] * a["cells"] * 170 / 2 ** 30 if a.get("cells") and self._flow_study() else 0
+            disk = f" About {gb:.1f} GB on disk." + (" ⚠ Check the free disk space: every saved result is a full copy of the fields." if gb > 20 else "") if gb else ""
             f.set_note("save_every", f"One saved result every {fmt_time(a['every'] * a['used'])} of run time ({a['frames']} frames)." + disk)
 
     def _flow_study(self) -> bool:
