@@ -3,7 +3,7 @@
 A run of S steps that saves F frames (the first at time 0 and the last at the end time) saves every S / (F - 1) steps."""
 from __future__ import annotations
 
-FRAMES_MIN, FRAMES_MAX = 2, 201                    # (the limits of the setting "Frames to save")
+FRAMES_MIN, FRAMES_MAX = 2, 2001                   # (the limits of the setting "Frames to save")
 
 
 def every_from_frames(steps: float, frames: int) -> int:

@@ -650,7 +650,8 @@ class SetupPanel(_Panel):
         f.set_note("time_step", note, *(use or (None, None)),
                    tip="Set a fixed time step to the suggested value (a flow run then no longer adjusts it)")
         if a["used"] and a["every"]:
-            f.set_note("save_every", f"One saved result every {fmt_time(a['every'] * a['used'])} of run time ({a['frames']} frames).")
+            disk = f" About {a['frames'] * a['cells'] * 170 / 2 ** 30:.1f} GB on disk." if a.get("cells") and self._flow_study() else ""
+            f.set_note("save_every", f"One saved result every {fmt_time(a['every'] * a['used'])} of run time ({a['frames']} frames)." + disk)
 
     def _flow_study(self) -> bool:
         return self.engine.state()["study"] in ("cht_enclosure", "external_aero")
@@ -664,6 +665,9 @@ class SetupPanel(_Panel):
                 if not a or not a.get("steps"):
                     raise ValueError("Set the time step first: the number of steps of the run is not known yet.")
                 kw = {"n_frames": timeplan.frames_from_every(a["steps"], val)}
+                if round(a["steps"] / max(float(val), 1.0)) + 1 > timeplan.FRAMES_MAX and self.win is not None:
+                    self.win.statusBar().showMessage(f"At most {timeplan.FRAMES_MAX} frames: the smallest step count here is every "
+                                                     f"{timeplan.every_from_frames(a['steps'], timeplan.FRAMES_MAX)} steps.", 10000)
             if "n_frames" in kw and pr.frame_plan() is not None and float(pr.data["settings"].get("frame_deg") or 0) > 0:
                 kw["frame_deg"] = 0.0                               # (sliding zones: "Saved frame every [deg]" would override the frames set here)
             pr.set_settings(**kw)

@@ -2814,8 +2814,11 @@ class Project:
                 h = ((self.data["mesh"].get("stats") or {}).get("sizes") or {}).get("near_wall")
                 inl = next((b.get("params", {}).get("velocity") for b in self.data["bcs"] if b.get("type") == "velocity_inlet"), None)
                 U = float(s.get("speed") or 0) if self.study == "external_aero" else float(inl or 0)
+                L = float(((self.data["geometry"].get("info") or {}).get("ref_length")) or 0)
                 if h and U > 0:
                     dt, why = float(h) / U, "the flow crosses one wall cell (wall cell size / flow speed, Courant number 1)"
+                elif L > 0 and U > 0:                                              # (no mesh yet: the solver's own first step)
+                    dt, why = 0.5 * (L / (400 if self.study == "external_aero" else 300)) / U, "the solver's first step (reference length / flow speed), until there is a mesh"
         if dt is not None:
             dt = float(f"{dt:.2g}")
         used = cur or dt
@@ -2824,7 +2827,8 @@ class Project:
         every = timeplan.every_from_frames(steps, frames) if steps else None
         many = bool(steps and steps > (20000 if self.study == "heat_conduction" else 200000))
         return {"dt": dt, "why": why, "cur": cur, "used": used, "steps": steps, "frames": frames, "every": every, "auto": cur <= 0,
-                "same": bool(dt and cur and abs(cur - dt) <= 0.02 * dt), "many": many, "end": end}
+                "same": bool(dt and cur and abs(cur - dt) <= 0.02 * dt), "many": many, "end": end,
+                "cells": int((self.data["mesh"].get("stats") or {}).get("cells") or 0)}
 
     def end_time_advice(self) -> dict | None:
         """A suggested end time of a transient external flow with sliding-mesh zones: the longest of 5 revolutions of the

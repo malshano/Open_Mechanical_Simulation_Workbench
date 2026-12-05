@@ -17,7 +17,7 @@ def wait(c, t=300):
 def test_every_and_frames_work_each_other_out():
     assert timeplan.every_from_frames(200, 21) == 10 and timeplan.frames_from_every(200, 10) == 21
     assert timeplan.every_from_frames(5, 21) == 1                                         # (never less than every step)
-    assert timeplan.frames_from_every(200, 0.1) == timeplan.FRAMES_MAX                    # (the setting's limits)
+    assert timeplan.frames_from_every(50000, 1) == timeplan.FRAMES_MAX                    # (the setting's limits)
     assert timeplan.frames_from_every(3, 10) == timeplan.FRAMES_MIN
     for steps, frames in ((1000, 21), (333, 7), (20000, 120), (50, 2)):
         e = timeplan.every_from_frames(steps, frames)
@@ -109,3 +109,19 @@ def test_the_stop_button_keeps_no_words_of_a_shape_run(ctl):
     c._settle()
     assert c._w("solve.stop").text() == "Stop and save results"
     assert "shape" not in c._w("solve.stop").toolTip().lower() and "shape" not in c._w("solve.cancel").toolTip().lower()
+
+
+def test_a_flow_study_without_a_mesh_still_has_a_step_and_many_frames_are_allowed(ctl, box_step):
+    c = ctl
+    c.do("study.new", {"name": "Flow", "study": "external_aero"})
+    c.do("geometry.import", {"path": str(box_step)})
+    wait(c)
+    c.do("step.go", {"step": "setup"})
+    c.widget_do("setup.setting.analysis", "set", "transient")
+    c.widget_do("setup.setting.end_time", "set", "1")
+    pr = c.engine.project()
+    a = pr.time_step_advice()
+    assert a["dt"] and a["steps"] and "first step" in a["why"]                              # (no mesh: the solver's own first step)
+    n = round(a["steps"] / 10) + 1
+    c.widget_do("setup.setting.save_every", "set", "10")                                      # (more than 201 frames: the old limit)
+    assert pr.data["settings"]["n_frames"] == min(n, timeplan.FRAMES_MAX) and pr.data["settings"]["n_frames"] > 201
