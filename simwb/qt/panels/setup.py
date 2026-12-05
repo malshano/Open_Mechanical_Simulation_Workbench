@@ -12,7 +12,7 @@ import json
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
-from ... import materials
+from ... import materials, timeplan
 from .. import bcs as bcmarks
 from .. import benchmarkui, materialsui, mode, theme
 from .. import rotors as rotmod
@@ -566,10 +566,23 @@ class SetupPanel(_Panel):
         main = [p for p in params if not p.get("adv")]
         adv = [p for p in params if p.get("adv")]
         vals = st.get("settings") or {}
+        try:
+            adv_t = self.engine.project().time_step_advice()
+        except Exception:  # noqa: BLE001 - the form is shown without the suggestion
+            adv_t = None
+        if adv_t:                                                  # (a transient run: how often it saves, next to the frames wanted)
+            vals = {**vals, "save_every": adv_t["every"]}
+            i = next((i for i, p in enumerate(main) if p["key"] == "n_frames"), len(main))
+            main.insert(i, {"key": "save_every", "label": "Save results every", "unit": "steps", "default": "", "min": 1, "max": 1e7,
+                            "thousands": True, "show_if": {"analysis": "transient"},
+                            "help": "A result is saved at every this many time steps. It is worked out from Frames to save, the End time and the "
+                                    "Time step: type a number here or type the frames wanted below, and the other one follows."})
         if main:
             f = ParamForm(main, vals, "setup.setting", simple=mode.simple())
             f.changed.connect(self._setting)
             self.holder.addWidget(f)
+            if adv_t:
+                self._time_notes(f, adv_t)
         if adv and not mode.simple():          # (Simple mode: the essentials only; Expert: shown open, as the web version lists them)
             s = Section("Advanced settings", "setup.advanced", expanded=True)
             s.body.addWidget(_muted("Expert settings. The defaults suit a first run."))
@@ -620,9 +633,61 @@ class SetupPanel(_Panel):
             v.addWidget(w)
         self.holder.addWidget(card)
 
+    def _time_notes(self, f, a):
+        """Under Time step: what the run will do and, for heat, the suggested step with Use it. Under Save results every: the time between two saved results.
+        A flow run gets no Use it: a fixed step is not adjusted, and the estimate (wall cell size / flow speed) ignores the smallest cells."""
+        flow = self._flow_study()
+        steps = f"about {round(a['steps']):,} steps" if a["steps"] else "the number of steps is not known yet (generate the mesh)"
+        use = None
+        if flow:
+            if a["auto"]:
+                note = (f"Automatic: the solver adjusts the step to keep the Courant number near 1 in every cell, so {steps} is a guess "
+                        + (f"(typical step {fmt_num(a['dt'])} s). " if a["dt"] else ". ") + "Small cells make the real step smaller.")
+            else:
+                note = (f"⚠ A fixed step of {fmt_num(a['cur'])} s is not adjusted: {steps}. If any cell is smaller or the flow faster than expected, the "
+                        "Courant number is far above 1 and the run stops in its first steps. Set 0 (automatic) unless you know the smallest cell.")
+        elif a["dt"]:
+            head = f"Automatic now: the run uses {fmt_num(a['dt'])} s, {steps}. " if a["auto"] else f"Your step gives {steps}. "
+            note = head + f"Suggested: {fmt_num(a['dt'])} s ({a['why']})."
+            use = None if a["same"] else (f"Use {fmt_num(a['dt'])} s", lambda t=a["dt"]: self._setting("time_step", t))
+        else:
+            note = f"Automatic: the run picks the step itself ({steps})."
+        if a["many"]:
+            note = f"⚠ {round(a['steps']):,} steps is a very long run. " + note
+        f.set_note("time_step", note, *(use or (None, None)), tip="Set a fixed time step to the suggested value")
+        if a["used"] and a["every"]:
+            disk = ""
+            if a.get("cells") and flow:
+                gb = a["frames"] * a["cells"] * 170 / 2 ** 30
+                try:
+                    import shutil
+
+                    from ...project import WORKSPACE
+                    free = shutil.disk_usage(WORKSPACE).free / 2 ** 30
+                except Exception:  # noqa: BLE001
+                    free = float("inf")
+                disk = f" About {gb:,.1f} GB on disk." + (f" ⚠ More than the {free:,.0f} GB free: the run will fill the disk." if gb > free else
+                                                             " ⚠ Check the free disk space: every saved result is a full copy of the fields." if gb > 20 else "")
+            f.set_note("save_every", f"One saved result every {fmt_time(a['every'] * a['used'])} of run time ({a['frames']} frames)." + disk)
+
+    def _flow_study(self) -> bool:
+        return self.engine.state()["study"] in ("cht_enclosure", "external_aero")
+
     def _setting(self, key, val):
         try:
-            self.engine.project().set_settings(**{key: val})
+            pr = self.engine.project()
+            kw = {key: val}
+            if key == "save_every":                                 # (the frames follow: Frames to save is what is stored)
+                a = pr.time_step_advice()
+                if not a or not a.get("steps"):
+                    raise ValueError("Set the time step first: the number of steps of the run is not known yet.")
+                kw = {"n_frames": timeplan.frames_from_every(a["steps"], val)}
+                if round(a["steps"] / max(float(val), 1.0)) + 1 > timeplan.FRAMES_MAX and self.win is not None:
+                    self.win.statusBar().showMessage(f"At most {timeplan.FRAMES_MAX} frames: the smallest step count here is every "
+                                                     f"{timeplan.every_from_frames(a['steps'], timeplan.FRAMES_MAX)} steps.", 10000)
+            if "n_frames" in kw and pr.frame_plan() is not None and float(pr.data["settings"].get("frame_deg") or 0) > 0:
+                kw["frame_deg"] = 0.0                               # (sliding zones: "Saved frame every [deg]" would override the frames set here)
+            pr.set_settings(**kw)
             self.engine.changed.emit()
         except Exception as e:  # noqa: BLE001
             self._fail(e)

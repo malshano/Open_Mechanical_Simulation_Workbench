@@ -103,7 +103,7 @@ plus the toolbar and application bar. Status: ✅ done in the Qt app · 🟡 par
 | Topology optimisation: second optimiser beso (Expert choice, install button, **Switch to beso** when the mesh is too large for the built-in one) | ✅ (new in the Qt app, not in the web version) | solve-mesh |
 | Cores (Auto / 1..N), initialise from another study, uniform flow | ✅ (also Max iterations and the expected run time) | solve-mesh |
 | Advanced (OpenFOAM) numerics: schemes, limits, reset to defaults, revert to generated, save | ✅ | solve-mesh |
-| Continue run, extend a transient run, resume, Stop and keep results, Cancel | ✅ | solve-mesh |
+| Continue run, extend a transient run, resume, Stop and save results, Cancel | ✅ | solve-mesh |
 | Write OpenFOAM case only; case files viewer; download case zip | ✅ (case files editor in the panel; Save case (.zip)…) | solve-mesh |
 | Solver output (latest lines) + full log | ✅ (also in the Output dock) | solve-mesh |
 | View results → | ✅ | solve-mesh |

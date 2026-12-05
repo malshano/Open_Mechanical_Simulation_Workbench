@@ -42,6 +42,8 @@ class ParamForm(QWidget):
         self.prefix = prefix
         self.simple = simple
         self.vals = dict(values)
+        self.notes: dict = {}         # key -> text under the control (a suggestion), kept when the field is edited
+        self.buttons: dict = {}       # key -> a small button under the control ("Use it")
         self.rows: dict = {}          # key -> (label, control, explain)
         form = QFormLayout(self)
         form.setContentsMargins(0, 0, 0, 0)
@@ -147,9 +149,31 @@ class ParamForm(QWidget):
     def _show_help(self):
         for k, (lab, c, expl, col) in self.rows.items():
             p = self.params[k]
-            why = (p.get("option_help") or {}).get(str(self.vals.get(k)))
+            why = (p.get("option_help") or {}).get(str(self.vals.get(k))) or self.notes.get(k)
             expl.setText(why or "")
             expl.setVisible(bool(why))
+
+    def set_note(self, key: str, text: str, button: str | None = None, on_click=None, tip: str = ""):
+        """A line of words under the control of `key` (a suggestion, a count) and, when `button` is given, a small button that calls on_click()."""
+        row = self.rows.get(key)
+        if row is None:
+            return
+        self.notes[key] = text
+        self._show_help()
+        col = row[3]
+        old = self.buttons.pop(key, None)
+        if old is not None:
+            old.setParent(None)
+            old.deleteLater()
+        if button and on_click:
+            from PySide6.QtWidgets import QPushButton
+
+            b = wid(QPushButton(button), f"{self.prefix}.{key}.use")
+            b.setObjectName("ghostBorder")
+            b.setToolTip(tip)
+            b.clicked.connect(lambda _=False: on_click())
+            col.layout().addWidget(b, 0, Qt.AlignLeft)
+            self.buttons[key] = b
 
     def _visibility(self):
         for k, (lab, c, expl, col) in self.rows.items():

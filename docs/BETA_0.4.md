@@ -1,3 +1,18 @@
+# Version 0.4.0 beta 14
+
+The fourteenth test version. Transient runs show the time step in Setup, and the saved results are set in steps or frames.
+
+## What is new since beta 13
+- **Time step** is directly below **End time** (Simple and Expert). 0 = automatic.
+  - Setup shows the number of steps. Heat conduction also gets a suggested step with **Use it**.
+  - A fixed step in a flow study gets a warning: the solver does not adjust it, and a large one makes the run fail.
+- **Save results every N steps** and **Frames to save** work each other out. Setup shows the time between results and the disk space they take.
+- **Stop and save results**: the Stop button no longer keeps the words of a topology run.
+
+## Known limits of this change
+- With an automatic step, the number of steps in a flow study is an estimate. It can be wrong by a large factor.
+- The **Expected run time** on the Solve step uses the same kind of estimate. It was 20 times too low on one wing with very small cells.
+
 # Version 0.4.0 beta 13
 
 The thirteenth test version. The shape check of topology optimisation can run at several thresholds at once.
