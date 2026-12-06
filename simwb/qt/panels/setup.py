@@ -12,18 +12,20 @@ import json
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
-from ... import materials
+from ... import materials, timeplan
 from .. import bcs as bcmarks
-from .. import materialsui, mode, theme
+from .. import benchmarkui, materialsui, mode, theme
 from .. import rotors as rotmod
 from .. import symmetry as symmod
+from ..facepatch import FacePatches
+from ..keepshapes import KeepShapes
 from ..forms import ParamForm, fmt_num
 from ..ids import wid
 from .common import ClickLabel, Section, _h, _muted, _Panel, clear_layout
 
 ADD_TEXT = "＋ Add boundary condition…"
 SETTINGS_HEADING = {"external_aero": "Flow condition", "vibration_modal": "Modes and vibration source", "aeroelastic_flutter": "Air flow and modes",
-                    "static_structural": "Loads", "heat_conduction": "Solver settings"}
+                    "static_structural": "Loads", "topology_optimization": "What to keep", "heat_conduction": "Solver settings"}
 
 
 def fmt_time(t: float) -> str:
@@ -49,6 +51,8 @@ class SetupPanel(_Panel):
         self.axis_pick: tuple | None = None     # ('rotor' | 'zone', index) while a centre of rotation is picked on the model
         self.sym = symmod.Symmetry(self)
         self.rot = rotmod.Rotors(self)
+        self.patches = FacePatches(self)
+        self.shapes = KeepShapes(self)
         self.status = wid(_muted(""), "setup.status")         # what the last action did (or why it could not), until the next one
         self.status.setVisible(False)
         self.v.addWidget(self.status)
@@ -81,6 +85,9 @@ class SetupPanel(_Panel):
         self.draw_marks()
 
     def left(self):
+        self.patches.hide()
+        self.shapes.hide()
+        self.rot.stop_preview()
         self.view.set_pick_mode(None)
         self.view.set_selection([])
         self.view.set_face_tints({})
@@ -132,6 +139,8 @@ class SetupPanel(_Panel):
         if self.win is None or self.win.step != "setup" or not self.engine.pid:
             return
         self.sym.show_preview()
+        self.patches.show()
+        self.shapes.show()
         st = self.engine.state()
         info = (st["geometry"].get("info") or {})
         bb = info.get("parts_bbox") or info.get("bbox")
@@ -142,9 +151,10 @@ class SetupPanel(_Panel):
             a["color"] = a.get("color") or t["ink"]
         for la in labels:
             la["color"] = la.get("color") or t["muted"]
-        self.view.set_face_tints(tints)
+        self.view.set_face_tints({**self.rot.part_tints(), **tints})          # (the parts in a zone, under the conditions' own tints)
         self.view.set_labels(labels)
         self.view.set_arrows(arrows)
+        self.rot.draw_zones()
         if self.active:
             bc = next((b for b in st.get("bcs") or [] if b["id"] == self.active), None)
             self.view.set_selection(bc.get("faces", []) if bc else [])
@@ -153,12 +163,13 @@ class SetupPanel(_Panel):
     def refresh(self, st):
         if not st:
             return
+        self.patches.after_job()
         hidden = sorted(self.win.hidden_bodies) if self.win is not None else []
         busy = self.engine.project().busy()
         sig = json.dumps([st["study"], st.get("bcs"), [(b["id"], b["name"], b.get("material"), b.get("material_is_default"), b.get("heat_W"))
                           for b in st["body_list"]], st.get("settings"), st.get("checks"), self.active, theme.effective(), hidden,
-                          st.get("symmetry"), st.get("rotors"), st.get("moving_zones"), (st.get("domain") or {}).get("enclosure_mode"),
-                          st["geometry"].get("updated"), busy, self.sym.draft, self.sym.picking, self.axis_pick, self.rot.oblique, materials.VERSION],
+                          st.get("symmetry"), st.get("rotors"), st.get("patches"), self.patches.sig(), st.get("keep_shapes"), self.shapes.sig(), (st.get("benchmark") or {}).get("example"), st.get("moving_zones"), (st.get("domain") or {}).get("enclosure_mode"),
+                          st["geometry"].get("updated"), busy, self.sym.draft, self.sym.picking, self.axis_pick, self.rot.oblique, self.rot.handle_zone, materials.VERSION],
                          default=str, sort_keys=True) + str(mode.simple())
         if sig == self._sig:
             self.draw_marks()
@@ -166,12 +177,19 @@ class SetupPanel(_Panel):
         self._sig = sig
         clear_layout(self.holder)
         spec = st["study_spec"]
+        lk = self.patches.link(st)
+        if lk is not None:                                   # (a plain block with no face for the load: one line, first thing in the panel)
+            self.holder.addWidget(lk)
         self._about(st, spec)
+        if st.get("benchmark"):                           # a literature benchmark example: the problem, the published value, what to press next
+            self.holder.addWidget(benchmarkui.note_section(st["benchmark"]))
         if busy:
-            self.holder.addWidget(wid(_muted("⏳ A job is running for this study: changes apply to the next run; the geometry tools wait for it."),
+            self.holder.addWidget(wid(_muted("⏳ A job is running. Changes apply to the next run. Geometry tools wait."),
                                       "setup.busy"))
         self._parts(st, spec)
         self._bcs(st, spec)
+        for w in self.shapes.build(st, busy):                    # (the shapes the optimiser keeps solid or empty: topology optimisation only)
+            self.holder.addWidget(w)
         for w in self.sym.build(st, busy):
             self.holder.addWidget(w)
         if st["study"] == "external_aero":
@@ -194,9 +212,11 @@ class SetupPanel(_Panel):
         s.body.addWidget(_muted(spec.get("explain", "") or spec.get("description", "")))
         needs = spec.get("needs") or []
         if needs:
-            s.body.addWidget(_muted("What it needs: " + "; ".join(needs) + "."))
+            s.body.addWidget(_muted("Needs: " + "; ".join(needs) + "."))
         sv = (st.get("settings") or {}).get("structural_solver")
         label = "CalculiX (the separate open-source program)" if str(sv or "").startswith("calculix") else spec.get("solver_label", "")
+        if str((st.get("settings") or {}).get("optimiser") or "").startswith("beso"):
+            sv, label = "beso", "beso, the slower second optimiser (separate programs: beso + CalculiX)"
         sol = wid(_muted(f"Solver: {label}"), "setup.about.solver")
         sol.setToolTip("The program that solves this study" + (" (change it under Advanced settings, in Expert mode)" if sv else ""))
         s.body.addWidget(sol)
@@ -280,14 +300,14 @@ class SetupPanel(_Panel):
                 row.addWidget(cb, 1)
                 v.addLayout(row)
                 if b.get("material_is_default"):
-                    v.addWidget(_muted(f"Default material ({b.get('material_label')}): confirm it or choose another."))
+                    v.addWidget(_muted(f"Default material ({b.get('material_label')}). Confirm or change."))
                     ok = wid(QPushButton(f"✓ Use {b.get('material_label')}"), f"setup.body.{b['id']}.use_default")
                     ok.setToolTip("Keep this material (it was only a default)")
                     ok.clicked.connect(lambda _=False, bid=b["id"], c=cb: self._set_material(bid, c.currentData()) if c.currentData() != "__add__" else None)
                     v.addWidget(ok, 0, Qt.AlignLeft)
                 params = spec.get("body_params") or []
                 if params:
-                    f = ParamForm(params, {"heat_W": b.get("heat_W", 0.0)}, f"setup.body.{b['id']}.param")
+                    f = ParamForm(params, {"heat_W": b.get("heat_W", 0.0), "optimise": b.get("optimise", "yes")}, f"setup.body.{b['id']}.param")
                     f.changed.connect(lambda k, val, bid=b["id"]: self._body_param(bid, k, val))
                     v.addWidget(f)
             self.holder.addWidget(card)
@@ -367,6 +387,8 @@ class SetupPanel(_Panel):
                  else (spec.get("default_face_bc") or {}).get("label", ""))
         if other:
             self.holder.addWidget(wid(_muted(f"Other faces: {other}"), "setup.bc.other"))
+        for w in self.patches.build(st, self.engine.project().busy()):          # (a condition on part of a face: draw a patch on it first; above the cards, the same place in every study)
+            self.holder.addWidget(w)
         if st["study"] == "cht_enclosure" and not nat:
             io = wid(QPushButton("✨ Auto-detect inlet & outlet"), "setup.bc.auto_io")
             io.setObjectName("ghostBorder")
@@ -412,7 +434,7 @@ class SetupPanel(_Panel):
             fb.clicked.connect(lambda checked, bid=b["id"]: self.pick_faces(bid if checked else None))
             v.addWidget(fb, 0, Qt.AlignLeft)
             if b["id"] == self.active:
-                v.addWidget(_muted("Click faces in the 3D view. Click a face again with Ctrl to remove it."))
+                v.addWidget(_muted("Click faces in the 3D view. Ctrl-click a face to remove it."))
             elif n == 0:
                 v.addWidget(_muted("No faces yet: press Faces, then click faces in the 3D view."))
             if bt.get("params"):
@@ -432,8 +454,8 @@ class SetupPanel(_Panel):
         add.currentIndexChanged.connect(lambda _=0, c=add: self._add_from_combo(c))
         self.holder.addWidget(add)
         if not (st.get("bcs") or []):
-            self.holder.addWidget(_muted("Select faces in the 3D view first (click; Ctrl adds), then choose the type here: the condition takes the "
-                                         "selected faces. Faces with no condition take the study's default."))
+            self.holder.addWidget(_muted("• Select faces in the 3D view (click; Ctrl adds).\n• Choose a type: the condition takes them.\n• Other faces use the default."))
+
 
     def _add_from_combo(self, combo):
         key = combo.currentData()
@@ -458,6 +480,9 @@ class SetupPanel(_Panel):
             self.active = bc["id"] if bc.get("id") and not faces else None
             self.last_selection = []
             self.view.set_selection([])
+            if bc.get("id"):                                 # (show the new card: it is added above the drop-down that was used)
+                i = next((k for k, b in enumerate(self.engine.state().get("bcs") or []) if b["id"] == bc["id"]), None)
+                self.reveal = None if i is None else f"setup.bc.{i}.name"
             self.engine.changed.emit()
             return bc
         except Exception as e:  # noqa: BLE001
@@ -495,7 +520,7 @@ class SetupPanel(_Panel):
             self._fail(e)
             return None
         self.say(f"Inlet ({len(res['inlet'])} face{'s' if len(res['inlet']) != 1 else ''}) and outlet ({len(res['outlet'])}) assigned "
-                 f"along {res['axis']}: set the inlet's speed or flow rate.")
+                 f"along {res['axis']}. Set the inlet speed or flow rate.")
         self.engine.changed.emit()
         return res
 
@@ -518,6 +543,7 @@ class SetupPanel(_Panel):
             self.view.set_selection(bc.get("faces", []) if bc else [])
         else:
             self.view.set_selection([])
+            self.last_selection = []          # (picking is over: a condition added next must not take the faces the last one was given)
         self.engine.changed.emit()
 
     def set_bc_faces(self, bid, ids):
@@ -540,14 +566,26 @@ class SetupPanel(_Panel):
         main = [p for p in params if not p.get("adv")]
         adv = [p for p in params if p.get("adv")]
         vals = st.get("settings") or {}
+        try:
+            adv_t = self.engine.project().time_step_advice()
+        except Exception:  # noqa: BLE001 - the form is shown without the suggestion
+            adv_t = None
+        if adv_t:                                                  # (a transient run: how often it saves, next to the frames wanted)
+            vals = {**vals, "save_every": adv_t["every"]}
+            i = next((i for i, p in enumerate(main) if p["key"] == "n_frames"), len(main))
+            main.insert(i, {"key": "save_every", "label": "Save results every", "unit": "steps", "default": "", "min": 1, "max": 1e7,
+                            "thousands": True, "show_if": {"analysis": "transient"},
+                            "help": "A result is saved at every this many time steps. It is worked out from Frames to save, the End time and the "
+                                    "Time step: type a number here or type the frames wanted below, and the other one follows."})
         if main:
             f = ParamForm(main, vals, "setup.setting", simple=mode.simple())
             f.changed.connect(self._setting)
             self.holder.addWidget(f)
+            if adv_t:
+                self._time_notes(f, adv_t)
         if adv and not mode.simple():          # (Simple mode: the essentials only; Expert: shown open, as the web version lists them)
             s = Section("Advanced settings", "setup.advanced", expanded=True)
-            s.body.addWidget(_muted("Expert settings: the defaults suit a first run" +
-                                    (" (the solver program, the flow model, numerics)." if st["study"] != "static_structural" else " (the solver program).")))
+            s.body.addWidget(_muted("Expert settings. The defaults suit a first run."))
             f = ParamForm(adv, vals, "setup.setting")
             f.changed.connect(self._setting)
             s.body.addWidget(f)
@@ -584,9 +622,9 @@ class SetupPanel(_Panel):
             use.clicked.connect(lambda _=False, t=a["t"]: self._setting("end_time", t))
             row.addWidget(use)
         v.addLayout(row)
-        v.addWidget(_muted(f"({a['revs']:.3g} revolutions of {a['fast']}, about {round(a['steps']):,} time steps.) Set by {a['why']}: the longest of 5 "
-                           "revolutions of the fastest zone, 2 of the slowest and 3 flow-through times of the model. Average the forces over the "
-                           "last revolution only."))
+        v.addWidget(_muted(f"({a['revs']:.3g} revolutions of {a['fast']}, about {round(a['steps']):,} steps.) Set by {a['why']}: the longest of 5 "
+                           "revolutions of the fastest zone, 2 of the slowest and 3 flow-through times. Average the forces over the "
+                           "last revolution."))
         if a["long"]:
             w = QLabel(f"⚠ Your end time of {fmt_time(a['cur'])} is {a['cur_revs']:.3g} revolutions of {a['fast']}: about "
                        f"{round(a['cur'] / a['t'] * a['steps']):,} time steps.")
@@ -595,9 +633,61 @@ class SetupPanel(_Panel):
             v.addWidget(w)
         self.holder.addWidget(card)
 
+    def _time_notes(self, f, a):
+        """Under Time step: what the run will do and, for heat, the suggested step with Use it. Under Save results every: the time between two saved results.
+        A flow run gets no Use it: a fixed step is not adjusted, and the estimate (wall cell size / flow speed) ignores the smallest cells."""
+        flow = self._flow_study()
+        steps = f"about {round(a['steps']):,} steps" if a["steps"] else "the number of steps is not known yet (generate the mesh)"
+        use = None
+        if flow:
+            if a["auto"]:
+                note = (f"Automatic: the solver adjusts the step to keep the Courant number near 1 in every cell, so {steps} is a guess "
+                        + (f"(typical step {fmt_num(a['dt'])} s). " if a["dt"] else ". ") + "Small cells make the real step smaller.")
+            else:
+                note = (f"⚠ A fixed step of {fmt_num(a['cur'])} s is not adjusted: {steps}. If any cell is smaller or the flow faster than expected, the "
+                        "Courant number is far above 1 and the run stops in its first steps. Set 0 (automatic) unless you know the smallest cell.")
+        elif a["dt"]:
+            head = f"Automatic now: the run uses {fmt_num(a['dt'])} s, {steps}. " if a["auto"] else f"Your step gives {steps}. "
+            note = head + f"Suggested: {fmt_num(a['dt'])} s ({a['why']})."
+            use = None if a["same"] else (f"Use {fmt_num(a['dt'])} s", lambda t=a["dt"]: self._setting("time_step", t))
+        else:
+            note = f"Automatic: the run picks the step itself ({steps})."
+        if a["many"]:
+            note = f"⚠ {round(a['steps']):,} steps is a very long run. " + note
+        f.set_note("time_step", note, *(use or (None, None)), tip="Set a fixed time step to the suggested value")
+        if a["used"] and a["every"]:
+            disk = ""
+            if a.get("cells") and flow:
+                gb = a["frames"] * a["cells"] * 170 / 2 ** 30
+                try:
+                    import shutil
+
+                    from ...project import WORKSPACE
+                    free = shutil.disk_usage(WORKSPACE).free / 2 ** 30
+                except Exception:  # noqa: BLE001
+                    free = float("inf")
+                disk = f" About {gb:,.1f} GB on disk." + (f" ⚠ More than the {free:,.0f} GB free: the run will fill the disk." if gb > free else
+                                                             " ⚠ Check the free disk space: every saved result is a full copy of the fields." if gb > 20 else "")
+            f.set_note("save_every", f"One saved result every {fmt_time(a['every'] * a['used'])} of run time ({a['frames']} frames)." + disk)
+
+    def _flow_study(self) -> bool:
+        return self.engine.state()["study"] in ("cht_enclosure", "external_aero")
+
     def _setting(self, key, val):
         try:
-            self.engine.project().set_settings(**{key: val})
+            pr = self.engine.project()
+            kw = {key: val}
+            if key == "save_every":                                 # (the frames follow: Frames to save is what is stored)
+                a = pr.time_step_advice()
+                if not a or not a.get("steps"):
+                    raise ValueError("Set the time step first: the number of steps of the run is not known yet.")
+                kw = {"n_frames": timeplan.frames_from_every(a["steps"], val)}
+                if round(a["steps"] / max(float(val), 1.0)) + 1 > timeplan.FRAMES_MAX and self.win is not None:
+                    self.win.statusBar().showMessage(f"At most {timeplan.FRAMES_MAX} frames: the smallest step count here is every "
+                                                     f"{timeplan.every_from_frames(a['steps'], timeplan.FRAMES_MAX)} steps.", 10000)
+            if "n_frames" in kw and pr.frame_plan() is not None and float(pr.data["settings"].get("frame_deg") or 0) > 0:
+                kw["frame_deg"] = 0.0                               # (sliding zones: "Saved frame every [deg]" would override the frames set here)
+            pr.set_settings(**kw)
             self.engine.changed.emit()
         except Exception as e:  # noqa: BLE001
             self._fail(e)

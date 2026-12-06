@@ -19,7 +19,7 @@ def fmt_num(v) -> str:
         f = float(v)
     except (TypeError, ValueError):
         return str(v)
-    return f"{f:.6g}"
+    return f"{0.0 if f == 0 else f:.6g}"                      # (never "-0")
 
 
 def _met(show_if: dict | None, values: dict) -> bool:
@@ -42,6 +42,8 @@ class ParamForm(QWidget):
         self.prefix = prefix
         self.simple = simple
         self.vals = dict(values)
+        self.notes: dict = {}         # key -> text under the control (a suggestion), kept when the field is edited
+        self.buttons: dict = {}       # key -> a small button under the control ("Use it")
         self.rows: dict = {}          # key -> (label, control, explain)
         form = QFormLayout(self)
         form.setContentsMargins(0, 0, 0, 0)
@@ -69,16 +71,21 @@ class ParamForm(QWidget):
                 c.setCurrentIndex(max(i if i >= 0 else c.findText(str(cur)), 0))
                 c.currentIndexChanged.connect(lambda i, k=k, c=c: self._edited(k, c.itemData(i)))
             else:
-                c = wid(QLineEdit(fmt_num(cur) if cur not in (None, "") else ""), f"{prefix}.{k}")
+                c = wid(QLineEdit((f"{float(cur):,.0f}" if p.get("thousands") else fmt_num(cur)) if cur not in (None, "") else ""), f"{prefix}.{k}")
                 if p.get("placeholder"):                     # (empty means automatic: the field says so)
                     c.setPlaceholderText(str(p["placeholder"]))
-                v = QDoubleValidator(c)
-                v.setNotation(QDoubleValidator.ScientificNotation)
-                if "min" in p:
-                    v.setBottom(float(p["min"]))
-                if "max" in p:
-                    v.setTop(float(p["max"]))
-                c.setValidator(v)
+                if p.get("thousands"):                       # (a count written with separators: 150,000)
+                    from PySide6.QtCore import QRegularExpression
+                    from PySide6.QtGui import QRegularExpressionValidator
+                    c.setValidator(QRegularExpressionValidator(QRegularExpression(r"[0-9,]*"), c))
+                else:
+                    v = QDoubleValidator(c)
+                    v.setNotation(QDoubleValidator.ScientificNotation)
+                    if "min" in p:
+                        v.setBottom(float(p["min"]))
+                    if "max" in p:
+                        v.setTop(float(p["max"]))
+                    c.setValidator(v)
                 c.editingFinished.connect(lambda k=k, c=c: self._edited(k, c.text()))
             oh = p.get("option_help") or {}
             c.setToolTip(p.get("help") or ("  ".join(f"{o}: {t}" for o, t in oh.items()) if oh else f"{p['label']}{unit}"))
@@ -107,7 +114,7 @@ class ParamForm(QWidget):
             val = None
         else:
             try:
-                val = float(text)
+                val = float(str(text).replace(",", "")) if p.get("thousands") else float(text)
             except ValueError:
                 return                       # (an empty or half-typed number: keep the last good value)
             if val == self.vals.get(key):
@@ -119,12 +126,54 @@ class ParamForm(QWidget):
         self._visibility()
         self.changed.emit(key, val)
 
+    def show_value(self, key: str, value, force: bool = False):
+        """Show a value that did not come from typing (a handle in the 3D view is being dragged): nothing is emitted, the typed number and the handle agree."""
+        row = self.rows.get(key)
+        if row is None:
+            return
+        c = row[1]
+        self.vals[key] = value
+        try:
+            if hasattr(c, "setText"):
+                if force or not c.hasFocus():
+                    c.setText(fmt_num(value) if value not in (None, "") else "")
+            else:
+                i = c.findData(value)
+                if i >= 0 and i != c.currentIndex():
+                    c.blockSignals(True)
+                    c.setCurrentIndex(i)
+                    c.blockSignals(False)
+        except RuntimeError:
+            self.rows.pop(key, None)
+
     def _show_help(self):
         for k, (lab, c, expl, col) in self.rows.items():
             p = self.params[k]
-            why = (p.get("option_help") or {}).get(str(self.vals.get(k)))
+            why = (p.get("option_help") or {}).get(str(self.vals.get(k))) or self.notes.get(k)
             expl.setText(why or "")
             expl.setVisible(bool(why))
+
+    def set_note(self, key: str, text: str, button: str | None = None, on_click=None, tip: str = ""):
+        """A line of words under the control of `key` (a suggestion, a count) and, when `button` is given, a small button that calls on_click()."""
+        row = self.rows.get(key)
+        if row is None:
+            return
+        self.notes[key] = text
+        self._show_help()
+        col = row[3]
+        old = self.buttons.pop(key, None)
+        if old is not None:
+            old.setParent(None)
+            old.deleteLater()
+        if button and on_click:
+            from PySide6.QtWidgets import QPushButton
+
+            b = wid(QPushButton(button), f"{self.prefix}.{key}.use")
+            b.setObjectName("ghostBorder")
+            b.setToolTip(tip)
+            b.clicked.connect(lambda _=False: on_click())
+            col.layout().addWidget(b, 0, Qt.AlignLeft)
+            self.buttons[key] = b
 
     def _visibility(self):
         for k, (lab, c, expl, col) in self.rows.items():

@@ -16,7 +16,8 @@ STUDIES = {
         "solver": "builtin_fem",
         "solver_label": "Built-in FEM (steady or transient conduction)",
         "description": "Temperatures in solid parts from heat sources and cooling, steady or over time.",
-        "examples": ["heated_plate.step"],
+        "examples": ["heated_plate.step", "bench_wall_fixed_temperatures.step", "bench_wall_convection.step", "bench_fin_adiabatic_tip.step",
+                     "bench_fin_convective_tip.step", "bench_plate_cooling.step"],
         "face_bc_types": {
             "fixed_temperature": {
                 "label": "Fixed temperature", "color": "#e4572e",
@@ -74,9 +75,10 @@ STUDIES = {
             P("T_initial", "Start temperature", "°C", 25.0, show_if={"analysis": "transient"},
               help="Temperature of every part at t = 0. Use the ambient or soak temperature the part starts from "
                    "(25 °C room, or a cold start such as -20 °C)."),
-            P("n_frames", "Saved time points", "", 21, min=2, max=201, show_if={"analysis": "transient"},
-              help="Temperature fields kept for the results time slider (the temperature-history plot uses every "
-                   "step)."),
+            P("n_frames", "Frames to save", "", 21, min=2, max=50000, show_if={"analysis": "transient"},
+              help="The number of saved results (temperature fields for the results time slider). \"Save results every\" "
+                   "above is worked out from it, the end time and the time step: change either one. The temperature-history "
+                   "plot uses every step."),
         ],
         "needs": ["at least one fixed_temperature, convection, radiation_convection or natural_convection face "
                   "(steady)"],
@@ -87,7 +89,7 @@ STUDIES = {
         "solver": "builtin_fem",
         "solver_label": "Built-in FEM (modal analysis, quadratic elements)",
         "description": "Natural frequencies and mode shapes of solid parts.",
-        "examples": ["camera_mount.step"],
+        "examples": ["camera_mount.step", "bench_cantilever_bar.step", "bench_free_free_bar.step"],
         "face_bc_types": {
             "fixed_support": {
                 "label": "Fixed support", "color": "#e4572e",
@@ -149,7 +151,9 @@ STUDIES = {
         "solver_label": "Built-in FEM modes coupled to strip aerodynamics (p-k method)",
         "description": "Aeroelastic stability of a wing, blade, fin or plate: the air speed at which the structure "
                        "starts to flutter or diverge, with the frequency and shape of the motion.",
-        "examples": ["airplane_wing.step", "flutter_plate.step"],
+        "examples": [],                                   # (hidden while the study is coming soon: see "examples_hidden")
+        "examples_hidden": ["airplane_wing.step", "flutter_plate.step"],
+        "coming_soon": True,                              # not creatable or solvable in this version (see coming_soon() below)
         "face_bc_types": {
             "fixed_support": {
                 "label": "Fixed support (root)", "color": "#e4572e",
@@ -216,7 +220,7 @@ STUDIES = {
         "solver": "builtin_fem",
         "solver_label": "Built-in FEM (linear static, quadratic elements)",
         "description": "Stress, deformation and safety factor under loads.",
-        "examples": ["camera_mount.step"],
+        "examples": ["camera_mount.step", "bench_cantilever_slender.step", "bench_cantilever_stocky.step", "bench_plate_with_hole.step"],
         "face_bc_types": {
             "fixed_support": {
                 "label": "Fixed support", "color": "#e4572e",
@@ -271,7 +275,7 @@ STUDIES = {
         "solver": "openfoam_cht",
         "solver_label": "OpenFOAM chtMultiRegionSimpleFoam (conjugate heat transfer)",
         "description": "Air cooling of heated parts in a duct, enclosure or open air.",
-        "examples": ["heatsink_duct.step"],
+        "examples": ["heatsink_duct.step", "bench_cavity_ra1e4.step", "bench_cavity_ra1e3.step", "bench_cavity_ra1e5.step"],
         "domain": {
             "enclosure_mode": {"label": "Air volume", "options": {
                 "body": "One of the STEP bodies is the air volume (enclosure interior / duct)",
@@ -356,8 +360,9 @@ STUDIES = {
                    "the run cost grows in proportion."),
             P("time_step", "Time step (0 = auto)", "s", 0.0, min=0, max=1e6, show_if={"analysis": "transient"},
               help="0 = from the flow speed and the cell size (Courant number about 1), adjusted as the run goes."),
-            P("n_frames", "Saved time points", "", 21, min=2, max=201, show_if={"analysis": "transient"},
-              help="Fields kept for the results time slider (the history plots use every step)."),
+            P("n_frames", "Frames to save", "", 21, min=2, max=50000, show_if={"analysis": "transient"},
+              help="The number of saved results (fields for the results time slider). \"Save results every\" above is worked "
+                   "out from it, the end time and the time step: change either one. The history plots use every step."),
             P("T_initial", "Initial temperature", "°C", 25.0,
               help="Temperature of the parts and the air at the start. Use the room temperature. For steady runs "
                    "it is only the starting guess: a value near the expected result converges slightly faster."),
@@ -376,7 +381,7 @@ STUDIES = {
         "solver": "openfoam_simple",
         "solver_label": "OpenFOAM simpleFoam / pimpleFoam (RANS, k-ω SST by default), actuator-disk rotors, rotating zones",
         "description": "Forces and flow around any body, with optional rotors.",
-        "examples": ["quadcopter.step"],
+        "examples": ["quadcopter.step", "bench_flat_plate.step", "bench_cylinder_re40.step", "bench_cylinder_re20.step"],
         "face_bc_types": {
             "wall": {
                 "label": "Wall (no-slip)", "color": "#adb5bd",
@@ -463,21 +468,29 @@ STUDIES = {
                    "(revolutions / (rpm / 60)) for a check, more for averaged forces; the cost is proportional."),
             P("time_step", "Time step (0 = auto)", "s", 0.0, min=0, max=1e6, show_if={"analysis": "transient"},
               help="0 = from the flow speed and the cell size (Courant number about 1), adjusted as the run goes."),
-            P("n_frames", "Saved time points", "", 21, min=2, max=201, show_if={"analysis": "transient"},
-              help="Fields kept for the results time slider (the history plots use every step)."),
+            P("n_frames", "Frames to save", "", 21, min=2, max=50000, show_if={"analysis": "transient"},
+              help="The number of saved results (fields for the results time slider). \"Save results every\" above is worked "
+                   "out from it, the end time and the time step: change either one. The history plots use every step."),
             P("frame_deg", "Saved frame every", "deg", 8.0, min=0, max=90, show_if={"analysis": "transient"},
               help="Sliding-mesh (rotating) zones: save a time every this many degrees of turn of the fastest zone "
-                   "(0 = use Saved time points). 6-10 degrees gives a smooth video in which the blades, the vortices "
+                   "(0 = use Frames to save). 6-10 degrees gives a smooth video in which the blades, the vortices "
                    "and the field are always from the same instant; 30 degrees looks stepped. The end time is rounded "
                    "to a whole number of frames. Each saved time takes about 150 bytes per cell (3.6 million cells: "
                    "0.5 GB): the setup checks warn when the disk will not hold them."),
             P("iterations", "Max iterations", "", 1500, min=50, max=100000, show_if={"analysis": "steady"},
               help="Upper limit for a steady run; it stops earlier once the forces stop changing. Raise it (or use "
                    "Continue) if the run ends not converged; rotating-zone (MRF) cases often need 500-1000."),
+            P("auto_stop_tol", "Stop when forces settle", "%", 0.2, min=0, max=10, show_if={"analysis": "steady"},
+              help="A steady run stops early once the 100-iteration average of the total force (and moment) and of the "
+                   "friction (viscous) force has stopped changing: the change between two successive 100-iteration "
+                   "windows must be below this share of the total load (and below 5 times this share of the friction "
+                   "force itself). Checked from iteration 500 on. 0 = never stop early: the run goes to Max iterations "
+                   "and is then never reported as converged (by design); judge it from the solver residuals of the "
+                   "results. Lower it (0.02) to compare small differences."),
             P("max_hours", "Time limit", "h", 0.0, min=0, max=1000,
               help="0 = none. A wall-clock limit for the whole run, counted from its start (preparing the case, "
                    "splitting the mesh and the solver): when it has passed, the solver writes the current solution "
-                   "and stops, and the results so far are kept (like Stop and keep results). Leave time for joining "
+                   "and stops, and the results so far are kept (like Stop and save results). Leave time for joining "
                    "the results and the video: for a 12 h deadline use about 10.5 h."),
             P("n_procs", "CPU cores", "", 0, min=0, max=256,
               help="0 = Auto: all physical cores for large meshes, fewer for small ones."),
@@ -667,6 +680,51 @@ def validate_advanced(kw: dict) -> dict:
     return out
 
 
+STUDIES["topology_optimization"] = {
+    "label": "Topology optimisation",
+    "icon": "beam",
+    "solver": "builtin_fem",
+    "solver_label": "Built-in optimiser (SIMP on linear tetrahedra)",
+    "description": "The stiffest shape for the mass you choose: material is removed where it carries little load.",
+    "examples": ["topology_bracket.step", "bench_mbb_beam_150x50.step", "bench_mbb_beam_60x20.step"],
+    "face_bc_types": {k: STUDIES["static_structural"]["face_bc_types"][k] for k in ("fixed_support", "frictionless_support", "force", "pressure")},
+    "default_face_bc": {"label": "Free"},
+    "body_roles": ["solid"],
+    "body_params": [P("optimise", "In the design space", "", "yes", options=["yes", "keep solid"],
+                      help="yes: the optimiser may remove material from this part. keep solid: the part stays as it is (a bolt, a mounting pad, a part that must not change) "
+                           "but still carries load.")],
+    "settings": [
+        P("mass_percent", "Mass to keep", "%", 30.0, min=5, max=90,
+          help="The share of the part's mass that the result keeps. The optimiser finds the stiffest shape that weighs this much. 30 % is a good first try; "
+               "keep more for a sturdier shape, less for a lighter one."),
+        P("member_mm", "Smallest feature size", "mm", 0.0, min=0,
+          help="The thinnest member the result may have. 0 = chosen for you: 4 % of the part's size, and never less than four mesh cells. A larger value "
+               "gives a simpler shape that is easier to make; a smaller one needs a finer mesh."),
+        P("optimiser", "Optimiser", "", "built-in", options=["built-in", "beso (slower)"], adv=True,
+          help="built-in: the workbench's own optimiser (density method). beso (slower): a separate open-source program that removes whole elements and "
+               "solves with CalculiX; a second opinion on the shape. Install it from the Solve step. It has its own limit: its filter needs much memory."),
+        P("max_iterations", "Most iterations", "", 200, min=20, max=1000, adv=True,
+          help="The run stops when the shape settles, or here. Most parts settle in 50 to 120 iterations."),
+        P("keep_layers", "Extra solid layers round supports and loads", "", 0, min=0, max=3, adv=True,
+          help="The mesh cells touching a supported or loaded face always stay solid. Add layers to keep more material round them (bolt bosses, load pads). "
+               "The layers count in the mass to keep: on a large supported face they can take much of it, and the shape is less stiff. "
+               "beso always uses at least 1: without it the shape has spikes."),
+    ],
+    "needs": ["materials for all parts", "a support that holds the part", "at least one force or pressure"],
+}
+STUDIES["topology_optimization"]["face_bc_types"]["keep_solid"] = {
+    "label": "Keep solid", "color": "#8a93a6",
+    "help": "The material next to these faces is never removed: a mounting pad, a bolt boss, a sealing face, a surface another part sits on. It carries no load of its own; "
+            "it only stays.",
+    "params": [],
+}
+EXPLAIN["topology_optimization"] = (
+    "Topology optimisation: you mark the faces that are held and the faces that carry loads, and choose how much of the part's mass to keep. The optimiser "
+    "removes material where it carries little load and keeps it where it carries a lot, and gives the stiffest shape for that mass. The result is a concept "
+    "shape, not a finished part: it is stiff, but it is not checked for stress. Smooth it, then check it with a Static structural study (stress and safety "
+    "factor). It uses one set of loads, so the shape suits those loads only. Own weight is not included.")
+
+
 def _attach_help():
     for st_name, st in STUDIES.items():
         st.setdefault("explain", EXPLAIN.get(st_name, st.get("description", "")))
@@ -676,6 +734,27 @@ def _attach_help():
 
 
 _attach_help()
+
+# What each study does, in short ASD-STE100 bullets (shown under "About this simulation"). A condition on part of a face, or on a model with no face for it: the face patch,
+# the same in every study that has conditions on faces.
+PATCH_SENTENCE = "\n• No face for a load or support? Draw a face patch (Setup, Face patches)."
+EXPLAIN_BULLETS = {
+    "heat_conduction": "• Heat conduction in solid parts (built-in solver, fast).\n• The air is not simulated. Give its cooling as a boundary condition (h, or still air).\n"
+                       "• Use it for heat spreaders, brackets and walls, steady or over time.",
+    "vibration_modal": "• Natural frequencies and mode shapes of the parts.\n• No loads. Give only the supports (none: free-free modes) and added masses.\n"
+                       "• Keep the frequencies away from what shakes the part (motor, rotor, road).",
+    "static_structural": "• Linear static stress: deformation, stress and safety factor under steady loads (force, pressure, gravity).\n• Small deformations. The material stays elastic.",
+    "topology_optimization": "• The stiffest shape for the mass you choose.\n• Material is removed where the load is small.\n• Keep a region solid or empty with Keep shapes.\n"
+                            "• One load case. Stress is not checked: use a Static structural study.",
+    "external_aero": "• External aerodynamics (OpenFOAM, RANS): drag, lift, side force, moments and the flow field of a body in air or water.\n"
+                     "• Optional rotors (actuator disks) and rotating zones.\n• Minutes to hours.",
+    "cht_enclosure": "• Conjugate heat transfer (OpenFOAM): air flow and heat conduction in the parts, solved together.\n• Forced (fan) or natural convection. Radiation is optional.\n• Minutes to hours.",
+    "aeroelastic_flutter": "• Flutter and divergence of a wing, blade, fin or plate (structure and air together).\n• The speed rises until the motion grows: the flutter speed.\n"
+                           "• Fast (seconds). Not a replacement for CFD at transonic speed or large motion.",
+}
+for _k, _v in EXPLAIN_BULLETS.items():
+    STUDIES[_k]["explain"] = _v + (PATCH_SENTENCE if _k != "aeroelastic_flutter" else "")
+STUDIES["aeroelastic_flutter"]["description"] = "Flutter speed of a wing, blade, fin or plate, with the frequency and shape of the motion."
 
 
 def sync_fluids():
@@ -700,6 +779,22 @@ def study(name: str) -> dict:
     if name not in STUDIES:
         raise KeyError(f"Unknown study '{name}'. Options: {', '.join(STUDIES)}")
     return STUDIES[name]
+
+
+COMING_SOON_TEXT = "Flutter: coming soon. This study is not part of this version of the Workbench yet, so it cannot be created or run."
+
+
+def coming_soon(name: str) -> bool:
+    """A study that is shown but cannot be made or run yet (flutter). The developer switch SIMWB_FLUTTER_PREVIEW=1 lifts it (the flutter tests use it)."""
+    import os
+
+    return bool(STUDIES.get(name, {}).get("coming_soon")) and os.environ.get("SIMWB_FLUTTER_PREVIEW", "") != "1"
+
+
+def require_available(name: str):
+    """Raise a plain message when the study is coming soon (creating it, switching to it, running it)."""
+    if coming_soon(name):
+        raise ValueError(COMING_SOON_TEXT)
 
 
 def default_params(study_name: str, bc_type: str) -> dict:
@@ -775,6 +870,8 @@ SYMMETRY_BC = {
             "rotors or rotating zones must not cross it.",
 }
 SYMMETRY_HELP = {
+    "topology_optimization": "Acts like a frictionless support on the plane, and the optimiser treats the plane as a mirror: you get half of a symmetric shape, "
+                             "and the shape is smooth across the plane. Enter half of a load that is shared between two halves.",
     "static_structural": "Acts like a frictionless support on the plane: the faces cannot move along the plane "
                          "normal. Own weight must act along the plane.",
     "vibration_modal": "Constrains the movement along the plane normal: only the modes that are symmetric across "
@@ -797,10 +894,21 @@ for _k, _s in STUDIES.items():
 
 # Settings shown in Expert mode only (the GUI's Simple mode hides them; their defaults suit a first run). Values
 # set earlier, by the chat or by a script are kept and used either way.
-EXPERT_SETTINGS = {"structural_solver", "time_step", "contact_resistance", "turbulence", "turbulence_intensity",
+EXPERT_SETTINGS = {"structural_solver", "optimiser", "contact_resistance", "turbulence", "turbulence_intensity",
                    "rotor_drag_coeff", "cg_up_mm", "cg_forward_mm", "ref_area_m2", "ref_length_m", "iterations",
                    "frame_deg"}
 for _s in STUDIES.values():
     for _p in _s["settings"]:
         if _p["key"] in EXPERT_SETTINGS:
             _p["adv"] = True
+
+
+def cht_has_heat_source(heat_W: float, bcs: list, settings: dict) -> bool:
+    """Does a cooling study have anything that drives a heat flow? A part that generates heat, or walls held at different temperatures (a heated cavity: two walls, or one wall
+    whose temperature differs from the room's when there is no fan). Used by the Setup check and by the case writer, so that neither refuses a cavity."""
+    if heat_W and heat_W > 0:
+        return True
+    walls = {float(b["params"].get("T", 25.0)) for b in bcs if b.get("type") == "wall_fixed_temperature" and b.get("faces")}
+    if settings.get("air_flow") == "natural":
+        walls.add(float(settings.get("T_room", 25.0)))
+    return len(walls) >= 2

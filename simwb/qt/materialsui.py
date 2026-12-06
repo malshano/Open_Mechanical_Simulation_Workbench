@@ -218,8 +218,7 @@ class LibraryDialog(QDialog):
         self._open: list = []
         v = QVBoxLayout(self)
         v.setSpacing(8)
-        note = QLabel("The materials you can give a part or fill the flow with. The built-in ones cannot be changed; add your own, or copy one "
-                      "as a starting point.")
+        note = QLabel("Materials for parts and flows. Built-in ones are fixed. Add your own, or copy one.")
         note.setObjectName("muted")
         note.setWordWrap(True)
         v.addWidget(note)

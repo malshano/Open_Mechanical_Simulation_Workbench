@@ -172,7 +172,8 @@ class AssistantPanel(QWidget):
         self.btn_logout.setToolTip("Log out of Claude (/logout); log in again as someone else with Log in")
         self.btn_new.setToolTip("Start a new conversation about this study (the old one is forgotten)")
         v.addLayout(top)
-        self.view = wid(QTextBrowser(), "assistant.transcript")
+        from .safetext import SafeBrowser
+        self.view = wid(SafeBrowser(), "assistant.transcript")      # (loads no picture the transcript names)
         self.view.setOpenExternalLinks(True)
         self.view.setPlaceholderText("Ask Claude to set up, mesh, run or explain this study.\nType /help for the commands of the Claude command line.")
         v.addWidget(self.view, 1)
@@ -270,7 +271,7 @@ class AssistantPanel(QWidget):
                 self.who.setText("Logged in" + (f" as {st['email']}" if st.get("email") else "")
                                  + (f" ({st['subscriptionType']})" if st.get("subscriptionType") else ""))
         else:
-            self.who.setText("Not logged in to Claude. Press Log in (or type /login), open the link it shows and log in in the browser.")
+            self.who.setText("Not logged in to Claude. Press Log in (or type /login) and follow the link.")
         self.btn_login.setVisible(not ok)
         self.btn_logout.setVisible(ok and st.get("authMethod") != "api_key")
         self._logged_in = ok

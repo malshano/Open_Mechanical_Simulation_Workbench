@@ -13,6 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import daemonthread
 from . import project as P
 from .tools import SYSTEM_PROMPT, TOOLS, call
 
@@ -75,6 +76,15 @@ def start_login() -> str:
 _ANSI = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][A-Z0-9]|\x1b.")
 
 
+def ask_folder() -> Path:
+    """The folder a /ask question runs in: an empty folder of the workbench, not the study. Claude Code loads what is in its folder: hooks
+    (.claude/settings.json: commands it runs when it starts), MCP servers (.mcp.json) and notes (CLAUDE.md, CLAUDE.local.md). A study that came
+    from someone else can hold all of these, and the question needs none of them ('no study tools')."""
+    d = P.WORKSPACE / ".ask"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 class Terminal:
     """The Claude terminal of a project: runs the Claude Code CLI (the one the assistant uses) in the folder the
     project is saved in. Output goes to the page line by line; lines typed while it runs go to its stdin (a login
@@ -91,7 +101,8 @@ class Terminal:
             raise ValueError("A command is still running in this terminal (Stop it first, or type its input)")
         env = dict(os.environ)
         env["NO_COLOR"] = "1"
-        proc = subprocess.Popen([_cli(), *args], cwd=str(pr.dir), env=env, stdin=subprocess.PIPE,
+        cwd = ask_folder() if args and args[0] in ("-p", "--print") else pr.dir     # (a question is not asked inside the study: see ask_folder)
+        proc = subprocess.Popen([_cli(), *args], cwd=str(cwd), env=env, stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                                 errors="replace", bufsize=1,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -103,7 +114,7 @@ class Terminal:
             emit({"type": "term_done", "project": pid, "code": proc.wait(), "auth": bool(args) and args[0] == "auth"})
 
         threading.Thread(target=pump, daemon=True).start()
-        return str(pr.dir)
+        return str(cwd)
 
     def write(self, pid: str, text: str) -> bool:
         proc = self.procs.get(pid)
@@ -145,7 +156,10 @@ def terminal_args(args: list) -> list:
     if tuple(args) in TERMINAL_ALLOWED:
         return list(args)
     if len(args) == 2 and args[0] in ("-p", "--print") and args[1] and not args[1].startswith("-"):
-        return ["-p", args[1], "--permission-mode", "default", "--disallowedTools", "Bash,Edit,Write,NotebookEdit,WebFetch"]
+        # --setting-sources user: only the person's own settings, not the hooks of a project folder; --strict-mcp-config: no MCP servers
+        # from a folder's .mcp.json (the study may be somebody else's). (The tests keep --disallowedTools last.)
+        return ["-p", args[1], "--permission-mode", "default", "--setting-sources", "user", "--strict-mcp-config",
+                "--disallowedTools", "Bash,Edit,Write,NotebookEdit,WebFetch"]
     raise ValueError("This terminal runs: login, logout, status, --help, --version, mcp list, or one question as "
                      "-p \"question\" (without shell or file-editing tools)")
 
@@ -200,7 +214,7 @@ class ChatSession:
             def make(name=name):
                 async def handler(args):
                     await self.send({"type": "chat_tool", "name": name, "input": args})
-                    text = await asyncio.to_thread(call, name, self._project(), args)
+                    text = await daemonthread.to_thread(call, name, self._project(), args)
                     await self.send({"type": "chat_tool_result", "name": name,
                                      "ok": not text.startswith("ERROR"), "preview": text[:300]})
                     return {"content": [{"type": "text", "text": text}], "is_error": text.startswith("ERROR")}

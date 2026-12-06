@@ -203,7 +203,7 @@ class Symmetry:
         pr = self.panel.engine.project()
         f = pr.face_map().get(int(fid))
         if f is None or "Plane" not in str(f.get("surface_type", "")):
-            self.panel.say(f"Face {fid} is not flat: a symmetry plane goes through a flat face. Press 'Through a flat face' and click a flat one.")
+            self.panel.say(f"Face {fid} is not flat. A symmetry plane goes through a flat face: press 'Through a flat face' and click one.")
             self.panel.redo()
             return None
         try:
@@ -221,7 +221,7 @@ class Symmetry:
             n = np.eye(3)[a] * keep
         self.draft = {"axis": axis, "normal": n.tolist(), "point": pt.tolist(), "origin": pt.tolist(), "n0": n.tolist(), "face": int(fid),
                       "keep": keep, "cut": old.get("cut", False)}
-        self.panel.say(f"A plane through face {fid}: move it with the arrow in the 3D view or type an offset, then press Apply.")
+        self.panel.say(f"A plane through face {fid}. Move it with the arrow or type an offset. Press Apply.")
         self.panel.redo()
         return self.draft
 
@@ -246,7 +246,7 @@ class Symmetry:
         if on:
             self.panel.active = None
             self.panel.axis_pick = None
-            self.panel.say("Click a flat face of the model in the 3D view: the symmetry plane goes through it.")
+            self.panel.say("Click a flat face of the model: the plane goes through it.")
         self.panel.redo()
 
     # ------------------------------------------------------------------ the block
@@ -257,8 +257,7 @@ class Symmetry:
         h = _h("Symmetry planes")
         h.setToolTip(HELP)
         out.append(h)
-        out.append(_muted("Cut a symmetric model in half (or a quarter): fewer cells, the same answer. Choose which way the plane cuts: "
-                          "it appears in the 3D view, move it, then press Apply."))
+        out.append(_muted("• Cut a symmetric model in half (or a quarter): fewer cells, same answer.\n• Choose the plane. Move it in the 3D view. Press Apply."))
         why_busy = "A job is running: wait until it has finished" if busy else ""
         for i, pl in enumerate(planes):
             card = _card()
@@ -287,8 +286,8 @@ class Symmetry:
             linked = next((b for b in st.get("bcs") or [] if b.get("plane_id") == pl["id"]), None)
             if linked:
                 n = len(linked.get("faces") or [])
-                v.addWidget(_muted(f"🔗 Its boundary condition (symmetry, {n} face{'' if n == 1 else 's'}) is listed under Boundary conditions, "
-                                   "greyed out: it follows this plane."))
+                v.addWidget(_muted(f"🔗 Its boundary condition (symmetry, {n} face{'' if n == 1 else 's'}) is under Boundary conditions, "
+                                   "greyed out. It follows this plane."))
             a = plane_axis(pl)
             if a >= 0:
                 row = QHBoxLayout()
@@ -334,14 +333,14 @@ class Symmetry:
         hl.addWidget(fb)
         out.append(row)
         if self.picking:
-            out.append(_muted("Click a flat face in the 3D view: the symmetry plane goes through it. Press 'Through a flat face' again to stop."))
+            out.append(_muted("Click a flat face: the plane goes through it. Press 'Through a flat face' again to stop."))
         if self.draft:
             out.append(self._draft_card(aero, busy))
         if planes:
             frac = {1: "Half", 2: "A quarter"}.get(len(planes), "An eighth")
             out.append(_muted(f"{frac} of the model is solved. " + (
-                "Forces and moments in the results are those of the whole body. The oncoming flow must run along the plane (no sideslip)."
-                if aero else "Loads and heat sources you enter act on the kept part only.") + " The Results step can show the mirrored half."))
+                "Forces and moments are those of the whole body. The flow must run along the plane (no sideslip)."
+                if aero else "Loads and heat sources act on the kept part only.") + " Results can show the mirrored half."))
         return out
 
     def _draft_card(self, aero: bool, busy: bool):
@@ -364,8 +363,7 @@ class Symmetry:
             what = f"Through face {d['face']}"
         else:
             what = f"Across the {d['axis']} axis"
-        v.addWidget(wid(_muted(f"{what}. It is the amber sheet in the 3D view: drag its arrow to move it (hold Shift for round steps), or type "
-                               "the position."), "setup.sym.draft.what"))
+        v.addWidget(wid(_muted(f"{what}. It is the amber sheet in the 3D view. Drag its arrow (Shift: round steps), or type the position."), "setup.sym.draft.what"))
         row = QHBoxLayout()
         if d["axis"] and d.get("face") is None:
             row.addWidget(QLabel(f"Position {d['axis']} [mm]"))
@@ -389,8 +387,7 @@ class Symmetry:
         kr.addWidget(fl)
         v.addLayout(kr)
         if aero:
-            v.addWidget(_muted("The air volume ends at the plane (the side the arrow points away from is left out). The model stays whole "
-                               "unless you tick the box."))
+            v.addWidget(_muted("The air volume ends at the plane (the side away from the arrow is left out). The model stays whole unless you tick the box."))
             cb = wid(QCheckBox("Also delete the model beyond the plane"), "setup.sym.draft.cut")
             cb.setChecked(bool(d.get("cut")))
             cb.setToolTip("On: the part of the model beyond the plane is deleted from the geometry too")

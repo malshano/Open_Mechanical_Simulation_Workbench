@@ -9,6 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import rowsets
+
 LOC = ("node", "cell")
 
 # Result files are never unpickled. Files written before this change hold their text arrays (region names ...) as pickled object arrays;
@@ -246,7 +248,7 @@ class ResultSet:
     def surface(self, field, groups=None, hide_regions=(), below=None):
         """below: (axis, position) keeps only the faces on the low side of that plane (the half of an object left when a flow is cut open)."""
         m = np.ones(len(self.surf_tris), bool)
-        if groups:
+        if groups is not None:           # ([] is none of them: nothing is drawn)
             m = np.isin(self.surf_group, [self.groups.index(g) for g in groups if g in self.groups])
         if below is not None and len(self.surf_tris):
             m = m & (self.nodes[self.surf_tris].mean(1)[:, int(below[0])] <= float(below[1]))
@@ -336,6 +338,7 @@ class ResultSet:
         tri(r3, (0, 3), (1, 3), (2, 3))
         tri(r2, (0, 2), (0, 3), (1, 3))  # quad 02-03-13-12 as two triangles
         tri(r2, (0, 2), (1, 3), (1, 2))
+        owner = np.concatenate([r1, r3, r2, r2])                  # (the tet each triangle was cut from)
         E = np.concatenate(E).reshape(-1, 2) if len(t) else np.zeros((0, 2), np.int64)
         n = np.int64(len(self.nodes))
         keys, idx = np.unique(E[:, 0] * n + E[:, 1], return_inverse=True)  # one vertex per cut edge
@@ -345,6 +348,16 @@ class ResultSet:
         pos_ = self.nodes[a] + (self.nodes[b] - self.nodes[a]) * w
         vals = val[a] + (val[b] - val[a]) * w[:, 0]
         tris = idx.reshape(-1, 3)
+        if len(tris):                                              # (every triangle faces the way the function falls, so the surface is wound one way
+            P = self.nodes[ts[:, 1:]] - self.nodes[ts[:, :1]]       #  throughout: smooth shading and the enclosed volume need that)
+            dd = d[ts[:, 1:]] - d[ts[:, :1]]
+            flat = ~np.isfinite(np.linalg.det(P)) | (np.abs(np.linalg.det(P)) < 1e-300)      # (a tet with no volume has no gradient: those triangles keep their winding)
+            P = np.where(flat[:, None, None], np.eye(3), P)
+            g = np.linalg.solve(P, np.nan_to_num(dd, nan=0.0)[..., None])[..., 0]
+            g = np.where(flat[:, None], 0.0, g)
+            nrm = np.cross(pos_[tris[:, 1]] - pos_[tris[:, 0]], pos_[tris[:, 2]] - pos_[tris[:, 0]])
+            flip = np.einsum("ij,ij->i", nrm, g[owner]) > 0
+            tris = np.where(flip[:, None], tris[:, [0, 2, 1]], tris)
         if walls is not None and len(tris):
             from scipy.spatial import cKDTree
             near = cKDTree(walls[0]).query(pos_[tris].mean(1), distance_upper_bound=walls[1])[0] < walls[1]
@@ -371,8 +384,8 @@ class ResultSet:
         F = self.tets[sel][:, loc].reshape(-1, 3)
         cells = np.repeat(sel, 4)
         key = np.sort(F, axis=1)
-        _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
-        once = cnt[inv.ravel()] == 1
+        _, inv, cnt = rowsets.unique_rows(key, return_inverse=True, return_counts=True)
+        once = cnt[inv] == 1
         return F[once], cells[once]
 
     def clip(self, field, axis: int, pos: float, keep_below=True, hide_regions=()):
@@ -416,11 +429,27 @@ def _b64(a: np.ndarray) -> str:
     return base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 
 
+def _face_keys(F: np.ndarray):
+    """One integer per triangle (sorted corners packed), or None when the node numbers are too large (see rowsets)."""
+    return rowsets.pack(np.sort(F, axis=1)) if len(F) else None
+
+
 def boundary_from_tets(tets):
     """Exterior + inter-region faces of a tet mesh -> (tris, owning cell)."""
     loc = np.array([[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]])
     F = tets[:, loc].reshape(-1, 3)
     cells = np.repeat(np.arange(len(tets)), 4)
+    k = _face_keys(F)
+    if k is not None:
+        order = np.argsort(k, kind="stable")
+        ks = k[order]
+        diff = ks[1:] != ks[:-1]
+        alone = np.ones(len(ks), bool)
+        alone[1:] &= diff                                   # (differs from the one before ...)
+        alone[:-1] &= diff                                  # (... and from the one after: the face belongs to one cell only)
+        once = np.zeros(len(ks), bool)
+        once[order] = alone
+        return F[once], cells[once]
     key = np.sort(F, axis=1)
     _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
     once = cnt[inv.ravel()] == 1

@@ -1,0 +1,74 @@
+{
+ "reference_file": "bench_mbb_beam_60x20.step",
+ "published_andreassen_2011": 189.14,
+ "repeats": 5,
+ "tolerance_percent": 1.0,
+ "difference_percent_each_run": [
+  -0.081,
+  0.341,
+  -0.057,
+  -0.077,
+  0.396
+ ],
+ "difference_percent_mean": 0.104,
+ "difference_percent_worst": 0.396,
+ "drawn_vs_published_percent_mean": -2.18,
+ "reference_vs_published_percent_mean": -2.28,
+ "runs": [
+  {
+   "reference_compliance": 184.88833063941684,
+   "drawn_compliance": 184.73852133717065,
+   "difference_percent": -0.08102691052922495,
+   "cells_reference": 9887,
+   "cells_drawn": 9960,
+   "stiffness_kept_reference": 0.617295450209998,
+   "stiffness_kept_drawn": 0.6173143481735271,
+   "load_patch_area_mm2_after_the_symmetry_cut": 1.0,
+   "roller_patch_area_mm2_after_the_symmetry_cut": 1.0
+  },
+  {
+   "reference_compliance": 184.731564114972,
+   "drawn_compliance": 185.36165060191604,
+   "difference_percent": 0.3410822021470583,
+   "cells_reference": 9919,
+   "cells_drawn": 9930,
+   "stiffness_kept_reference": 0.6170805464455756,
+   "stiffness_kept_drawn": 0.6167023290759316,
+   "load_patch_area_mm2_after_the_symmetry_cut": 1.0,
+   "roller_patch_area_mm2_after_the_symmetry_cut": 1.0
+  },
+  {
+   "reference_compliance": 185.03206911020018,
+   "drawn_compliance": 184.92696004202702,
+   "difference_percent": -0.05680586542572419,
+   "cells_reference": 9910,
+   "cells_drawn": 9944,
+   "stiffness_kept_reference": 0.6167870378983578,
+   "stiffness_kept_drawn": 0.6172935494345859,
+   "load_patch_area_mm2_after_the_symmetry_cut": 1.0,
+   "roller_patch_area_mm2_after_the_symmetry_cut": 1.0
+  },
+  {
+   "reference_compliance": 184.98218055707463,
+   "drawn_compliance": 184.83998671311178,
+   "difference_percent": -0.07686894139458111,
+   "cells_reference": 9912,
+   "cells_drawn": 9910,
+   "stiffness_kept_reference": 0.6171734466012749,
+   "stiffness_kept_drawn": 0.6170082313406533,
+   "load_patch_area_mm2_after_the_symmetry_cut": 1.0,
+   "roller_patch_area_mm2_after_the_symmetry_cut": 1.0
+  },
+  {
+   "reference_compliance": 184.46265319308253,
+   "drawn_compliance": 185.19314165071484,
+   "difference_percent": 0.39600886411823577,
+   "cells_reference": 9872,
+   "cells_drawn": 9974,
+   "stiffness_kept_reference": 0.6175582882855644,
+   "stiffness_kept_drawn": 0.6170328228922357,
+   "load_patch_area_mm2_after_the_symmetry_cut": 1.0,
+   "roller_patch_area_mm2_after_the_symmetry_cut": 1.0
+  }
+ ]
+}

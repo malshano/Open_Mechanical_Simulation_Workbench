@@ -267,3 +267,16 @@ def test_a_contour_plane_is_drawn_with_its_contour_lines(ctl):
     levels = flowdraw.add_plane(v, pay, tab, 20.0, 30.0, 1.0, {"on": True, "n": 4, "levels": [], "labels": False})
     assert levels == 4 and len(v.overlay_actors) >= n0 + 4                                       # (+ a plane and its two line layers)
     v.clear_overlay()
+
+
+def test_the_cooling_summary_lists_the_heat_each_part_gives_to_the_air(ctl):
+    """A cavity whose walls are held at two temperatures has no heat input: the heat each plate gives to the air (or takes from it) is its only heat flow."""
+    from PySide6.QtWidgets import QLabel
+    s = {"time": 1700.0, "natural": True, "room_T": 20.0, "hottest_part": {"label": "Body 1", "T_max": 21.06}, "velocity_max": 0.011, "heat_input_W": 0.0,
+         "solids": {"body_1": {"T_max": 21.06, "label": "Body 1", "heat_W": 0.0, "heat_to_air_W": 0.0011034}, "body_3": {"T_max": 18.94, "label": "Body 3", "heat_W": 0.0,
+                                                                                                                 "heat_to_air_W": -0.0010971}},
+         "convergence": {"converged": True, "iterations": 1708}}
+    _tiles(ctl, "cht_enclosure", s)
+    p = ctl.win.panels["results"]
+    lines = {w.property("wid"): w.text() for w in p.pages["summary"].parentWidget().findChildren(QLabel) if str(w.property("wid") or "").startswith("results.part_heat.")}
+    assert lines == {"results.part_heat.body_1": "Body 1: 0.0011034 W into the air", "results.part_heat.body_3": "Body 3: 0.0010971 W taken from the air"}

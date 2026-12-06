@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
-from .. import studies
+from .. import examplesetup, studies
 from .ids import wid
 
 ICONS = {"thermo": "🌡️", "fan": "🌀", "drone": "🚁", "wave": "📳", "beam": "🏗️", "flutter": "✈️"}
@@ -61,6 +61,15 @@ class Card(QFrame):
         d.setObjectName("muted")
         d.setWordWrap(True)
         v.addWidget(d)
+        soon = studies.coming_soon(key)
+        if soon:                                          # shown, but not for use in this version
+            note = wid(QLabel("Flutter: coming soon"), f"home.soon.{key}")
+            note.setObjectName("badge")
+            note.setStyleSheet("font-weight: 600; font-size: 13px;")
+            note.setToolTip("The flutter study is not part of this version: it cannot be created or run yet")
+            v.addWidget(note, 0, Qt.AlignLeft)
+            v.addStretch(1)
+            return
         builtin = spec.get("solver") == "builtin_fem"
         badge = QLabel("Built-in solver · seconds to minutes" if builtin else "OpenFOAM flow simulation · minutes to hours")
         badge.setObjectName("badge")
@@ -76,14 +85,32 @@ class Card(QFrame):
         b.clicked.connect(lambda _=False: on_new(key))
         row.addWidget(b)
         exs = spec.get("examples") or []
-        for i, e in enumerate(exs):
-            eb = wid(QPushButton(("Example: " + e.replace(".step", "").replace("_", " ")) if len(exs) > 1 else "Try example"),
+        bench_titles = examplesetup.titles(key)
+        plain = [(i, e) for i, e in enumerate(exs) if e not in bench_titles]
+        for i, e in plain:
+            eb = wid(QPushButton(("Example: " + e.replace(".step", "").replace("_", " ")) if len(plain) > 1 or bench_titles else "Try example"),
                      f"home.example.{key}.{i}")
             eb.setObjectName("ghostBorder")
+            eb.setToolTip("A ready-made study with its model: set it up and solve it")
             eb.clicked.connect(lambda _=False, e=e: on_example(key, e))
             row.addWidget(eb)
         row.addStretch(1)
         v.addLayout(row)
+        benches = [(i, e) for i, e in enumerate(exs) if e in bench_titles]
+        if benches:                                       # the literature benchmarks: ready to mesh and solve, with the published value to compare with
+            cap = QLabel("LITERATURE BENCHMARKS")
+            cap.setObjectName("h")
+            cap.setToolTip("Each one loads a model with its whole setup; press Generate mesh and Run the simulation, "
+                           "then the result is shown next to the published value")
+            v.addWidget(cap)
+            for i, e in benches:
+                eb = wid(QPushButton(bench_titles[e].replace("Benchmark: ", "")), f"home.example.{key}.{i}")
+                eb.setObjectName("ghostBorder")
+                eb.setStyleSheet("text-align: left;")
+                pb = (examplesetup.preset(e) or {}).get("benchmark") or {}
+                eb.setToolTip((pb.get("problem") or "") + "\n\nSource: " + (pb.get("reference") or ""))
+                eb.clicked.connect(lambda _=False, e=e: on_example(key, e))
+                v.addWidget(eb)
 
 
 class HomePage(QWidget):
@@ -113,7 +140,7 @@ class HomePage(QWidget):
         self.v.setSpacing(14)
         h = QLabel("What do you want to simulate?")
         h.setObjectName("homeTitle")
-        s = QLabel("Choose a study type, then pick your CAD file or try a bundled example.")
+        s = QLabel("Choose a study type. Then pick your CAD file or an example.")
         s.setObjectName("muted")
         self.v.addWidget(h)
         self.v.addWidget(s)

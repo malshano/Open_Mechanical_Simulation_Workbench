@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSpin
                                QLineEdit, QMenu, QPlainTextEdit, QProgressBar, QSlider, QTextEdit, QToolButton, QTreeWidget, QWidget)
 
 from .. import project as P
-from .. import studies, ui_bridge
+from .. import examplesetup, studies, ui_bridge
 from . import mode as app_mode
 from . import theme
 from .ids import of as wid_of
@@ -47,7 +47,7 @@ MODAL = {
     "file.import": "study.import", "geometry.import": "geometry.import",
     "home.open_folder": "study.open_folder", "home.import": "study.import", "viewbar.picture": "view.picture",
     "chrome.close": None, "results.export.report": "results.export", "results.export.csv": "results.export", "results.export.vtk": "results.export",
-    "results.time.record": "results.video",
+    "results.time.record": "results.video", "mesh.export.html": "mesh.export", "mesh.export.pdf": "mesh.export",
 }
 
 
@@ -502,13 +502,14 @@ class Control(QObject):
             "study": st,
             "panels": panels,
             "view": {"overlay": view.overlay_info, "geometry": view.geometry_info, "camera": view.camera(),
-                     "pick_mode": view.pick_mode, "selection": view.selection, "face_tints": view.face_tints,
+                     "pick_mode": view.pick_mode, "selection": view.selection, "handles": view.handles.describe(), "face_tints": view.face_tints,
                      "legend": getattr(view.legend, "spec", None) and {k: v for k, v in view.legend.spec.items() if k != "table"},
                      "gl": view.rw is not None},
             "docks": {d.objectName().removeprefix("dock."): d.isVisible() for d in win.findChildren(QDockWidget)},
             "jobs_running": jobs,
             "shell": {"toasts": win.toasts.listing(), "section": win.shell.section_state(), "hover": win.shell.hover_text,
-                      "hint": win.view.banner.text(), "status_job": win.shell.job_msg.full if win.shell.current else "",
+                      "hint": win.view.banner.text(), "visibility": win.panels["results"].vis.state(), "mirror": win.engine.mirror_info() if win.engine.pid else None, "recording": (win.panels["results"].recording.state() if win.panels["results"].recording else None),
+                      "status_job": win.shell.job_msg.full if win.shell.current else "",
                       "probe": {"checked": win.view.viewbar.probe.isChecked(), "enabled": win.view.viewbar.probe.isEnabled()}},
             "assistant": {"busy": a.busy, "login": a.who.text(), "status": a.status.text(),
                           "messages": len(a.log.get(a.pid or "", [])), "last": a.log.get(a.pid or "", [])[-3:]},
@@ -586,7 +587,8 @@ class Control(QObject):
           lambda study, example=None: self._example(study, example))
         R("study.types", "The study types of the start screen, with their examples.", {},
           lambda: {"types": [{"key": k, "label": s["label"], "examples": s.get("examples"), "solver": s.get("solver"),
-                              "multiphysics": s.get("category") == "multiphysics"} for k, s in studies.STUDIES.items()]})
+                              "multiphysics": s.get("category") == "multiphysics", "coming_soon": studies.coming_soon(k),
+                              "benchmarks": sorted(examplesetup.titles(k))} for k, s in studies.STUDIES.items()]})
         R("study.list", "The studies of the workspace.", {}, lambda: {"studies": eng.workspace_list()})
         R("study.recent", "The studies opened lately.", {}, lambda: {"recent": eng.recent()})
         R("study.state", "The whole project state (the same as the REST API's).", {}, lambda: (need_study(), eng.state())[1])
@@ -621,6 +623,32 @@ class Control(QObject):
         R("mesh.generate", "Generate (or regenerate) the mesh; a job (use wait).", {}, lambda: (self._click("mesh.generate"), {"started": True})[1])
         R("mesh.advice", "The mesh advisor of a flow study: the analysis of the body and flow, the recipe (cell sizes, layers, reasons) and the scorecard of the mesh.", {},
           lambda: self.engine.project().mesh_advice())
+        def mesh_estimate():
+            card = win.panels["mesh"].memory
+            win.panels["mesh"].refresh(eng.state())
+            card.wait()
+            self._settle()
+            return {"text": card.estimate.property("api_text"), "budget_text": card.state.property("api_text") if card.state.isVisible() else None,
+                    "report": card.last}
+
+        def mesh_budget(mode, value=None):
+            self._click(f"mesh.budget.{mode}")
+            if value is not None and mode != "off":
+                self._set(self._w("mesh.budget.value"), "mesh.budget.value", str(value))
+            self._settle()
+            return mesh_estimate()
+        R("mesh.estimate", "Before meshing: the cells and the memory the mesh will need, as the Mesh step shows them (text and the full report: range, memory of the "
+                           "mesh job and of the run, what the budget makes of it).", {}, mesh_estimate)
+        R("mesh.budget", "The memory budget of the mesh, through its controls: mode off | mb | percent and the value (MB, or percent of the free memory). With a budget on, "
+                         "the bulk of the mesh is coarsened to fit it, or the mesh is refused with a message.",
+          {"mode": (S, "off|mb|percent", True), "value": (N, "MB, or percent of the free memory", False)}, mesh_budget)
+        def mesh_edges():
+            from .. import edgepreview
+            pv = edgepreview.preview(self.engine.project(), scan=True, wait=True)
+            return {k: v for k, v in pv.items() if k != "lines"} | {"edges_drawn": win.view.sharp_view.count}
+        R("mesh.edges", "The sharp-edge refinement of the open flow study: whether it is on (and whether smart sizing switched it on), its factor, angle and cap, the sharp edges "
+          "found, the wall and edge cell sizes, the estimate of the extra cells, and (after meshing) what the mesh holds at the edges. The controls are mesh.edges.on, "
+          "mesh.edges.factor, mesh.edges.angle, mesh.edges.cap and mesh.edges.show; the tolerant layer limits are mesh.layers.tolerant.", {}, mesh_edges)
         R("mesh.recipe", "Apply the recommended setup of the mesh advisor: smart sizing and the wall layers that fit; then generate the mesh.", {},
           lambda: (self._click("mesh.advisor.apply"), {"applied": True})[1])
         R("mesh.layers", "Make the wall layers again on the mesh that is there (flow study, tetrahedral mesh, OpenFOAM installed); a job (use wait).", {},
@@ -637,6 +665,41 @@ class Control(QObject):
             return {"poor": win.panels["mesh"].poor_on, "threshold": win.panels["mesh"].poor_thr, "info": win.panels["mesh"].poor_info.text()}
         R("mesh.poor", "Show only the cells below a quality threshold on the model (the mesher's weak spots), or switch that off.",
           {"on": (B, "default true", False), "threshold": (N, "quality 0.01-0.9 (default 0.1)", False)}, mesh_poor)
+        def mesh_highlight(off=False, bar=None, band=None, metric=None, low=None, high=None):
+            pn = win.panels["mesh"]
+            if off:
+                pn.mv.clear()
+            elif bar is not None:                                    # (a bar of the histogram of the colouring metric)
+                if not pn.mv.hist.d:
+                    raise ValueError("No histogram is shown: colour the mesh by size, aspect, growth or volume first (mesh.view)")
+                pn.mv.hist.click_bin(int(bar))
+            elif band is not None:                                   # (a band of the cell budget)
+                rows = pn.budget.rows
+                if not 0 <= int(band) < len(rows):
+                    raise ValueError(f"The cell budget has {len(rows)} bands (0..{len(rows) - 1})")
+                pn.budget.bandClicked.emit(rows[int(band)][1], rows[int(band)][2])
+            elif metric is not None and low is not None and high is not None:
+                pn.highlight(metric, float(low), float(high))
+            else:
+                raise ValueError("Give off, bar (a histogram bar), band (a budget band) or metric with low and high")
+            return {"band": pn.mv.band, "cells": pn.mv.cells_in_band, "text": pn.mv.info.text()}
+        def mesh_sizes(show=True):
+            pn = win.panels["mesh"]
+            if not pn.sizes.isVisibleTo(pn):
+                raise ValueError("The size preview needs the geometry (import it first) and the tetrahedral mesh type")
+            self._set(self._w("mesh.sizes.show"), "mesh.sizes.show", bool(show))
+            return {"show": pn.sizes.show_chk.isChecked(), "text": pn.sizes.text.text(), "overlay": win.view.overlay_info if show else None}
+        R("mesh.export", "Write the mesh report (statistics, settings, cell budget, findings, histograms, cuts through the mesh) to a file: format html | pdf.",
+          {"format": (S, "html|pdf", True), "path": (S, "full path of the file", True)},
+          lambda format, path: {"file": win.panels["mesh"].export_box.export(format, path)})
+        R("mesh.sizes", "Show (or hide) the planned cell sizes: the sizes the mesher will use, drawn on the model and, with a cut open (mesh.view cut), through the "
+          "air, before any mesh exists. The control is mesh.sizes.show; GET /mesh/size_preview and the tool mesh_size_preview give the numbers.",
+          {"show": (B, "default true", False)}, mesh_sizes)
+        R("mesh.highlight", "Show only some cells of the mesh on the model: a bar of the histogram (bar = its number), a band of the cell budget (band = its number), "
+          "or a range of a metric (metric size|aspect|growth|volume with low and high); the same again, or off, shows all of them. The controls are mesh.hist "
+          "(the histogram), mesh.band.info and mesh.band.clear; the histogram data is GET /mesh/metrics.",
+          {"off": (B, "show all cells again", False), "bar": (N, "histogram bar number, from 0", False), "band": (N, "cell budget band number, from 0", False),
+           "metric": (S, "size|aspect|growth|volume", False), "low": (N, "lowest value", False), "high": (N, "highest value", False)}, mesh_highlight)
         R("mesh.zoom_worst", "Turn the 3D view to the poorest cell.", {}, lambda: {"worst": win.panels["mesh"].zoom_worst()})
         R("solve.run", "Run the simulation; a job (use wait).", {}, lambda: (self._click("solve.run"), {"started": True})[1])
         R("results.show", "Choose what the results step shows. Omitted arguments stay as they are.",
@@ -653,6 +716,7 @@ class Control(QObject):
            "contour_labels": (B, "write the value on each contour line", False),
            "opacity": (N, "0.1..1: see-through surfaces (1 = solid)", False), "outline": (B, "outline of the undeformed part", False),
            "hide_air": (B, "cooling studies: hide the air box", False),
+           "mirror": (B, "studies with a symmetry plane: draw the whole model (the solved part mirrored); false: the solved part only", False),
            "time": (N, "index of the saved time to show (transient results; -1 = the last)", False)},
           lambda **kw: self._results(**kw))
 
@@ -664,12 +728,14 @@ class Control(QObject):
                           "Omitted arguments stay.",
           {"region": (S, "object|all", False), "grid": (N, "48|64|96|128", False),
            "planes": ("array", "contour planes, replacing the list: [{field, axis x|y|z, position 0..1 across the region, opacity 0.1..1, range [lo, hi] (omit: automatic)}]; [] for none", False),
+           "plane_model": (S, "how the model is drawn with the planes: ghost (whole, see-through, the default) | solid (whole) | cut (opened at plane 1: the section view)", False),
            "volume_range": ("array", "[lo, hi] colour range of the cloud; [] automatic", False),
            "vectors_range": ("array", "[lo, hi] colour range of the arrows; [] automatic", False),
            "streams_range": ("array", "[lo, hi] colour range of the paths; [] automatic", False),
            "streams_animate": (B, "dots moving along the paths", False), "streams_speed": (N, "0.1..4: playback speed of the dots", False),
            "iso": (B, "vortex surfaces (Q-criterion) on/off", False), "iso_k": (N, "2..60: weaker vortices shown", False), "iso_color": (S, "field the surfaces are coloured by", False),
-           "iso_gap": (N, "keep clear of walls, mm", False), "iso_smooth": (N, "0..3", False),
+           "iso_gap": (N, "keep clear of walls, mm", False), "iso_smooth": (N, "0..3: passes of averaging of the DATA before the surfaces are made (default 0; it shrinks thin vortices)", False),
+           "iso_surface_smooth": (N, "0..100: how much the surfaces are smoothed for display (0 = as the mesh made them; the data and the size are unchanged)", False),
            "volume": (B, "volume rendering on/off", False), "volume_field": (S, "field of the cloud", False), "volume_density": (N, "0.5..30", False),
            "volume_style": (S, "map|smoke", False),
            "vectors": (B, "arrows on a plane on/off", False), "vectors_axis": (S, "x|y|z", False), "vectors_pos": (N, "0..1 across the region", False),
@@ -703,6 +769,38 @@ class Control(QObject):
         R("results.part", "Show or hide one part (result region) of the drawing.",
           {"name": (S, "part name (state: the tick boxes under Model)", True), "visible": (B, "default true", False)},
           lambda name, visible=True: (rp().set_part_visible(name, visible), {"hidden": rp().hidden_regions()})[1])
+        def visibility(show=None, all=False, only_moving=False):
+            rp().vis.apply(show or {}, all=bool(all), only_moving=bool(only_moving))
+            return {"visibility": rp().vis.state()}
+        R("results.visibility", "Flow results with an object (external flow): what the view draws ('Show in the view' list). show: {name: true|false} for a surface "
+                                "(its name, e.g. 'body', or its text in the list), 'air', 'zones' (outline of the moving zones) or 'regions' (refinement regions); "
+                                "all: tick every surface; only_moving: just the parts that move with the mesh and their zone outline. Works while the time bar plays.",
+          {"show": ("object", "{name: bool}", False), "all": (B, "tick every surface", False), "only_moving": (B, "only what moves", False)}, visibility)
+        def handle(key, value, shift=False, part=None):
+            hs = win.view.handles
+            if key not in hs.specs:
+                raise ValueError(f"There is no handle {key!r} now. Handles: {', '.join(hs.specs) or 'none (they show with the tab of the control: Flow, Probe, or a section; in the Mesh step with Move / turn... of a region; in Setup with a rotating zone)'}")
+            kind = hs.specs[key]["kind"]
+            if kind == "ring":                                    # (degrees: the angle to turn by)
+                if isinstance(value, (list, tuple)):
+                    raise ValueError("A ring takes one number: the angle in degrees to turn by")
+                hs.simulate_move(key, float(value), shift=bool(shift))
+                return {"handle": hs.describe()["handles"][key]}
+            v = [float(x) / 1000.0 for x in value] if isinstance(value, (list, tuple)) else float(value) / 1000.0
+            if kind in ("plane", "face") and isinstance(v, list):
+                raise ValueError("A plane's or a face handle takes one number in mm" + (" along its axis" if kind == "plane" else ": how far to move the face outwards"))
+            if kind == "point" and not isinstance(v, list):
+                raise ValueError("A point's handle takes [x, y, z] in mm")
+            hs.simulate_move(key, v, shift=bool(shift), **({"part": part} if part else {}))
+            return {"handle": hs.describe()["handles"][key]}
+        R("view.handle", "Drag a handle in the 3D view by its name (see ui_state: view.handles) to a position: a plane's handle (contour plane 'plane1', the arrows' "
+                         "plane 'vectors', the section 'section') to one number in mm along its axis; a point's handle (the particle seed disk 'seeds', a pinned point "
+                         "'pin1', the ends of the line 'lineA' and 'lineB', 'move' of a region or a zone) to [x, y, z] in mm (a pin or line end lands on the nearest place on the "
+                         "model; part 'axis0' / 'axis1' / 'axis2' drags the arrow along x / y / z instead of the ball); a ring ('turn.x', 'turn.y', 'turn.z' of a region, "
+                         "'tilt.x' ... of a zone) to one number: the degrees to turn by; a face handle ('face.0.1' ... of a region, 'face.length.0', 'face.radius' of a zone) to "
+                         "one number: mm to move the face outwards. It is the same press-drag-release as the mouse: the controls follow and the real work is done on release.",
+          {"key": (S, "handle name", True), "value": ("array", "mm (a plane: one number; a point: [x, y, z]; a ring: degrees; a face: mm)", True), "shift": (B, "snap to round steps", False),
+           "part": (S, "a point's arrow: axis0 | axis1 | axis2 (default: the ball)", False)}, handle)
         R("results.temperature_limit", "Set the allowed temperature (°C) the parts bars compare against; omit or null to clear it.",
           {"value": (N, "°C", False)}, lambda value=None: {"limit": rp().set_tlimit(value)})
         R("results.mesh_check", "Start the mesh-sensitivity check: levels 1 (one preset finer) or 2 (three levels, grid-convergence index); a job.",
@@ -897,6 +995,112 @@ class Control(QObject):
            "keep": (S, "+|- the side kept (add)", False), "face": (N, "flat face id (from_face)", False), "plane": (S, "plane name, id or number", False),
            "cut_parts": (B, "external flow: also delete the model beyond the plane", False)}, symmetry)
 
+        def patch(action, shape=None, face=None, at_mm=None, center_mm=None, size_mm=None, turn_deg=None, radius_mm=None, points_mm=None, numbers=None,
+                  name=None, patch=None, apply=False, wait=True, from_px=None, to_px=None, corners_px=None):
+            p = on_setup()
+            fp = p.patches
+
+            def done():
+                if wait:
+                    self.wait_idle(300)
+                    self._settle()
+                st = self.engine.state()
+                d = fp.draft
+                return {"patches": [{k: q[k] for k in ("name", "shape", "on", "faces", "area_mm2", "drawn_area_mm2", "clipped", "found")} for q in st.get("patches") or []],
+                        "draft": None if d is None else {"shape": d["shape"], "numbers": fp.values(d), "name": d.get("name"), "editing": d.get("edit"), "face": d.get("face")},
+                        "drawing": fp.drawing, "selection": list(self.win.view.selection), "status": p.status.text()}
+            if action == "draw":
+                if shape not in ("rectangle", "circle", "polygon"):
+                    raise ValueError("shape must be rectangle, circle or polygon")
+                if not (fp.drawing and fp.shape == shape):                  # (a shape of the segmented choice arms the tool; the armed one pressed again would stop it)
+                    click(f"setup.patch.shape.{shape}")
+                if from_px is not None or corners_px is not None:           # (with the mouse's own path: pixels of the 3D view)
+                    d = fp.tool_().simulate(shape, from_px, to_px, corners_px)
+                    if d is None:
+                        raise ValueError(p.status.text() or "Nothing was drawn: the press must be on a flat face of the model")
+                else:
+                    if face is None:
+                        raise ValueError("Give the flat face (its id) the patch goes on: find_faces")
+                    fp.draw_direct(shape, int(face), at_mm=at_mm, center_mm=center_mm, size_mm=size_mm, radius_mm=radius_mm, points_mm=points_mm, turn_deg=turn_deg)
+                    self._settle()
+                if name:
+                    put("setup.patch.draft.name", str(name))
+                if apply:
+                    click("setup.patch.draft.apply")
+            elif action == "numbers":
+                if fp.draft is None:
+                    raise ValueError("No patch is being drawn: draw one or edit one first")
+                for k, v in (numbers or {}).items():
+                    put(f"setup.patch.draft.f.{k}", str(v))
+                if apply:
+                    click("setup.patch.draft.apply")
+            elif action == "apply":
+                click("setup.patch.draft.apply")
+            elif action == "cancel":
+                if fp.draft is not None:
+                    click("setup.patch.draft.cancel2")
+                else:
+                    fp.cancel()
+            elif action in ("show", "edit", "remove"):
+                idx = next((i for i, q in enumerate(self.engine.state().get("patches") or []) if str(patch) in (q["name"], str(q["number"]), str(i))), None)
+                if idx is None:
+                    raise ValueError(f"No patch '{patch}'. Have: {[q['name'] for q in self.engine.state().get('patches') or []]}")
+                click(f"setup.patch.{idx}.{action}")
+            elif action == "rename":
+                idx = next((i for i, q in enumerate(self.engine.state().get("patches") or []) if str(patch) in (q["name"], str(q["number"]), str(i))), None)
+                if idx is None:
+                    raise ValueError(f"No patch '{patch}'")
+                put(f"setup.patch.{idx}.name", str(name))
+            elif action != "list":
+                raise ValueError("action must be draw, numbers, apply, cancel, show, edit, remove, rename or list")
+            return done()
+        R("setup.patch", "Face patches (Setup > Face patches): draw (shape rectangle|circle|polygon, face = a flat face id; center_mm, size_mm [w, h], turn_deg | radius_mm | "
+                         "points_mm; or the mouse's own path with from_px / to_px / corners_px in 3D view pixels; name; apply: also press Apply) | numbers (numbers: {cx, cy, cz, w, h, "
+                         "turn, radius, p0x ...} in mm; apply) | apply | cancel | show | edit | remove (patch = name or number) | rename (patch, name) | list. Apply rebuilds the "
+                         "geometry: a job (wait=true waits for it). The patch is selected afterwards, so setup.add_bc / the Add combo puts a condition on it.",
+          {"action": (S, "draw|numbers|apply|cancel|show|edit|remove|rename|list", True), "shape": (S, "rectangle|circle|polygon", False), "face": (N, "flat face id", False),
+           "at_mm": ("any", "[x, y, z] a point on the face", False), "center_mm": ("any", "[x, y, z]", False), "size_mm": ("any", "[width, height]", False),
+           "turn_deg": (N, "rectangle: turn in the plane of the face", False), "radius_mm": (N, "circle radius", False), "points_mm": ("any", "polygon corners [[x, y, z], ...]", False),
+           "numbers": ("object", "typed numbers of the card", False), "name": (S, "patch name", False), "patch": (S, "an existing patch: name or number", False),
+           "apply": (B, "press Apply too", False), "wait": (B, "wait for the rebuild (default true)", False), "from_px": ("any", "[x, y] 3D view pixels", False),
+           "to_px": ("any", "[x, y]", False), "corners_px": ("any", "polygon: [[x, y], ...] after from_px", False)}, patch)
+
+        def shapes(action, shape=None, path=None, mode=None, scale=None, frame=None, name=None, shift_mm=None):
+            p = on_setup()
+            ks = p.shapes
+            idx = None
+            if action in ("mode", "rename", "move", "remove"):
+                names = [s["name"] for s in self.engine.state().get("keep_shapes") or []]
+                idx = next((i for i, n in enumerate(names) if str(shape) in (n, str(i))), None)
+                if idx is None:
+                    raise ValueError(f"No shape '{shape}'. Have: {names}")
+            if action == "import":
+                if not path:
+                    raise ValueError("Give the file (path): a STEP, STL or OBJ file of a closed solid")
+                ks.import_file(str(path), mode=mode, scale=scale, frame=frame, name=name)
+            elif action == "mode":
+                if mode not in ("solid", "empty"):
+                    raise ValueError("mode must be solid or empty")
+                click(f"setup.shape.{idx}.mode.{mode}")
+            elif action == "rename":
+                put(f"setup.shape.{idx}.name", str(name))
+            elif action == "move":
+                for ax, val in zip("xyz", list(shift_mm or [0, 0, 0])):
+                    put(f"setup.shape.{idx}.move.{ax}", str(val))
+                click(f"setup.shape.{idx}.move")
+            elif action == "remove":
+                click(f"setup.shape.{idx}.remove")
+            elif action != "list":
+                raise ValueError("action must be import, mode, rename, move, remove or list")
+            self._settle()
+            return {"shapes": self.engine.state().get("keep_shapes") or [], "status": p.status.text()}
+        R("setup.shapes", "Keep shapes (Setup > Keep shapes, topology optimisation): import (path of a STEP, STL or OBJ file; mode solid|empty; scale; frame model|view; name) | "
+                          "mode (shape, mode solid|empty) | rename (shape, name) | move (shape, shift_mm [dx, dy, dz]) | remove (shape) | list. 'solid': the material inside the "
+                          "shape stays; 'empty': no material goes inside it. A shape changes neither the geometry nor the mesh: the elements inside it are picked when the run starts.",
+          {"action": (S, "import|mode|rename|move|remove|list", True), "shape": (S, "an existing shape: name or number", False), "path": (S, "file to import", False),
+           "mode": (S, "solid|empty", False), "scale": (N, "units of the file against mm (STEP files carry their own)", False), "frame": (S, "model|view", False),
+           "name": (S, "name", False), "shift_mm": ("any", "[dx, dy, dz] mm", False)}, shapes)
+
         def rotors(action, index=None, radius_mm=None, thrust_N=None):
             p = on_setup()
             if action in ("detect", "add", "auto_thrust"):
@@ -965,6 +1169,7 @@ class Control(QObject):
         spec = studies.STUDIES.get(study)
         if spec is None:
             raise ValueError(f"Unknown study type '{study}'. Types: {', '.join(studies.STUDIES)}")
+        studies.require_available(study)
         ex = example or (spec.get("examples") or [None])[0]
         if ex is None or ex not in (spec.get("examples") or []):
             raise ValueError(f"'{example}' is not an example of {study}. Examples: {spec.get('examples')}")
@@ -1029,7 +1234,7 @@ class Control(QObject):
 
     def _results(self, field=None, colormap=None, reverse=None, bands=None, deform=None, edges=None, animate=None, scale=None, range=None,
                  minmax=None, section=None, section_pos=None, contours=None, contour_lines=None, contour_levels=None, contour_labels=None,
-                 opacity=None, outline=None, hide_air=None, time=None):
+                 opacity=None, outline=None, hide_air=None, mirror=None, time=None):
         panel = self.win.panels["results"]
         if time is not None:
             panel.timebar.set_index(int(time))
@@ -1041,6 +1246,10 @@ class Control(QObject):
             if not panel.hide_air.isVisibleTo(panel):
                 raise ValueError("Hide the air is for cooling studies (they have an air box)")
             self._set(self._w("results.hide_air"), "results.hide_air", bool(hide_air))
+        if mirror is not None:
+            if not panel.mirror.isEnabled():
+                raise ValueError("This study has no symmetry plane: the whole model was solved")
+            self._set(self._w("results.mirror"), "results.mirror", bool(mirror))
         if section_pos is not None:
             self._set(self._w("results.section.pos"), "results.section.pos", int(round(float(section_pos) * 1000)))
         if section is not None:
@@ -1072,7 +1281,7 @@ class Control(QObject):
             else:
                 self._set(self._w("results.range.auto"), "results.range.auto", True)
         out = {k: self._value(self._w(f"results.{k}")) for k in ("field", "colormap", "reverse", "bands", "deform", "edges", "minmax")}
-        out.update(opacity=panel.opacity.value() / 100.0, outline=panel.outline.isChecked(), time_index=panel.timebar.time_index(),
+        out.update(mirror=self.engine.mirror_info() if self.engine.pid else None, opacity=panel.opacity.value() / 100.0, outline=panel.outline.isChecked(), time_index=panel.timebar.time_index(),
                    times=len(panel.timebar.times), hidden=panel.hidden_regions())
         return out
 
@@ -1095,6 +1304,8 @@ class Control(QObject):
                     if not isinstance(v, list):
                         raise ValueError("planes must be a list of {field, axis, position, opacity}")
                     f.set_planes(v, emit=False)
+                elif k == "plane_model":
+                    data(f.plane_model, v)
                 elif k == "region":
                     data(f.region, v)
                 elif k == "grid":
@@ -1109,6 +1320,11 @@ class Control(QObject):
                     f.iso_gap.setValue(float(v))
                 elif k == "iso_smooth":
                     f.iso_smooth.setValue(int(v))
+                elif k == "iso_surface_smooth":
+                    amount = max(0, min(100, int(round(float(v)))))
+                    f.iso_polish.setChecked(amount > 0)
+                    if amount:
+                        f.iso_amount.setValue(amount)
                 elif k == "volume":
                     f.vol_on.setChecked(bool(v))
                 elif k == "volume_field":
@@ -1143,6 +1359,7 @@ class Control(QObject):
                     f.set_scale(k.split("_")[0], *(list(v)[:2] if v else (None, None)))
         finally:
             f._quiet = False
+            f._amount_timer.stop()
         f.changed.emit()
         return {"flow": f.request()}
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QKeySequence, QPainter, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDockWidget, QFileDialog, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QHeaderView,
                                QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollArea,
                                QStackedWidget, QStatusBar, QToolBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -26,6 +26,8 @@ from .viewtools import KEYS
 # the faces that make up the air box of a study (drawn translucent, with a toggle), and whether it is shown at first (the far field of
 # a flow study is big: off; the enclosure of a cooling study is part of the model: on)
 AIR_KINDS = {"cht_enclosure": ("enclosure",), "external_aero": ("farfield",)}
+SEP_EXTRA = 10            # (px the two wider dividers take from the 3D view: taken from the side docks, so the view keeps the width it had)
+MIN_VIEW_W = 560          # (px: the 3D view keeps at least this when the left column grows to fit its content)
 STEPS = [("geometry", "Geometry"), ("setup", "Setup"), ("mesh", "Mesh"), ("solve", "Solve"), ("results", "Results")]
 
 
@@ -49,12 +51,16 @@ def label_of(key: str) -> str:
 
 class MainWindow(QMainWindow):
     def __init__(self, engine: Engine, bridge: ChatBridge):
+        from . import safetext
+        safetext.install()          # (before any label is made: names from a study's files are shown as text, never as markup that loads files)
         super().__init__()
         self.engine, self.bridge = engine, bridge
         self.step = "geometry"
         from PySide6.QtWidgets import QApplication
         from . import wheelguard
         wheelguard.install(QApplication.instance())     # (scrolling only scrolls: a control takes the wheel after it was clicked)
+        from . import dropdowns
+        dropdowns.install(QApplication.instance())      # (a drop-down opens its whole list: nothing to scroll to in a short one)
         self.setMinimumSize(1100, 700)
         self.view = wid(Viewport(), "view.canvas")
         wid(self.view.legend, "view.legend")
@@ -80,7 +86,8 @@ class MainWindow(QMainWindow):
             sc = QScrollArea()
             sc.setWidgetResizable(True)
             sc.setFrameShape(QScrollArea.NoFrame)
-            sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)      # (panels wrap their text; nothing scrolls sideways)
+            sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)       # (panels wrap their text and fit the column; when the column is made
+                                                                        # narrower than a row needs, the panel scrolls sideways: nothing is cut off)
             sc.setWidget(self.panels[k])
             self._keep_scroll(self.panels[k], sc)
             self.stack.addWidget(sc)
@@ -89,10 +96,17 @@ class MainWindow(QMainWindow):
         # ---- docks: outline + step panel on the left, assistant on the right, messages below
         self.tree = wid(QTreeWidget(), "outline.tree")
         self.tree.setHeaderHidden(True)
+        # a long name is not cut with "..." or at the edge: the column is as wide as its longest row and the Outline scrolls sideways when the panel is narrower
+        self.tree.header().setStretchLastSection(False)
+        self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.tree.setTextElideMode(Qt.ElideNone)
+        self.tree.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.tree.itemClicked.connect(self._tree_clicked)
         self.dock_tree = self._dock("Outline", self.tree, Qt.LeftDockWidgetArea, "outline")
         self.dock_panel = self._dock("Step", self.stack, Qt.LeftDockWidgetArea, "step")
         self.splitDockWidget(self.dock_tree, self.dock_panel, Qt.Vertical)
+        from .outlinebar import OutlineBar
+        self.outline_bar = OutlineBar(self, engine.settings)     # (a click on the Outline's title folds it: the step panel takes the column)
         self.assistant = AssistantPanel(bridge, settings=engine.settings)
         self.assistant.toolDone.connect(lambda *_: self.engine.changed.emit())
         self.dock_chat = self._dock("Claude assistant", self.assistant, Qt.RightDockWidgetArea, "assistant")
@@ -202,10 +216,19 @@ class MainWindow(QMainWindow):
                     same_old = same(k)
                     anchor = (k, same_old.index(w) if w in same_old else 0, top_of(w, vp))
             _orig(st)
-            if not keep:
+            reveal = getattr(panel, "reveal", None)      # (a control the panel wants shown after this redraw, by its id: the card just added)
+            if not keep and not reveal:
                 return
 
             def settle(b=bar, v=keep, an=anchor):
+                rv = getattr(panel, "reveal", None)
+                if rv:
+                    w = next((x for x in panel.findChildren(QWidget) if x.property("wid") == rv), None)
+                    if w is not None:                     # (the new card, not the control used: anchoring that one pushes the card out of view)
+                        _scroll.ensureWidgetVisible(w, 0, 140)
+                        return
+                if not v:
+                    return
                 if an is not None:
                     ws = same(an[0])
                     if ws:
@@ -216,6 +239,8 @@ class MainWindow(QMainWindow):
                     b.setValue(v)
             for ms in (0, 40, 150, 400):
                 QTimer.singleShot(ms, settle)
+            if reveal:
+                QTimer.singleShot(450, lambda: setattr(panel, "reveal", None) if getattr(panel, "reveal", None) == reveal else None)
         panel.refresh = refresh
 
     def _dock(self, title, widget, area, name=""):
@@ -320,7 +345,11 @@ class MainWindow(QMainWindow):
         study there and opens it on the Geometry step, where the 3D model is imported. A bundled example is imported for you. `ask=False`
         (the control API and scripts) makes the study at once in the folder last used, with the default name."""
         spec = studies.STUDIES[key]
+        studies.require_available(key)                                       # (flutter: coming soon)
+        from .. import examplesetup
         name = (f"{spec['label']} - {example.replace('.step', '').replace('_', ' ')}" if example else spec["label"])
+        if example and examplesetup.preset(example):                         # a benchmark: named like it
+            name = (examplesetup.preset(example)["title"]).replace("Benchmark: ", "Benchmark - ")
 
         def create(nm: str, folder: str):
             self.engine.settings.setValue("saveDir", folder)               # (the next study starts in the same folder)
@@ -368,12 +397,34 @@ class MainWindow(QMainWindow):
         y = min(max(self.y() if self.isVisible() else av.top() + (av.height() - h - ey) // 2, av.top()), av.bottom() - h - ey + 1)
         self.move(x, y)
 
+    def left_width(self) -> int:
+        """The width of the left column (Outline and Step): about a quarter of the window, but wider - up to what the widest step panel asks for (and a
+        gutter for its scroll bar) - when the window has the room, so no row is cut or scrolled at the start. It never takes more than a third of the
+        window, and never what the 3D view needs (MIN_VIEW_W). The person can drag it."""
+        w = self.width()
+        need = max((p.minimumSizeHint().width() for p in self.panels.values()), default=0) + 26
+        left, chat = self._base_widths()
+        return max(left, min(need, w - chat - MIN_VIEW_W, int(w * 0.33)))
+
+    def chat_width(self) -> int:
+        return self._base_widths()[1]
+
+    def _base_widths(self) -> tuple:
+        """(left column, Claude dock) as first asked for: a quarter and a quarter of the window, less what the two dividers take from the 3D view
+        more than the 1 px ones did (SEP_EXTRA). The Claude dock has a minimum width and cannot give all of its share: the left column gives the rest."""
+        w = self.width()
+        left0, chat0 = min(430, int(w * 0.27)), min(380, int(w * 0.25))
+        cmin = self.dock_chat.minimumSizeHint().width()
+        chat = max(chat0 - SEP_EXTRA // 2, cmin) if chat0 > cmin else chat0
+        given = max(chat0, cmin) - max(chat, cmin) if chat0 > cmin else 0
+        return left0 - (SEP_EXTRA - given), chat
+
     def default_layout(self):
         """Sizes the docks sensibly for the window: the 3D view gets the width, the step panel the height."""
         w, h = self.width(), self.height()
-        self.resizeDocks([self.dock_tree, self.dock_chat], [min(430, int(w * 0.27)), min(380, int(w * 0.25))], Qt.Horizontal)
+        self.resizeDocks([self.dock_tree, self.dock_chat], [self.left_width(), self.chat_width()], Qt.Horizontal)
         self.resizeDocks([self.dock_tree, self.dock_panel], [250, max(h - 250 - 190, 340)], Qt.Vertical)
-        self.resizeDocks([self.logdock], [190], Qt.Vertical)
+        self.resizeDocks([self.logdock], [190 - SEP_EXTRA // 2], Qt.Vertical)      # (the divider above it is 5 px wider than it was)
 
     def showEvent(self, e):  # noqa: N802
         super().showEvent(e)
@@ -445,7 +496,7 @@ class MainWindow(QMainWindow):
     def _ask_results(self) -> bool | None:
         b = QMessageBox(self)
         b.setWindowTitle("Include the results?")
-        b.setText("Include the solver case, results and videos?\nWithout them the file is much smaller; the mesh is kept and you can run again.")
+        b.setText("Include the solver case, results and videos?\nWithout them the file is much smaller. The mesh stays.")
         yes = b.addButton("Include them", QMessageBox.AcceptRole)
         no = b.addButton("Leave them out", QMessageBox.DestructiveRole)
         b.addButton(QMessageBox.Cancel)
@@ -487,6 +538,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ events from the engine
     def _on_opened(self, pid: str):
         self.show_home(not pid)
+        self._fit_left_pending = bool(pid)
         self.hidden_bodies = set()
         self.hidden_parts = set()
         self.view.set_hidden_bodies(set())
@@ -546,6 +598,9 @@ class MainWindow(QMainWindow):
         if self.engine.pid:
             self._air_pref[self.engine.pid] = bool(on)
         self.view.set_air_visible(on)
+        self.panels["results"].vis.air_changed(on)
+        if self.step == "results":
+            return               # (the result keeps the camera it has: the box is drawn round it, not fitted to)
         self.view.fit()          # (the box is far bigger than the part: fit the view to what is shown now)
 
     def _step_marks(self, st):
@@ -591,6 +646,19 @@ class MainWindow(QMainWindow):
             p.refresh(st)
         self.update_view()
         self.shell.sync(st, force=True)
+        if st and getattr(self, "_fit_left_pending", False):          # (a study was just opened: its panels exist now, so their width is known)
+            self._fit_left_pending = False
+            QTimer.singleShot(200, self._widen_left)
+
+    def _widen_left(self):
+        """Once, after a study is opened: the left column grows to what its panels ask for (left_width). The default layout is worked out before
+        the panels have their content, and at the window's first size, so on a real screen it left the column too narrow and cut the text. It
+        only widens: a column the person already made wider stays as it is."""
+        if self._at_home or not self.dock_panel.isVisible():
+            return
+        want = self.left_width()
+        if self.dock_panel.width() < want:
+            self.resizeDocks([self.dock_tree, self.dock_chat], [want, self.dock_chat.width()], Qt.Horizontal)
 
     # ------------------------------------------------------------------ steps
     def go(self, step: str):
@@ -623,6 +691,39 @@ class MainWindow(QMainWindow):
             self.setWindowTitle("Simulation Workbench")
             self.lbl_path.setText("No study open: File > New study, or Open")
 
+    def _patch_row(self, i: int, q: dict):
+        """The Outline's row of a patch: its name and area, and Show, Edit and Remove (the same calls as the Setup step's card)."""
+        from PySide6.QtWidgets import QHBoxLayout, QLabel, QToolButton, QWidget
+        w = QWidget()
+        row = QHBoxLayout(w)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(2)
+        lab = QLabel(f"{q['name']} · {round(q['area_mm2'], 1):g} mm²" if q.get("found") else f"{q['name']} · not in the model")
+        lab.setObjectName("muted")
+        lab.setToolTip(f"{q['name']}: a patch on {q.get('on', 'a face')}")
+        row.addWidget(lab, 1)
+        for key, text, tip, fn in (("show", "Show", "Show the patch: select it in the 3D view", lambda: self._patch_do("show", q["name"])),
+                                   ("edit", "Edit", "Edit the patch: its handles appear in the 3D view", lambda: self._patch_do("edit", q["name"])),
+                                   ("remove", "Remove", "Remove the patch: the face is whole again", lambda: self._patch_do("remove", q["name"]))):
+            b = wid(QToolButton(), f"outline.patch.{i}.{key}")
+            b.setText(text)
+            b.setToolTip(tip)
+            b.setAccessibleName(f"{key.capitalize()} {q['name']}")
+            b.setAutoRaise(True)
+            b.setEnabled(bool(q.get("found")) or key != "show")
+            b.clicked.connect(lambda _=False, fn=fn: fn())
+            row.addWidget(b)
+        return w
+
+    def _patch_do(self, what: str, name: str):
+        """Show, Edit or Remove a patch from the Outline: the Setup step takes over (it holds the patch's tools)."""
+        self.go("setup")
+        fp = self.panels["setup"].patches
+        try:
+            {"show": fp.show_patch, "edit": fp.edit_patch, "remove": fp.remove_patch}[what](name)
+        except Exception as e:  # noqa: BLE001
+            self.panels["setup"]._fail(e)
+
     def _fill_tree(self, st):
         self.tree.clear()
         if not st:
@@ -652,6 +753,9 @@ class MainWindow(QMainWindow):
         g = node(root, f"Geometry ({len(st['body_list'])} bod{'y' if len(st['body_list']) == 1 else 'ies'})", "geometry", head=True)
         for b in st["body_list"]:
             node(g, b["name"], "geometry", detail=True)
+        for i, q in enumerate(st.get("patches") or []):        # (a patch is a face of its own: shown, edited or removed from here)
+            it = node(g, "", "setup", detail=True)
+            self.tree.setItemWidget(it, 0, self._patch_row(i, q))
         m = node(root, "Materials", "setup", head=True)
         for b in st["body_list"]:
             node(m, f"{b['name']} — {b.get('material_label') or b.get('material') or 'default'}", "setup", detail=True)
@@ -713,8 +817,18 @@ class MainWindow(QMainWindow):
             return
         st = self.engine.state()
         try:
+            if self.step == "mesh" and self.panels["mesh"].sizes.active() and self._draw_size_preview():
+                return                                  # (the cell sizes the mesher would use: no mesh needed)
             if self.step == "mesh" and st["mesh"].get("status") in ("ready", "stale"):
                 axis, frac, color, poor = self.panels["mesh"].request()
+                band = self.panels["mesh"].mv.request() if poor is None else None
+                if band is not None:                # only the cells of a clicked histogram bar or budget band, on the model
+                    p = self.engine.mesh_payload(None, 0.0, color, None, band)
+                    self.view.show_geometry(False)
+                    self.panels["mesh"].mv.set_shown(p.get("n_cells_in_band"))
+                    self.view.show_surface(p, name=p.get("label") or "Cell size", unit=p.get("unit") or "-", edges=True, vrange=p.get("range"), deform=0)
+                    self._fit_once((self.engine.pid, "mesh", "band"))
+                    return
                 p = self.engine.mesh_payload(axis, frac, color, poor)
                 self.view.show_geometry(False)
                 if poor is not None:                # only the cells below the threshold, on the model
@@ -728,6 +842,7 @@ class MainWindow(QMainWindow):
                                        unit=p.get("unit") or "-", edges=True, fixed_quality=color == "quality",
                                        vrange=(0, 1) if color == "quality" else p.get("range"), deform=0)
                 self._fit_once((self.engine.pid, "mesh", axis, color == "layers"), f"+{axis}" if axis else None)
+                self._draw_error = None
                 return
             if self.step == "results" and st["solve"].get("status") in ("done", "stale"):
                 r = self.panels["results"].request()
@@ -735,13 +850,22 @@ class MainWindow(QMainWindow):
                 if names and r["field"] not in names:         # (the field of the study opened before this one: draw this study's first;
                     r = {**r, "field": names[0]}               #  the panel's own list follows when it refreshes)
                 if r["field"]:
-                    p = self.engine.result_surface(r["field"], time_index=r.get("time", -1), section=r.get("section"), hide=r.get("hide"))
+                    show = r.get("show") or {}
+                    self.view.air_over_results = bool(show)
+                    if show:
+                        self._air_for_results(st)
+                    p = self.engine.result_surface(r["field"], time_index=r.get("time", -1), section=r.get("section"), hide=r.get("hide"),
+                                                   groups=show.get("groups"))
                     info = next((f for f in self.panels["results"].fields if f["name"] == r["field"]), {})
                     flow = st["study"] in AIR_KINDS
                     if flow and r.get("flow") and (any(r["flow"][k]["on"] for k in ("iso", "volume", "vectors", "streams")) or r["flow"].get("planes")):
+                        self.view.show_geometry(False)    # (the CAD model must not stay drawn beside the object of the result: a turning propeller showed twice)
                         self._draw_flow_tools(r, info)
+                        self._mark_mirror()
                         return
                     rng = r["range"]
+                    if rng is None and st["study"] == "topology_optimization" and r["field"] == "Density":
+                        rng = (0.0, 1.0)              # (0 is empty and 1 is solid, whatever part of the range is shown)
                     if rng is None and flow and info.get("p99", 0) > info.get("p01", 0):   # (the extremes of a flow sit at one wall point: the colours use the range of nearly all of it)
                         rng = (info["p01"], info["p99"])
                     self.view.show_geometry(False)
@@ -750,11 +874,26 @@ class MainWindow(QMainWindow):
                                            contours=r.get("contours"), opacity=r.get("opacity", 1.0), outline=r.get("outline", False))
                     sec = r.get("section")
                     self.view.set_focus(self.engine.flow_focus(sec) if sec and flow else None)
+                    mir = bool(self.engine.mirror_planes())
                     if sec and st["study"] in AIR_KINDS:      # a flow cut open: seen straight on, from the side that is kept
-                        self._fit_once((self.engine.pid, "results", sec[0]), f"+{sec[0]}")
+                        self._fit_once((self.engine.pid, "results", sec[0], mir), f"+{sec[0]}")
                     else:
-                        self._fit_once((self.engine.pid, "results"), "iso" if flow else None)
+                        self._fit_once((self.engine.pid, "results", mir), "iso" if flow else None)
+                    self._mark_mirror()
                     self.panels["results"].draw_marks()
+                    return
+            self.view.air_over_results = False
+            if self.step == "solve" and st["study"] == "topology_optimization":
+                p = self.engine.topopt_live_payload()
+                if not p and st["solve"].get("status") == "done":      # (a study opened again: the saved shape)
+                    try:
+                        p = self.engine.result_surface("Density")
+                    except Exception:  # noqa: BLE001
+                        p = None
+                if p:                             # (the shape found so far, drawn again every second or so while the run goes on)
+                    self.view.show_geometry(False)
+                    self.view.show_surface(p, name="Density", unit="", cmap="viridis", vrange=(0.0, 1.0))
+                    self._fit_once((self.engine.pid, "solve-topopt"))
                     return
             self.view.clear_overlay()
             try:                                  # (the geometry is rebuilt in place by a turn, a move or a CAD edit: the file it is drawn from changes)
@@ -778,7 +917,62 @@ class MainWindow(QMainWindow):
             self.view.show_geometry(True)
             self.panels[self.step].draw_marks()
         except Exception as e:  # noqa: BLE001
-            self.statusBar().showMessage(f"Cannot draw: {e}", 10000)
+            self._draw_failed(e)
+
+    def _draw_failed(self, e: Exception):
+        """The 3D view could not draw what the step shows (the mesh, a result): say so where it is seen (a notice, once for each cause), and show the
+        model instead of leaving an empty or half-changed view. The old message was a ten-second line in the status bar, easy to miss."""
+        what = "the mesh" if self.step == "mesh" else "this view"
+        text = f"Cannot draw {what}: {e}"
+        if text != getattr(self, "_draw_error", None):
+            self._draw_error = text
+            self.toasts.error(text)
+        try:
+            self.view.clear_overlay()
+            self.view.show_geometry(True)
+        except Exception:  # noqa: BLE001 - the view itself is the problem: nothing more to do
+            pass
+
+    def _draw_size_preview(self) -> bool:
+        """The planned cell sizes (simwb/sizefield.py) on the walls and in the open cut; False when there is none to draw (the view then shows what it did)."""
+        import numpy as np
+
+        from .. import sizefield
+        pn = self.panels["mesh"]
+        try:
+            d = sizefield.combined(self.engine.project().size_preview(pn.axis or None, pn.frac))
+        except Exception as e:  # noqa: BLE001
+            self.statusBar().showMessage(f"No size preview: {e}", 8000)
+            return False
+        if not d.get("n_tris"):
+            return False
+        self.view.show_geometry(False)
+        bb = np.asarray(self.engine.project().data["geometry"]["info"]["parts_bbox"], float)
+        pad = float((bb[3:] - bb[:3]).max())
+        self.view.set_focus([*(bb[:3] - pad), *(bb[3:] + pad)] if pn.axis else None)      # (a cut through a domain many body lengths wide: the camera fits to the body and the air close to it)
+        self.view.show_surface(d, name="Planned cell size", unit="mm", edges=False, vrange=d["range"], deform=0)
+        self._fit_once((self.engine.pid, "mesh", "plan", pn.axis), f"+{pn.axis}" if pn.axis else None)
+        pn.draw_marks()
+        return True
+
+    def _air_for_results(self, st):
+        """The Air box switch works on the Results step too (it is also a tick box of the list there): make sure the box is built, and show it or not."""
+        from .. import mirrorview
+        v = self.view
+        planes = self.engine.mirror_planes()
+        key = repr(planes) if planes else None            # (the air box is the whole one when the result is drawn whole: its images, without the cut)
+        if (not v.air_actors or v.air_mirror_key != key) and st["geometry"].get("status") == "ready":
+            on = self._air_pref.get(self.engine.pid, False)
+            faces = self.engine.project().faces()
+            v.set_geometry(mirrorview.mirror_faces(faces, planes) if planes else faces, AIR_KINDS.get(st["study"], ()), on)
+            v.air_mirror_key = key
+            v.show_geometry(False)                     # (only the air box is wanted here: the result is the model)
+            self._geo_key = None                       # (the other steps build their own drawing again)
+            self.chk_air.blockSignals(True)
+            self.chk_air.setChecked(on)
+            self.chk_air.blockSignals(False)
+        for a in v.air_actors:
+            a.SetVisibility(self.chk_air.isChecked())
 
     def _draw_flow_tools(self, r: dict, info: dict):
         """The flow tools that are on (vortex surfaces, cloud, arrows, particle paths) over the object. With vortex surfaces the object takes the
@@ -787,6 +981,7 @@ class MainWindow(QMainWindow):
         from . import flowdraw
         t = r["flow"]
         ti = r.get("time", -1)
+        groups = (r.get("show") or {}).get("groups")
         L = self.engine.flow_layers(t, ti)
         ft = self.panels["results"].flow
         fields = {f["name"]: f for f in self.panels["results"].fields}
@@ -796,22 +991,32 @@ class MainWindow(QMainWindow):
         if "iso" in L:
             cf = t["iso"]["color"] if t["iso"]["color"] in fields else r["field"]
             f = fields.get(cf, {})
-            surf = merge_payloads(L["iso"], self.engine.flow_object(cf, ti))
+            polished, sm = self.engine.smooth_iso(L["iso"], t["iso"].get("surface_smooth", 0))     # (a display filter: the data is not changed)
+            surf = self.engine.mirror_surface(merge_payloads(polished, self.engine.flow_object(cf, ti, groups=groups, mirror=False)))     # (smoothed and merged, then mirrored: the smoothing does not cross the plane)
             rng = (f["p01"], f["p99"]) if f.get("p99", 0) > f.get("p01", 0) else None
-            self.view.show_surface(surf, name=f"Vortex surfaces, coloured by {cf}", unit=f.get("unit", ""), cmap=r["cmap"], reverse=r["reverse"],
-                                   bands=r["bands"], vrange=rng)
+            self.view.show_surface(surf, name=f"Vortex surfaces{' (smoothed)' if sm['passes'] else ''}, coloured by {cf}", unit=f.get("unit", ""),
+                                   cmap=r["cmap"], reverse=r["reverse"], bands=r["bands"], vrange=rng, smooth_shading=bool(sm["passes"]))
+            self.view.overlay_info["iso_smoothing"] = sm
+            ft.show_smoothing(sm, L["iso"].get("n_tris", 0))
             legend = True
         else:
             one = L.get("planes", [])
+            mode = t.get("plane_model", "ghost")
             cut = None
-            if len(one) == 1 and not any(k in L for k in ("volume", "vectors", "paths")):
-                cut = ("xyz".index(one[0]["axis"]), one[0]["pos"])   # (one plane alone: the object is cut open there, as a section; its near half would hide the plane)
-            self.view.show_surface(self.engine.flow_object(r["field"], ti, cut=cut), name="Object", unit="", edges=r["edges"], solid=(0.66, 0.70, 0.76))
+            if one and mode == "cut":        # (only on request: a plane never clips the model by itself - Fixes #60)
+                cut = ("xyz".index(one[0]["axis"]), one[0]["pos"])
+            # (the model is whole; with a plane it is drawn see-through, so the part of the plane behind its near half still shows)
+            ghost = 0.35 if one and mode == "ghost" else 1.0
+            self.view.show_surface(self.engine.flow_object(r["field"], ti, cut=cut, groups=groups), name="Object", unit="", edges=r["edges"], solid=(0.66, 0.70, 0.76),
+                                   opacity=ghost)
         if "volume" in L:
             f = fields.get(t["volume"]["field"], {})
             win = t["volume"].get("range") or flowdraw.volume_window(L["volume"], t["volume"]["field"], L["free_stream"])
             ft.show_range("volume", *win)
-            flowdraw.add_volume(self.view, L["volume"], tab, win, t["volume"]["density"], t["volume"]["style"])
+            for vol in [L["volume"]] + list(L.get("volume_mirrors") or []):
+                flowdraw.add_volume(self.view, vol, tab, win, t["volume"]["density"], t["volume"]["style"])
+            if L.get("volume_skipped"):
+                self.statusBar().showMessage(f"The cloud shows the solved part and its mirror images across planes normal to an axis. {L['volume_skipped']} image(s) across a slanted plane are not drawn.", 8000)
             if not legend:
                 self.view.legend.set_scalar(t["volume"]["field"], f.get("unit", ""), win[0], win[1], tab, log=bool(L["volume"].get("log")))
                 legend = True
@@ -855,11 +1060,21 @@ class MainWindow(QMainWindow):
         if only_planes:                                   # planes alone: looked at straight on, close round the object at the first one
             first = L["planes"][0]
             self.view.set_focus(self.engine.flow_focus_at(first["axis"], first["pos"]))
-            self._fit_once((self.engine.pid, "results", "plane", first["axis"]), f"+{first['axis']}")
+            self._fit_once((self.engine.pid, "results", "plane", first["axis"], bool(self.engine.mirror_planes())), f"+{first['axis']}")
         else:
-            self._fit_once((self.engine.pid, "results", "tools"), "iso")
+            self._fit_once((self.engine.pid, "results", "tools", bool(self.engine.mirror_planes())), "iso")
         self.view.render()
         self.panels["results"].draw_marks()
+
+    def _mark_mirror(self):
+        """After a result is drawn: when it is the whole model made of the solved part and its mirror images, say so in the legend and draw a faint outline of
+        each symmetry plane (the solved part is on one side of it, its copy on the other)."""
+        from . import mirrormarks
+        info = self.engine.mirror_info()
+        planes = self.engine.mirror_planes()
+        mirrormarks.mark(self.view, planes)
+        self.view.overlay_info["mirror_planes"] = info["planes"] if info["on"] else []
+        self.view.render()
 
     # ------------------------------------------------------------------ pictures (for checking the look)
     def screenshot(self, path: str):
@@ -873,13 +1088,98 @@ class MainWindow(QMainWindow):
             p.end()
         img.save(path, "PNG")
 
+    # ------------------------------------------------------------------ closing
+    SHUTDOWN_GRACE_S = 10.0     # how long closing waits for the running work to stop before it goes on without it
+
     def closeEvent(self, e):  # noqa: N802
+        """Closing the window (the X, Alt+F4, File > Quit, the Close button) ends the process within a few seconds: running jobs are
+        stopped (a flow run is kept as far as it got and can be resumed), the study is saved, the assistant is shut down, the memory of
+        the results is let go. If that takes more than a moment a "Closing" notice says so; nothing is left running unseen."""
+        state = getattr(self, "_shutdown", None)
+        if state == "done":
+            super().closeEvent(e)
+            return
+        e.ignore()                       # (the window closes itself, once the work has stopped)
+        if state == "closing":
+            return
+        running = chrome.running()
+        if running and not self._confirm_close(len(running)):
+            return
+        self._begin_shutdown(running)
+
+    def _confirm_close(self, n: int) -> bool:
+        r = QMessageBox.question(self, "Close the workbench", f"{n} job(s) are still running and will be stopped. Close anyway?")
+        return r == QMessageBox.Yes
+
+    def _begin_shutdown(self, running):
+        import threading
+        import time
+
+        self._shutdown = "closing"
+        self._shutdown_t0 = time.time()
+        self._shutdown_notice = None
+        for j in running:
+            P.JOBS.cancel(j.id)          # (kills the solver and its children; the job thread ends and marks the run interrupted)
+        self._bridge_down = threading.Event()   # (the assistant's sessions are closed off the window's thread: each may take a few seconds)
+
+        def bridge_down():
+            try:
+                self.bridge.shutdown()
+            finally:
+                self._bridge_down.set()
+
+        if self.bridge.sessions:
+            threading.Thread(target=bridge_down, daemon=True, name="simwb-bridge-down").start()
+        else:                            # (no assistant session: nothing to wait for)
+            bridge_down()
+        self._shutdown_timer = QTimer(self)
+        self._shutdown_timer.timeout.connect(self._shutdown_poll)
+        self._shutdown_timer.start(100)
+        QTimer.singleShot(0, self._shutdown_poll)    # (not inside the close event: closing the window again from there does nothing)
+
+    def _shutdown_poll(self):
+        import time
+
+        if self._shutdown != "closing":
+            return
+        waited = time.time() - self._shutdown_t0
+        busy = chrome.running() or not self._bridge_down.is_set()
+        if busy and waited < self.SHUTDOWN_GRACE_S:
+            if waited > 0.4 and self._shutdown_notice is None:      # (a quick close shows nothing)
+                what = "stopping the running work" if chrome.running() else "closing the assistant"
+                self._shutdown_notice = self.toasts.show(f"Closing: {what} ...", "info", 60)
+                self.statusBar().showMessage("Closing the workbench ...")
+                self.setWindowTitle("Closing ... - Simulation Workbench")
+                self.setEnabled(False)
+            return
+        self._shutdown_timer.stop()
+        self._shutdown = "finishing"
+        self._finish_shutdown()
+
+    def _finish_shutdown(self):
+        import gc
+
         try:
             if self.engine.pid:
                 self.engine.save()
+        except Exception:  # noqa: BLE001 - closing must not be stopped by a save that fails (a read-only folder)
+            pass
         finally:
             if getattr(self, "control", None) is not None:
                 self.control.close()
-            self.bridge.shutdown()
             self.view.close()
-        super().closeEvent(e)
+            self._release_memory()
+            self._shutdown = "done"
+            self.close()
+        gc.collect()
+
+    def _release_memory(self):
+        """Let go of what the open studies hold in memory (the results of a transient run are gigabytes) before the process ends."""
+        try:
+            self.engine.pid = None
+            with P._LOCK:
+                for pr in list(P._OPEN.values()):
+                    pr._results = None
+                P._OPEN.clear()
+        except Exception:  # noqa: BLE001
+            pass

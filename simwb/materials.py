@@ -42,6 +42,13 @@ SOLIDS = {
             "Sy": 65e6},
     "nylon_pa6": {"label": "Nylon PA6 (dry)", "k": 0.25, "rho": 1140.0, "cp": 1700.0, "E": 2.7e9, "nu": 0.39,
                   "Sy": 70e6},
+    # textbook values the literature benchmark examples (examples/bench_*.step) are checked against
+    "steel_textbook_210": {"label": "Structural steel, textbook (E = 210 GPa)", "k": 45.0, "rho": 7850.0, "cp": 490.0,
+                           "E": 210e9, "nu": 0.30, "Sy": 250e6},
+    "aluminium_2024_t6": {"label": "Aluminium 2024-T6 (Incropera table A.1)", "k": 177.0, "rho": 2770.0, "cp": 875.0,
+                          "E": 73.1e9, "nu": 0.33, "Sy": 345e6},
+    "unit_stiffness": {"label": "Unit stiffness (E = 2 GPa, for the topology benchmark)", "k": 1.0, "rho": 1000.0,
+                       "cp": 1000.0, "E": 2.0e9, "nu": 0.30, "Sy": None},
 }
 
 FLUIDS = {

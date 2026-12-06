@@ -1,0 +1,363 @@
+{
+  "benchmark": "heat_conduction",
+  "runs": [
+    {
+      "case": "fin_adiabatic",
+      "mesh": "coarse",
+      "cells": 789,
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "90e7d27"
+      },
+      "measured_q_W": 5.551,
+      "reference": {
+        "q_W": 5.551366376270904,
+        "T_tip": 71.29014532701838
+      },
+      "error": {
+        "q_percent": -0.006599749432318454,
+        "T_tip_K": 0.02545467298162407
+      },
+      "measured_T_tip": 71.3156,
+      "measured_T_surface": null,
+      "profile": null
+    },
+    {
+      "case": "fin_adiabatic",
+      "mesh": "fine",
+      "cells": 7799,
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "90e7d27"
+      },
+      "measured_q_W": 5.55,
+      "reference": {
+        "q_W": 5.551366376270904,
+        "T_tip": 71.29014532701838
+      },
+      "error": {
+        "q_percent": -0.024613332615636967,
+        "T_tip_K": 0.029154672981619
+      },
+      "measured_T_tip": 71.3193,
+      "measured_T_surface": null,
+      "profile": null
+    },
+    {
+      "case": "fin_adiabatic",
+      "mesh": "medium",
+      "cells": 2789,
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "90e7d27"
+      },
+      "measured_q_W": 5.55,
+      "reference": {
+        "q_W": 5.551366376270904,
+        "T_tip": 71.29014532701838
+      },
+      "error": {
+        "q_percent": -0.024613332615636967,
+        "T_tip_K": 0.026054672981615568
+      },
+      "measured_T_tip": 71.3162,
+      "measured_T_surface": null,
+      "profile": null
+    },
+    {
+      "case": "fin_convective",
+      "mesh": "coarse",
+      "cells": 718,
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "90e7d27"
+      },
+      "measured_q_W": 5.621,
+      "reference": {
+        "q_W": 5.621329430174436,
+        "T_tip": 70.34208312111024
+      },
+      "error": {
+        "q_percent": -0.005860360587783723,
+        "T_tip_K": 0.01961687888976371
+      },
+      "measured_T_tip": 70.3617,
+      "measured_T_surface": null,
+      "profile": null
+    },
+    {
+      "case": "fin_convective",
+      "mesh": "fine",
+      "cells": 7723,
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "90e7d27"
+      },
+      "measured_q_W": 5.62,
+      "reference": {
+        "q_W": 5.621329430174436,
+        "T_tip": 70.34208312111024
+      },
+      "error": {
+        "q_percent": -0.0236497467538477,
+        "T_tip_K": 0.028416878889771624
+      },
+      "measured_T_tip": 70.3705,
+      "measured_T_surface": null,
+      "profile": null
+    },
+    {
+      "case": "fin_convective",
+      "mesh": "medium",
+      "cells": 2835,
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "90e7d27"
+      },
+      "measured_q_W": 5.62,
+      "reference": {
+        "q_W": 5.621329430174436,
+        "T_tip": 70.34208312111024
+      },
+      "error": {
+        "q_percent": -0.0236497467538477,
+        "T_tip_K": 0.026116878889766326
+      },
+      "measured_T_tip": 70.3682,
+      "measured_T_surface": null,
+      "profile": null
+    },
+    {
+      "case": "plate_cooling",
+      "mesh": "coarse",
+      "cells": 16521,
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "5069f96"
+      },
+      "rows": [
+        {
+          "t_s": 5.0,
+          "T_centre": 190.875,
+          "T_centre_ref": 190.86965546208182,
+          "error_centre_K": 0.005344537918176684,
+          "T_surface": 135.603,
+          "T_surface_ref": 135.52818612269715,
+          "error_surface_K": 0.0748138773028586
+        },
+        {
+          "t_s": 12.5,
+          "T_centre": 158.476,
+          "T_centre_ref": 158.4180634398117,
+          "error_centre_K": 0.057936560188295516,
+          "T_surface": 110.381,
+          "T_surface_ref": 110.389900599582,
+          "error_surface_K": -0.008900599582005952
+        },
+        {
+          "t_s": 25.0,
+          "T_centre": 115.236,
+          "T_centre_ref": 115.20973563528092,
+          "error_centre_K": 0.026264364719082778,
+          "T_surface": 82.0743,
+          "T_surface_ref": 82.09463009677788,
+          "error_surface_K": -0.020330096777883
+        }
+      ]
+    },
+    {
+      "case": "plate_cooling",
+      "mesh": "medium",
+      "cells": 60431,
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "90e7d27"
+      },
+      "rows": [
+        {
+          "t_s": 5.0,
+          "T_centre": 190.877,
+          "T_centre_ref": 190.86965546208182,
+          "error_centre_K": 0.007344537918186234,
+          "T_surface": 135.551,
+          "T_surface_ref": 135.52818612269715,
+          "error_surface_K": 0.022813877302837682
+        },
+        {
+          "t_s": 12.5,
+          "T_centre": 158.441,
+          "T_centre_ref": 158.4180634398117,
+          "error_centre_K": 0.022936560188298927,
+          "T_surface": 110.384,
+          "T_surface_ref": 110.389900599582,
+          "error_surface_K": -0.005900599582005839
+        },
+        {
+          "t_s": 25.0,
+          "T_centre": 115.22,
+          "T_centre_ref": 115.20973563528092,
+          "error_centre_K": 0.010264364719077435,
+          "T_surface": 82.0853,
+          "T_surface_ref": 82.09463009677788,
+          "error_surface_K": -0.00933009677787311
+        }
+      ]
+    },
+    {
+      "case": "slab_conv",
+      "mesh": "coarse",
+      "cells": 2188,
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "90e7d27"
+      },
+      "measured_q_W": 7.2,
+      "reference": {
+        "q_W": 7.2,
+        "T_surface": 59.99999999999999
+      },
+      "error": {
+        "q_percent": 0.0,
+        "T_surface_K": 7.105427357601002e-15
+      },
+      "measured_T_tip": null,
+      "measured_T_surface": 60.0,
+      "profile": [
+        {
+          "x_mm": 25.0,
+          "T": 90.0,
+          "T_ref": 90.0,
+          "error_K": 0.0
+        },
+        {
+          "x_mm": 75.0,
+          "T": 70.0,
+          "T_ref": 70.0,
+          "error_K": 0.0
+        },
+        {
+          "x_mm": 100.0,
+          "T": 60.0,
+          "T_ref": 60.00000000000001,
+          "error_K": -7.105427357601002e-15
+        }
+      ]
+    },
+    {
+      "case": "slab_conv",
+      "mesh": "fine",
+      "cells": 23546,
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "90e7d27"
+      },
+      "measured_q_W": 7.2,
+      "reference": {
+        "q_W": 7.2,
+        "T_surface": 59.99999999999999
+      },
+      "error": {
+        "q_percent": 0.0,
+        "T_surface_K": 7.105427357601002e-15
+      },
+      "measured_T_tip": null,
+      "measured_T_surface": 60.0,
+      "profile": [
+        {
+          "x_mm": 25.0,
+          "T": 90.0,
+          "T_ref": 90.0,
+          "error_K": 0.0
+        },
+        {
+          "x_mm": 75.0,
+          "T": 70.0,
+          "T_ref": 70.0,
+          "error_K": 0.0
+        },
+        {
+          "x_mm": 100.0,
+          "T": 60.0,
+          "T_ref": 60.00000000000001,
+          "error_K": -7.105427357601002e-15
+        }
+      ]
+    },
+    {
+      "case": "slab_fixed",
+      "mesh": "coarse",
+      "cells": 2217,
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "2175def"
+      },
+      "measured_q_W": 53.44,
+      "reference": {
+        "q_W": 53.43999999999999
+      },
+      "error": {
+        "q_percent": 1.3296084127247386e-14
+      },
+      "measured_T_tip": null,
+      "measured_T_surface": null,
+      "profile": [
+        {
+          "x_mm": 25.0,
+          "T": 80.0,
+          "T_ref": 80.0,
+          "error_K": 0.0
+        },
+        {
+          "x_mm": 50.0,
+          "T": 60.0,
+          "T_ref": 60.0,
+          "error_K": 0.0
+        },
+        {
+          "x_mm": 75.0,
+          "T": 40.0,
+          "T_ref": 40.0,
+          "error_K": 0.0
+        }
+      ]
+    },
+    {
+      "case": "slab_fixed",
+      "mesh": "fine",
+      "cells": 23605,
+      "version": {
+        "simwb": "0.4.0b5",
+        "git": "90e7d27"
+      },
+      "measured_q_W": 53.44,
+      "reference": {
+        "q_W": 53.43999999999999
+      },
+      "error": {
+        "q_percent": 1.3296084127247386e-14
+      },
+      "measured_T_tip": null,
+      "measured_T_surface": null,
+      "profile": [
+        {
+          "x_mm": 25.0,
+          "T": 80.0,
+          "T_ref": 80.0,
+          "error_K": 0.0
+        },
+        {
+          "x_mm": 50.0,
+          "T": 60.0,
+          "T_ref": 60.0,
+          "error_K": 0.0
+        },
+        {
+          "x_mm": 75.0,
+          "T": 40.0,
+          "T_ref": 40.0,
+          "error_K": 0.0
+        }
+      ]
+    }
+  ]
+}

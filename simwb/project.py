@@ -15,8 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import materials, regions as region_tools, studies
-from . import axisfit, cad_edit, orient
+from . import materials, regions as region_tools, studies, zones as zone_tools
+from . import axisfit, cad_edit, examplesetup, keepshape, orient, software, timeplan
 from . import symmetry as sym
 from .jobs import Cancelled, Job, JobManager, run_gmsh_task
 from .results import ResultSet, boundary_from_tets
@@ -99,6 +99,49 @@ def replace_file(src, dst, tries: int = 40) -> None:
             if i == tries - 1:
                 raise
             time.sleep(min(0.02 * (i + 1), 0.25))
+
+
+# Studies that came from outside (a zip, a folder added with "Open folder"): their old solver case was written by someone else, so it is never
+# carried on or loaded (that would start OpenFOAM programs on files the sender wrote, see Project.require_own_case). A new run writes a new
+# case and ends the mark. The list lives in the workspace, not in the study: the study's own files are the sender's.
+def _untrusted_file() -> Path:
+    return WORKSPACE / "untrusted_studies.json"
+
+
+def _trust_key(d) -> str:
+    return os.path.normcase(str(Path(d).resolve()))
+
+
+def _untrusted() -> set:
+    try:
+        d = json.loads(_untrusted_file().read_text())
+        return {k for k in d if isinstance(k, str)} if isinstance(d, list) else set()
+    except (OSError, ValueError):
+        return set()
+
+
+def _save_untrusted(keys: set) -> None:
+    WORKSPACE.mkdir(parents=True, exist_ok=True)
+    f = _untrusted_file()
+    tmp = f.with_name(f.name + ".part")
+    tmp.write_text(json.dumps(sorted(keys), indent=1))
+    replace_file(tmp, f)
+
+
+def is_untrusted(d) -> bool:
+    return _trust_key(d) in _untrusted()
+
+
+def mark_untrusted(d) -> None:
+    with _LOCK:
+        _save_untrusted(_untrusted() | {_trust_key(d)})
+
+
+def clear_untrusted(d) -> None:
+    with _LOCK:
+        keys = _untrusted()
+        if _trust_key(d) in keys:
+            _save_untrusted(keys - {_trust_key(d)})
 
 
 _PID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$")
@@ -192,6 +235,7 @@ def create_project(name: str, study: str, location: str | None = None) -> "Proje
     """location: a folder to save the project in (a sub-folder named after the study is made there); None = the
     workspace."""
     studies.study(study)
+    studies.require_available(study)
     WORKSPACE.mkdir(parents=True, exist_ok=True)
     folder = check_folder(location) if location and Path(location).resolve() != WORKSPACE.resolve() else None
     pid = _unique_id(slug(name), folder)
@@ -207,7 +251,7 @@ def create_project(name: str, study: str, location: str | None = None) -> "Proje
         "settings": studies.default_settings(study),
         # OpenFOAM studies start on Coarse (a first run in minutes, not hours); the built-in FEM is instant
         "mesh": {"preset": {"heat_conduction": "medium", "vibration_modal": "medium", "static_structural": "medium",
-                            "aeroelastic_flutter": "medium",
+                            "topology_optimization": "medium", "aeroelastic_flutter": "medium",
                             "cht_enclosure": "quick"}.get(study, "coarse"),
                  "refinements": [], "status": "none"},
         "solve": {"status": "none"},
@@ -232,7 +276,7 @@ def duplicate_project(pid: str, name: str | None = None) -> "Project":
     shutil.copytree(src.dir, d, ignore=shutil.ignore_patterns("case", "results", "videos", "*.tmp", "checks", "_*_job.json"))
     data = json.loads((d / "project.json").read_text())
     data.update(name=name, created=_now(), updated=_now(), solve={"status": "none"})
-    for k in ("mesh_check", "model_check", "hidden", "edited_during_run"):
+    for k in ("mesh_check", "model_check", "hidden", "edited_during_run", "case_setup", "case_run", "case_setup_adopted"):
         data.pop(k, None)
     (d / "project.json").write_text(json.dumps(data, indent=1))
     if folder.resolve() != WORKSPACE.resolve():
@@ -271,10 +315,15 @@ def save_project_as(pid: str, location: str, name: str | None = None, keep_resul
     data.update(name=name, created=_now(), updated=_now())
     if not keep_results:
         data["solve"] = {"status": "none"}
+        data.pop("case_setup", None)
+        data.pop("case_run", None)
+        data.pop("case_setup_adopted", None)
     for k in ("hidden", "edited_during_run"):
         data.pop(k, None)
     (d / "project.json").write_text(json.dumps(data, indent=1))
     _register(pid2, d)
+    if keep_results and is_untrusted(src.dir):        # (the copy holds the same foreign case)
+        mark_untrusted(d)
     write_claude_files(d)
     with _LOCK:
         _OPEN[pid2] = Project(d)
@@ -323,6 +372,8 @@ def is_device_name(part: str) -> bool:
 
 
 _AGENT_FILES = {".mcp.json", "claude.md", "claude.local.md"}   # (export leaves them out too: the importer writes its own)
+# A git folder (or its Windows short name GIT~1) is left out too: its config can name a program that git runs when anyone runs git in the folder.
+_GIT_DIR = re.compile(r"(\.git|git~\d+)\Z", re.I)
 
 
 def _one_line(text, limit: int = 120) -> str:
@@ -356,7 +407,7 @@ def _unpack_study(z, d: Path, label: str) -> None:
     written = 0
     for info in infos:
         parts = _member_parts(label, info.filename)
-        if parts[0].lower() == ".claude" or parts[-1].lower() in _AGENT_FILES:
+        if parts[0].lower() == ".claude" or parts[-1].lower() in _AGENT_FILES or any(_GIT_DIR.match(p) for p in parts):
             continue
         target = d.joinpath(*parts)
         real = target.resolve()                                   # (the name is plain text now: this stays inside d)
@@ -412,6 +463,7 @@ def import_project(zip_path: str, location: str | None = None, name: str | None 
         data.pop(k, None)
     (d / "project.json").write_text(json.dumps(data, indent=1))
     _register(pid, d)
+    mark_untrusted(d)
     write_claude_files(d)
     with _LOCK:
         _OPEN[pid] = Project(d)
@@ -432,6 +484,7 @@ def open_project_folder(path: str) -> "Project":
             return open_project(k)
     pid = _unique_id(slug(d.name), None)
     _save_locations({**_locations(), pid: str(d)})
+    mark_untrusted(d)               # (a folder met for the first time: whoever wrote its case, it was not this workbench just now)
     write_claude_files(d)
     return open_project(pid)
 
@@ -448,6 +501,51 @@ def delete_project(pid: str):
     if loc.pop(pid, None) is not None:
         _save_locations(loc)
     shutil.rmtree(WORKSPACE / ".checks" / pid, ignore_errors=True)
+
+
+# What an OpenFOAM case is made from. A resumed run is only valid while the setup still matches the case on disk, so the
+# case remembers a snapshot of its setup (data["case_setup"]) and the study compares against that, not against a flag
+# that something was touched: a change that is changed back leaves the run resumable.
+# Run controls are not part of the case: the solver limits can be changed for a resume (a changed end time and save
+# interval are applied to the old case by resuming it; the iteration count and the number of cores are read again at
+# every start).
+RUN_CONTROLS = ("end_time", "n_procs", "max_hours", "iterations", "auto_stop_tol", "n_frames", "frame_deg")
+# (n_frames / frame_deg: how often a resumed run saves; controlDict's writeInterval can be changed for the continuing run, see _resume_interval)
+_SETUP_PARTS = (("bcs", "Boundary conditions"), ("rotors", "Rotors"), ("moving_zones", "Moving zones"),
+                ("bodies", "Parts and materials"), ("domain", "Air volume (domain)"), ("symmetry", "Symmetry planes"),
+                ("foam_advanced", "Advanced OpenFOAM settings"), ("foam_overrides", "Edited case files"),
+                ("custom_materials", "Custom materials"), ("study", "Study type"))
+
+
+def setup_snapshot(data: dict) -> dict:
+    """The part of a study's setup that the OpenFOAM case is made from (JSON-clean, so it compares and saves)."""
+    snap = {k: data.get(k) or None for k, _ in _SETUP_PARTS}  # (nothing, {} and [] are the same)
+    snap["settings"] = {k: v for k, v in (data.get("settings") or {}).items() if k not in RUN_CONTROLS}
+    m = data.get("mesh") or {}
+    snap["mesh"] = {**{k: v for k, v in m.items() if k not in ("status", "stats")},
+                    "cells": (m.get("stats") or {}).get("cells")}
+    return json.loads(json.dumps(snap, sort_keys=True, default=str))
+
+
+def setup_differences(old: dict, new: dict, labels: dict | None = None) -> list:
+    """Plain phrases for what differs between two setup snapshots ([] when they are the same)."""
+    labels = labels or {}
+    out = []
+    for k in sorted(set(old.get("settings") or {}) | set(new.get("settings") or {})):
+        a, b = (old.get("settings") or {}).get(k), (new.get("settings") or {}).get(k)
+        if a != b:
+            label, unit = labels.get(k) or (k.replace("_", " ").capitalize(), "")
+            out.append(f"{label}: {a} to {b}" + (f" {unit}" if unit else ""))
+    for k, label in _SETUP_PARTS:
+        if old.get(k) != new.get(k):
+            out.append(label)
+    if old.get("mesh") != new.get("mesh"):
+        out.append("Mesh settings" if (old.get("mesh") or {}).get("cells") == (new.get("mesh") or {}).get("cells")
+                   else "The mesh (made again)")
+    return out
+
+
+PATCH_HINT = " No face for it? Draw a patch on a face (Setup, Face patches)."
 
 
 class Project:
@@ -507,6 +605,8 @@ class Project:
             pass
 
     def busy(self) -> bool:
+        if getattr(self, "_setting_up_example", False):     # (an example's setup is being applied inside its own import job)
+            return False
         return any(j.status == "running" for j in JOBS.jobs.values() if j.project == self.id)
 
     def _repair_stale_status(self):
@@ -604,6 +704,159 @@ class Project:
             if self.data.get(k) and not self.data[k].get("running"):
                 self.data[k]["stale"] = True
 
+    def _setup_labels(self) -> dict:
+        """{setting key: (plain name, unit)}: the hint in brackets of the label ("Time step (0 = auto)") is left off."""
+        return {p["key"]: (re.sub(r"\s*\([^()]*\)\s*$", "", p["label"]), p.get("unit") or "")
+                for p in self.spec.get("settings", [])}
+
+    def setup_changes(self) -> list | None:
+        """What changed in the setup since the OpenFOAM case on disk was written, as plain phrases ([] = nothing:
+        the case still matches the setup). None when the case does not remember its setup (written by an older
+        version)."""
+        base = self.data.get("case_setup")
+        if not isinstance(base, dict):
+            return None
+        return setup_differences(base, setup_snapshot(self.data), self._setup_labels())
+
+    LOAD_HINT = "The results already in the case folder can be loaded with 'Load results from case' (Solve step)."
+
+    def require_own_case(self, what: str) -> None:
+        """Refuse to start OpenFOAM programs on a solver case that someone else wrote (a study opened from a zip or a folder). Continuing a run,
+        extending it and loading its results run programs on the files of the case folder (controlDict and the others can load libraries or
+        run code), and those are checked only when this workbench writes a case. A new run writes one, and then this no longer applies."""
+        if is_untrusted(self.dir):
+            raise ValueError(f"{what}: this study was opened from a zip file or a folder from outside the workbench, so the solver case in "
+                             "it was not written by this workbench and is not carried on or loaded. Run the simulation again: that writes "
+                             "a new case (and checks it). The saved results can still be looked at.")
+
+    def _locked_message(self, panel: bool = False) -> str:
+        """Why an old case cannot be carried on, and what to do. panel: the short form for the Solve step (which adds its own advice
+        about loading the saved results, since that depends on OpenFOAM being there)."""
+        sv = self.data["solve"]
+        ch = self.setup_changes()
+        if sv.get("status") == "none":
+            return ("There is no run to carry on (the mesh was made again, or the study was changed so much that the old "
+                    "case does not apply): run the simulation again")
+        if ch:
+            what = "; ".join(ch[:4]) + (f" and {len(ch) - 4} more" if len(ch) > 4 else "")
+            if panel:
+                return (f"The setup changed since the last run ({what}). Change it back to carry on the old run, or run "
+                        "again (that replaces the old case).")
+            return (f"The setup changed since the last run ({what}). Change it back to carry on the old case, or run the "
+                    f"simulation again (that starts from the beginning and replaces the old case). {self.LOAD_HINT}")
+        if panel:
+            return ("This study was run by an older version of the workbench, so it cannot tell if the setup changed since. "
+                    "If you know it did not, press 'The setup matches the case folder: use it' below; otherwise run again.")
+        return ("The setup or mesh was changed since the last run, and this study cannot tell what: it was run by an older "
+                "version of the workbench, which did not keep what the case was made from. If you know the setup is still "
+                "what the case folder was made with, confirm it in the Solve step ('The setup matches the case folder: use "
+                f"it'); otherwise run the simulation again. {self.LOAD_HINT}")
+
+    def lock_state(self) -> dict | None:
+        """When the old run cannot be carried on because of the setup: {message, known (what changed is known),
+        can_adopt (the setup can be confirmed to match the case)}. None when it is not locked, or there is no case."""
+        sv = self.data["solve"]
+        if not (self.case_dir / "simwb_case.json").exists() or sv.get("status") == "none":
+            return None
+        if not (sv.get("status") == "stale" or sv.get("setup_changed")):
+            return None
+        known = self.data.get("case_setup") is not None
+        return {"message": self._locked_message(panel=True), "known": known, "can_adopt": not known}
+
+    def case_mismatches(self, meta: dict) -> list:
+        """What the case folder records (simwb_case.json) that the current setup disagrees with, as plain sentences: the kind of
+        study, steady or transient, the flow (speed and direction), the fluid, the number of cells, rotors, moving zones and
+        symmetry planes. Empty: nothing the case records is different."""
+        from .solvers.openfoam import cases
+
+        s = self.data["settings"]
+        out = []
+        if meta.get("study") and meta["study"] != self.study:
+            out.append("the case folder was made for another kind of study")
+        if bool(meta.get("transient")) != (s.get("analysis") == "transient"):
+            out.append(f"the case folder holds a {'transient' if meta.get('transient') else 'steady'} run but the setup says "
+                       f"{s.get('analysis', 'steady')}")
+        try:
+            fl = materials.get_fluid(s.get("fluid", "air"))
+        except Exception:  # noqa: BLE001
+            fl = None
+        if self.study == "external_aero":
+            try:
+                u = cases.freestream_velocity(s)
+            except Exception:  # noqa: BLE001
+                u = None
+            if u is not None and meta.get("U_inf") is not None:
+                v0 = float(np.linalg.norm(meta["U_inf"]))
+                v1 = float(np.linalg.norm(u))
+                if abs(v1 - v0) > 1e-6 * max(1.0, v0):
+                    out.append(f"the case was made for a flow speed of {v0:g} m/s but the setup says {v1:g} m/s")
+                elif float(np.linalg.norm(np.asarray(meta["U_inf"], float) - u)) > 1e-6 * max(1.0, v0):
+                    out.append("the case was made for another flow direction (pitch, yaw, forward or up axis)")
+            if fl and meta.get("rho") and abs(fl["rho"] - float(meta["rho"])) > 1e-6 * float(meta["rho"]):
+                out.append(f"the case was made for a fluid of density {float(meta['rho']):g} kg/m3 but the setup's fluid has "
+                           f"{fl['rho']:g}")
+        elif fl and isinstance(meta.get("fluid"), dict) and meta["fluid"].get("rho")                 and abs(fl["rho"] - float(meta["fluid"]["rho"])) > 1e-6 * float(meta["fluid"]["rho"]):
+            out.append(f"the case was made for a fluid of density {float(meta['fluid']['rho']):g} kg/m3 but the setup's fluid has "
+                       f"{fl['rho']:g}")
+        cells = ((self.data.get("mesh") or {}).get("stats") or {}).get("cells")
+        if cells and meta.get("n_cells") and int(cells) != int(meta["n_cells"]):
+            out.append(f"the case was made for a mesh of {int(meta['n_cells']):,} cells but the study's mesh has {int(cells):,}")
+        if "rotors" in meta and len(meta["rotors"] or []) != len(self.data.get("rotors") or []):
+            out.append(f"the case has {len(meta['rotors'] or [])} rotor(s) but the setup has {len(self.data.get('rotors') or [])}")
+        if "moving_zones" in meta:
+            mz, dz = meta["moving_zones"] or [], self.data.get("moving_zones") or []
+            if len(mz) != len(dz):
+                out.append(f"the case has {len(mz)} moving zone(s) but the setup has {len(dz)}")
+            else:
+                r0 = sorted(round(float(z["rpm"]), 6) for z in mz if z.get("rpm") is not None)
+                r1 = sorted(round(float(z.get("rpm") or 0), 6) for z in dz)
+                if r0 and r0 != r1:
+                    out.append("the case was made with other rotation speeds of the moving zones")
+        if "symmetry" in meta and len(meta["symmetry"] or []) != len(self.data.get("symmetry") or []):
+            out.append("the case has a different number of symmetry planes")
+        return out
+
+    ADOPTED_WARNING = ("You confirmed that the setup matches this case (the study was run by an older version of the workbench, "
+                       "which kept no record of it). If the setup was changed since the run, these numbers are worked out with "
+                       "today's settings, not the ones the run used.")
+
+    def _adopted_warning(self, summary) -> None:
+        """Keep the confirmation visible with the results of a study whose setup was adopted (never silent)."""
+        if self.data.get("case_setup_adopted") and isinstance(summary, dict):
+            w = summary.setdefault("warnings", [])
+            if self.ADOPTED_WARNING not in w:
+                w.append(self.ADOPTED_WARNING)
+
+    def adopt_current_setup(self) -> dict:
+        """The user confirms that the current setup is what the case folder was made with (for a study run by a version that
+        kept no record of it): the record is made from the current setup and the old run can be carried on again. The case on
+        disk stays what it is - a resume still runs that case - so a wrong confirmation cannot damage it; the results would
+        only be labelled with settings the case was not made with. The few things the case folder does tell are checked."""
+        if self.busy():
+            raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
+        if not (self.case_dir / "simwb_case.json").exists():
+            raise ValueError("There is no OpenFOAM case in this study yet: nothing to match")
+        if self.data.get("case_setup") is not None:
+            raise ValueError("This study already knows what its case was made from: change the setup back to match it, or run "
+                             "the simulation again")
+        meta = json.loads((self.case_dir / "simwb_case.json").read_text())
+        s = self.data["settings"]
+        bad = self.case_mismatches(meta)
+        if bad:
+            raise ValueError("The setup does not match the case folder, so it cannot be used for it: " + "; ".join(bad)
+                             + ". Change the setup back, or run the simulation again")
+        self.data["case_setup"] = setup_snapshot(self.data)
+        self.data["case_run"] = {k: s.get(k) for k in ("n_frames", "frame_deg")}
+        self.data["case_setup_adopted"] = {"at": _now()}
+        sv = self.data["solve"]
+        self._adopted_warning(sv.get("summary"))
+        sv.pop("setup_changed", None)
+        if sv.get("status") == "stale":
+            sv["status"] = sv.pop("stale_from", None) or ("done" if sv.get("summary") else "interrupted")
+        self.data.pop("edited_during_run", None)
+        self.save()
+        return self.state()
+
     def mark_stale(self, what=("mesh", "solve")):
         if self.busy():
             self.data["edited_during_run"] = True  # the running job's results will not match the setup
@@ -612,10 +865,21 @@ class Project:
                 self.data[k]["stale"] = True
         if "mesh" in what and self.data["mesh"].get("status") == "ready":
             self.data["mesh"]["status"] = "stale"
-        if "solve" in what and self.data["solve"].get("status") in ("done",):
-            self.data["solve"]["status"] = "stale"
-        elif "solve" in what and self.data["solve"].get("status") in ("interrupted", "failed"):
-            self.data["solve"]["setup_changed"] = True
+        if "solve" not in what:
+            return
+        sv = self.data["solve"]
+        ch = self.setup_changes()
+        if ch == []:  # back to what the case was made from: the old run is valid again
+            sv.pop("setup_changed", None)
+            if sv.get("status") == "stale" and sv.get("stale_from"):
+                sv["status"] = sv["stale_from"]
+            sv.pop("stale_from", None)
+            self.data.pop("edited_during_run", None)
+        elif sv.get("status") in ("done",):
+            sv["status"] = "stale"
+            sv["stale_from"] = "done"
+        elif sv.get("status") in ("interrupted", "failed"):
+            sv["setup_changed"] = True
 
     def state(self, include_faces=False) -> dict:
         d = dict(self.data)
@@ -630,7 +894,12 @@ class Project:
             d["flow_dir"] = self._flow_dir().tolist()  # free-stream direction (drawn on the air volume)
             d["hex_unsupported"] = self.hex_unsupported()  # why the hex-dominant mesh cannot be used (None = it can)
         d["edits"] = self.cad_edits()
+        d["patches"] = self.patches()
+        d["keep_shapes"] = self.keep_shapes()
         d["checks"] = self.check()
+        if d["solve"].get("status") in ("stale", "interrupted", "failed", "done") and self.data.get("case_setup"):
+            d["setup_changes"] = self.setup_changes()  # what differs from the case on disk (empty: nothing)
+        d["solve_lock"] = self.lock_state()
         jobs = {}
         for kind in ("prepare", "mesh", "solve", "check"):
             j = JOBS.latest(self.id, kind)
@@ -648,7 +917,7 @@ class Project:
             "id": b["id"], "name": cfg.get("name") or b["name"], "role": b["role"],
             "material": mat, "material_label": (materials.SOLIDS.get(mat) or {}).get("label"),
             "material_is_default": bool(cfg.get("material_is_default")),
-            "heat_W": cfg.get("heat_W", 0.0), "volume_cm3": b["volume"] * 1e6, "bbox": b["bbox"],
+            "heat_W": cfg.get("heat_W", 0.0), "optimise": cfg.get("optimise", "yes"), "volume_cm3": b["volume"] * 1e6, "bbox": b["bbox"],
             "centroid": b["centroid"],
         }
 
@@ -662,7 +931,7 @@ class Project:
             for b in s["body_list"]:
                 bb = b["bbox"]
                 size = [round((bb[i + 3] - bb[i]) * 1000, 1) for i in range(3)]
-                extra = (f" material={b['material']}" + (f" heat={b['heat_W']} W" if self.spec["body_params"] else "")
+                extra = (f" material={b['material']}" + (f" heat={b['heat_W']} W" if any(q["key"] == "heat_W" for q in self.spec["body_params"]) else "")
                          if b["role"] == "solid" else "")
                 lines.append(f"  - id {b['id']} '{b['name']}' role={b['role']} size(mm)={size}{extra}")
         if self.study == "external_aero" and self.parts():  # (a flow study's bodies are the air; the solids are its parts)
@@ -672,6 +941,11 @@ class Project:
         lines.append(f"Faces: {len(self.faces())} (use find_faces to locate them)")
         for e in self.cad_edits():
             lines.append(f"CAD edit {e['index']}: {e['text']}")
+        for pt_ in self.patches():
+            lines.append(f"Face patch '{pt_['name']}' ({pt_['shape']}) on {pt_['on']}: face(s) {pt_['faces'] or 'not found'}, {pt_['area_mm2']:g} mm2"
+                         + (" (cut to the face)" if pt_["clipped"] else ""))
+        for ks in self.keep_shapes():
+            lines.append(f"Keep shape '{ks['name']}': {'the material inside it stays' if ks['mode'] == 'solid' else 'no material goes inside it'} ({ks['volume_cm3']:g} cm3, from {ks['source']})")
         for pl in self.data.get("symmetry") or []:
             n = np.asarray(pl["normal"], float)
             a = int(np.argmax(np.abs(n)))
@@ -691,6 +965,20 @@ class Project:
         lines.append(f"Mesh: {m.get('status')} preset={m.get('preset')} "
                      f"cells={m.get('stats', {}).get('cells')}")
         lines.append(f"Solve: {self.data['solve'].get('status')}")
+        bm = self.data.get("benchmark")
+        if bm:
+            from . import benchmark_examples
+
+            lines.append(f"Literature benchmark example '{bm.get('title')}': {bm['problem']} Source: {bm['reference']} How close the benchmark got: {bm['accuracy']}")
+            for e in bm["expected"]:
+                lines.append(f"  published: {e['label']} = {e.get('value')} {e.get('unit', '')}".rstrip())
+            try:
+                cmp_ = benchmark_examples.compare(self)
+            except Exception:  # noqa: BLE001  (no finished result yet)
+                cmp_ = None
+            for r in (cmp_ or {}).get("rows", []):
+                lines.append(f"  this run: {r['label']} = {r['measured']:.5g} {r['unit']} against {r['literature']} ({r['error_pct']:+.2f} %)" if r.get("error_pct") is not None
+                             else f"  this run: {r['label']} = {r['measured']:.5g} {r['unit']}")
         chk = [f"[{c['level']}] {c['message']}" for c in s["checks"] if c["level"] != "ok"]
         if chk:
             lines.append("Open issues:\n  " + "\n  ".join(chk))
@@ -724,12 +1012,14 @@ class Project:
                 if k in self.data["settings"] and not self.data["settings"][k]:
                     self.data["settings"][k] = v
         self.data["geometry"]["pending"] = {"original_name": original_name or src.name, "scale": scale, "format": fmt}
+        pre = None
         if src.parent.resolve() == EXAMPLES.resolve():
             self.data["geometry"]["pending"]["example"] = src.name  # (the example's own materials: studies.EXAMPLE_MATERIALS)
+            pre = examplesetup.pre_import(self, src.name)       # (the air volume and the mirror planes of an example with a full setup)
         if self.data["geometry"].get("status") in (None, "none", "error"):
             self.data["geometry"]["status"] = "importing"
         self.save()
-        return self.prepare_geometry(new_file=True)
+        return self.prepare_geometry(new_file=True, **(pre or {}))
 
     GEOMETRY_FILES = ("domain.brep", "faces.json", "bodies.json", "domain_info.json", "discrete.json", "edges.json")
 
@@ -776,7 +1066,10 @@ class Project:
             cur.insert(at(index, True) if index is not None else len(cur), cad_edit.validate(op or {}))
         elif action == "update":
             i = at(index)
-            cur[i] = cad_edit.validate({**cur[i], **(op or {}), "op": cur[i]["op"]})
+            old = cur[i]
+            if old["op"] == "face_patch" and (op or {}).get("shape") not in (None, old["shape"]):   # (a new shape: the old shape's numbers go)
+                old = {k: v for k, v in old.items() if k not in ("center", "size", "u", "radius_mm", "points")}
+            cur[i] = cad_edit.validate({**old, **(op or {}), "op": old["op"]})
         elif action == "remove":
             cur.pop(at(index))
         elif action == "clear":
@@ -786,6 +1079,325 @@ class Project:
         else:
             raise ValueError("action must be add, update, remove or clear")
         return self.prepare_geometry(edits=cur)
+
+    # ------------------------------------------------------------------ face patches
+    PATCH_FIELDS = ("name", "body", "at", "normal", "shape", "center", "size", "u", "radius_mm", "points")
+
+    def patches(self) -> list:
+        """The face patches of the geometry, in the order of the edits: [{name, number (of the CAD edit), shape, on (where), faces (the face ids
+        now), area_mm2, drawn_area_mm2, clipped (the drawn shape was cut to the face), found, edit (the edit itself)}]. A patch is a face of its own: a
+        boundary condition goes on it like on any face."""
+        info = {int(q.get("edit") or 0): q for q in (self.data["geometry"].get("info") or {}).get("patches") or []}
+        out = []
+        for i, e in enumerate(self.data["geometry"].get("edits") or []):
+            if e.get("op") != "face_patch":
+                continue
+            q = info.get(i + 1) or {}
+            out.append({"name": e.get("name") or q.get("name") or f"Patch {len(out) + 1}", "number": i + 1, "shape": e["shape"],
+                        "on": q.get("on") or "a face", "faces": list(q.get("faces") or []), "found": bool(q.get("found")),
+                        "area_mm2": round(float(q.get("area") or 0.0) * 1e6, 3), "drawn_area_mm2": round(float(q.get("drawn_area") or 0.0) * 1e6, 3),
+                        "clipped": bool(q.get("clipped")), "body": q.get("body"), "edit": e})
+        return out
+
+    def body_cell_size(self) -> float | None:
+        """The cell size the mesher aims at in the body (m), from the mesh settings: a rough figure (smart sizing of a flow study may choose another)."""
+        info = self.data["geometry"].get("info") or {}
+        if not info.get("ref_length"):
+            return None
+        from .gmsh_worker import PRESETS
+        ms = self.data["mesh"]
+        n_per, _ = PRESETS.get(ms.get("preset", "medium"), PRESETS["medium"])
+        return float(ms.get("size_max") or float(info["ref_length"]) / n_per)
+
+    def patch_size_note(self, name: str, area_m2: float, h: float | None = None) -> str | None:
+        """A warning in plain words when a patch is much smaller than the cells of the mesh: the mesher then makes small cells there and the count can rise a lot."""
+        h = h or self.body_cell_size()
+        side = math.sqrt(max(float(area_m2), 0.0))
+        if not h or side >= 0.5 * h:
+            return None
+        return (f"{name} is small ({side * 1e3:.2g} mm across) next to the mesh cell size ({h * 1e3:.2g} mm). The mesher makes small cells on and round it, and the cell "
+                "count can rise a lot: check the estimate in the Mesh step, or make the patch larger or the mesh coarser.")
+
+    def patch_mesh_notes(self, h: float | None = None) -> list:
+        return [n for n in (self.patch_size_note(q["name"], q["area_mm2"] * 1e-6, h) for q in self.patches() if q["found"]) if n]
+
+    def _patch(self, patch) -> dict:
+        ps = self.patches()
+        if isinstance(patch, int) or str(patch).strip().isdigit():
+            hit = [q for q in ps if q["number"] == int(patch)]
+        else:
+            hit = [q for q in ps if q["name"].lower() == str(patch).strip().lower()]
+        if not hit:
+            raise ValueError(f"There is no patch '{patch}'. Patches: " + (", ".join(q["name"] for q in ps) or "none yet"))
+        return hit[0]
+
+    def add_patch(self, shape: str, at, normal, center=None, size=None, u=None, radius_mm=None, points=None, name: str | None = None,
+                  body: str | None = None) -> Job:
+        """Draw a rectangle, circle or polygon on a flat face: the shape becomes a face of its own and the rest of the face stays a face. at: a
+        point on the face (mm); normal: the direction of the face; the shape is given in model coordinates (mm) in the plane of the face:
+        rectangle (center, size [width, height], u: the direction of the width), circle (center, radius_mm), polygon (points). Part of the shape
+        beyond the face is cut off. A job: the geometry is rebuilt; the patch is kept only if it can be made."""
+        names = {q["name"].lower() for q in self.patches()}
+        if name is None or not str(name).strip():
+            k = 1
+            while f"patch {k}" in names:
+                k += 1
+            name = f"Patch {k}"
+        elif str(name).strip().lower() in names:
+            raise ValueError(f"A patch named '{name}' exists already: choose another name")
+        op = {"op": "face_patch", "name": str(name).strip(), "shape": shape, "at": at, "normal": normal, "center": center, "size": size, "u": u,
+              "radius_mm": radius_mm, "points": points, "body": body}
+        return self.edit_geometry("add", op={k: v for k, v in op.items() if v is not None})
+
+    def update_patch(self, patch, **changes) -> Job:
+        """Move, resize, turn or rename a patch (the same fields as add_patch). To change the shape, give the new shape's own fields."""
+        q = self._patch(patch)
+        bad = set(changes) - set(self.PATCH_FIELDS)
+        if bad:
+            raise ValueError(f"A patch has no {', '.join(sorted(bad))}. Fields: {', '.join(self.PATCH_FIELDS)}")
+        new = {k: v for k, v in changes.items() if v is not None}
+        if "name" in new and str(new["name"]).strip().lower() != q["name"].lower() and \
+                str(new["name"]).strip().lower() in {x["name"].lower() for x in self.patches()}:
+            raise ValueError(f"A patch named '{new['name']}' exists already: choose another name")
+        if new.get("shape") and new["shape"] != q["shape"]:
+            base = {k: v for k, v in q["edit"].items() if k not in ("center", "size", "u", "radius_mm", "points")}
+        else:
+            base = dict(q["edit"])
+        return self.edit_geometry("update", op={**base, **new}, index=q["number"])
+
+    def rename_patch(self, patch, new_name: str) -> dict:
+        """Give a patch another name. Only the name changes: the geometry is not rebuilt and a condition on the patch stays on it."""
+        q = self._patch(patch)
+        new = str(new_name or "").strip()
+        if not new or len(new) > 60:
+            raise ValueError("A patch needs a name of 1 to 60 characters")
+        if new.lower() != q["name"].lower() and new.lower() in {x["name"].lower() for x in self.patches()}:
+            raise ValueError(f"A patch named '{new}' exists already: choose another name")
+        if self.busy():
+            raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
+        old = q["name"]
+        with self._lock:
+            self.data["geometry"]["edits"][q["number"] - 1]["name"] = new
+            for p_ in (self.data["geometry"].get("info") or {}).get("patches") or []:
+                if p_.get("edit") == q["number"]:
+                    p_["name"] = new
+            fs = self.faces()
+            for f in fs:
+                if f.get("patch") == old:
+                    f["patch"] = new
+            (self.geo_dir / "faces.json").write_text(json.dumps(fs))
+            for bc in self.data["bcs"]:
+                for sg in bc.get("signature") or []:
+                    if sg.get("patch") == old:
+                        sg["patch"] = new
+            self.save()
+        return self._patch(new)
+
+    def remove_patch(self, patch) -> Job:
+        """Take a patch away: the face it split is whole again. A condition that was on the patch is lost; one on the rest of the face stays."""
+        q = self._patch(patch)
+        return self.edit_geometry("remove", index=q["number"])
+
+    # ------------------------------------------------------------------ keep shapes (topology optimisation: see simwb/keepshape.py)
+    SHAPE_FIELDS = ("name", "mode", "shift_mm")
+
+    @property
+    def shapes_dir(self):
+        return self.dir / "shapes"
+
+    def _shape_rec(self, shape) -> dict:
+        recs = self.data.get("keep_shapes") or []
+        key = str(shape).strip().lower()
+        hit = [r for r in recs if r["name"].lower() == key or r["id"] == str(shape)]
+        if not hit:
+            raise ValueError(f"There is no keep shape '{shape}'. Shapes: " + (", ".join(r["name"] for r in recs) or "none yet"))
+        return hit[0]
+
+    def _shape_path(self, rec: dict) -> Path:
+        """The file of a keep shape. Its name comes from project.json (a study can be sent by somebody else), so only a plain `<8 hex digits>.npz` in the shapes folder counts."""
+        if not re.fullmatch(r"[0-9a-f]{8}\.npz", str(rec.get("file") or "")):
+            raise ValueError("The file of a shape is not one this program wrote: remove the shape and import it again")
+        return self.shapes_dir / rec["file"]
+
+    def _shape_surface(self, rec: dict):
+        """(vertices in metres where the shape is now, triangles) of a keep shape."""
+        with np.load(self._shape_path(rec)) as z:
+            v, t = z["v"].astype(float), z["t"].astype(np.int64)
+        return keepshape.place(v, rec.get("rot"), rec.get("shift")), t
+
+    def keep_shapes(self) -> list:
+        """The keep shapes: [{id, name, mode ('solid' or 'empty'), source, format, frame, triangles, volume_cm3, bbox_mm [x0, y0, z0, x1, y1, z1] where the shape is, note}]."""
+        out = []
+        for r in self.data.get("keep_shapes") or []:
+            try:
+                v, _ = self._shape_surface(r)
+                bb = [round(x * 1e3, 3) for x in keepshape.bbox(v)]
+            except (OSError, ValueError):
+                bb = None
+            out.append({"id": r["id"], "name": r["name"], "mode": r["mode"], "source": r.get("source"), "format": r.get("format"), "frame": r.get("frame", "view"),
+                        "triangles": r.get("triangles"), "volume_cm3": round(float(r.get("volume_m3") or 0.0) * 1e6, 4), "bbox_mm": bb, "found": bb is not None,
+                        "note": r.get("note")})
+        return out
+
+    def _check_shape_study(self):
+        if self.study != "topology_optimization":
+            raise ValueError("Keep shapes are for the Topology optimisation study: they say what stays solid and what stays empty in the design space")
+        if self.busy():
+            raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
+
+    def _new_shape_name(self, name, stem: str) -> str:
+        names = {r["name"].lower() for r in self.data.get("keep_shapes") or []}
+        if name is None or not str(name).strip():
+            base = " ".join(str(stem).replace("_", " ").split())[:50] or "Shape"
+            k, name = 1, base
+            while name.lower() in names:
+                k += 1
+                name = f"{base} {k}"
+            return name
+        name = " ".join("".join(c if c.isprintable() else " " for c in str(name)).split())
+        if not name or len(name) > 60:
+            raise ValueError("A shape needs a name of 1 to 60 characters")
+        if name.lower() in names:
+            raise ValueError(f"A keep shape named '{name}' exists already: choose another name")
+        return name
+
+    def _store_shape(self, v, t, mode: str, name, stem: str, source: str, fmt: str, frame: str, scale: float, rot=None, shift=None) -> dict:
+        mode = str(mode).strip().lower()
+        if mode not in keepshape.MODES:
+            raise ValueError("mode must be 'solid' (the material inside the shape stays) or 'empty' (no material goes inside it)")
+        name = self._new_shape_name(name, stem)
+        if len(self.data.get("keep_shapes") or []) >= 20:
+            raise ValueError("At most 20 keep shapes: remove one first")
+        info = self.data["geometry"].get("info") or {}
+        note = None
+        if info.get("parts_bbox"):
+            ok, note = keepshape.overlap_note(keepshape.bbox(keepshape.place(v, rot, shift)), info["parts_bbox"], name)
+            if not ok:
+                raise ValueError(note)
+        sid = uuid.uuid4().hex[:8]
+        self.shapes_dir.mkdir(parents=True, exist_ok=True)
+        tmp = self.shapes_dir / f"{sid}.tmp"
+        with open(tmp, "wb") as f:
+            np.savez_compressed(f, v=np.asarray(v, float), t=np.asarray(t, np.int64))
+        os.replace(tmp, self.shapes_dir / f"{sid}.npz")
+        rec = {"id": sid, "name": name, "mode": mode, "file": f"{sid}.npz", "source": source, "format": fmt, "frame": frame, "scale": float(scale),
+               "triangles": int(len(t)), "volume_m3": keepshape.volume(v, t),
+               "rot": None if rot is None else np.asarray(rot, float).tolist(), "shift": None if shift is None else np.asarray(shift, float).tolist(), "note": note}
+        with self._lock:
+            self.data.setdefault("keep_shapes", []).append(rec)
+            self.mark_stale(("solve",))
+            self.save()
+        return next(s for s in self.keep_shapes() if s["id"] == sid)
+
+    def add_keep_shape(self, path, mode: str = "solid", name: str | None = None, scale: float = 1.0, frame: str = "model") -> dict:
+        """Put a closed solid from a STEP, STL or OBJ file in the design space. mode 'solid': the material inside it stays; 'empty': no material goes inside it.
+        scale: the units of the file against the model (STL and OBJ are read as millimetres). frame 'model': the file is in the same coordinates as the CAD file of the model,
+        so it is turned and moved with the model (a part exported from the same assembly lines up); 'view': it is where it should be in the 3D view."""
+        self._check_shape_study()
+        if self.data["geometry"].get("status") != "ready":
+            raise ValueError("Import the geometry first: a shape goes in the design space")
+        if frame not in keepshape.FRAMES:
+            raise ValueError("frame must be 'model' or 'view'")
+        p = Path(str(path))
+        try:
+            scale = float(scale)
+        except (TypeError, ValueError):
+            raise ValueError("Scale must be a number (for example 0.001 for micrometres, 25.4 for inches)") from None
+        try:
+            v, t = keepshape.read_surface(p, studies.finite(scale, "Scale"))
+        except keepshape.ShapeError as e:
+            raise ValueError(str(e)) from None
+        rot = shift = None
+        if frame == "model":
+            g = self.data["geometry"]
+            rot = g.get("rotation") or None
+            shift = g.get("translation") or None
+        return self._store_shape(v, t, mode, name, p.stem, p.name, keepshape.FORMATS[p.suffix.lower()], frame, scale, rot, shift)
+
+    def add_keep_surface(self, v, t, mode: str = "solid", name: str | None = None, source: str = "a result", stem: str = "Shape from a run") -> dict:
+        """A shape made here (the optimised shape of a run): vertices in metres where they are in the 3D view, outward triangles."""
+        self._check_shape_study()
+        try:
+            keepshape.check_closed(v, t, "The shape")
+        except keepshape.ShapeError as e:
+            raise ValueError(str(e)) from None
+        return self._store_shape(v, t, mode, name, stem, source, "surface", "view", 1.0)
+
+    def update_keep_shape(self, shape, mode: str | None = None, name: str | None = None, shift_mm=None) -> dict:
+        """Change what a shape does (mode), rename it, or move it by shift_mm = [dx, dy, dz] (millimetres, in the axes of the 3D view)."""
+        self._check_shape_study()
+        r = self._shape_rec(shape)
+        with self._lock:
+            if mode is not None:
+                if str(mode).strip().lower() not in keepshape.MODES:
+                    raise ValueError("mode must be 'solid' or 'empty'")
+                r["mode"] = str(mode).strip().lower()
+            if name is not None and str(name).strip() and str(name).strip() != r["name"]:
+                new = " ".join("".join(c if c.isprintable() else " " for c in str(name)).split())
+                if not new or len(new) > 60:
+                    raise ValueError("A shape needs a name of 1 to 60 characters")
+                if new.lower() in {x["name"].lower() for x in self.data["keep_shapes"] if x is not r}:
+                    raise ValueError(f"A keep shape named '{new}' exists already: choose another name")
+                r["name"] = new
+            if shift_mm is not None:
+                d = np.asarray([studies.finite(x, "Shift") for x in shift_mm], float)
+                if d.shape != (3,):
+                    raise ValueError("The shift must be [dx, dy, dz]")
+                if float(np.abs(d).max()) > 1e5:
+                    raise ValueError("A shape cannot be moved more than 100 m at once")
+                r["shift"] = (np.asarray(r.get("shift") or np.zeros(3), float) + d * 1e-3).tolist()
+                info = self.data["geometry"].get("info") or {}
+                if info.get("parts_bbox"):
+                    v, _ = self._shape_surface(r)
+                    r["note"] = keepshape.overlap_note(keepshape.bbox(v), info["parts_bbox"], r["name"])[1]
+            self.mark_stale(("solve",))
+            self.save()
+        return next(s for s in self.keep_shapes() if s["id"] == r["id"])
+
+    def remove_keep_shape(self, shape) -> None:
+        """Take a shape away (its file too)."""
+        self._check_shape_study()
+        r = self._shape_rec(shape)
+        with self._lock:
+            self.data["keep_shapes"] = [x for x in self.data["keep_shapes"] if x is not r]
+            if not self.data["keep_shapes"]:
+                self.data.pop("keep_shapes")
+            try:
+                self._shape_path(r).unlink(missing_ok=True)
+            except ValueError:                                         # (a name that is not one of ours: nothing is deleted)
+                pass
+            self.mark_stale(("solve",))
+            self.save()
+
+    def topopt_shape_surface(self, threshold: float = 0.5, smooth: bool = True):
+        """(vertices in metres, outward triangles) of the optimised shape above a density threshold; the faces the optimiser made are smoothed when smooth is set."""
+        from .topopt import view as tview
+        sv = self.data["solve"]
+        if self.study != "topology_optimization" or not (sv.get("status") == "done" or (sv.get("status") == "stale" and sv.get("stale_from") == "done")) \
+                or not (self.results_dir / "result.npz").exists():
+            raise ValueError("Find the shape first (Solve): there is no shape yet")
+        rs = self.results()
+        keep = rs.fields["Density"][1] >= float(threshold)
+        if not keep.any():
+            raise ValueError("Nothing is above that threshold: lower it")
+        return tview.shape_surface(tview.subset(rs, keep), rs, smooth=smooth)
+
+    def _topopt_shapes(self, m: dict, log=None) -> list:
+        """The keep shapes as the optimiser takes them: [{name, mode, mask}], mask = the elements of the mesh whose centre is inside the shape."""
+        recs = self.data.get("keep_shapes") or []
+        if not recs:
+            return []
+        centres = np.asarray(m["nodes"], float)[np.asarray(m["tets"], np.int64)].mean(axis=1)
+        out = []
+        for r in recs:
+            if log:
+                log(f"Placing the shape '{r['name']}' in the mesh")
+            try:
+                v, t = self._shape_surface(r)
+            except (OSError, ValueError):
+                raise ValueError(f"The file of the shape '{r['name']}' is missing. Remove the shape and import it again.") from None
+            out.append({"name": r["name"], "mode": r["mode"], "mask": keepshape.inside(centres, v, t)})
+        return out
 
     def find_edges(self, body=None, near=None, radius_mm=None, parallel=None, length_mm=None, edge_type=None,
                    in_box=None, limit=60) -> dict:
@@ -1133,6 +1745,12 @@ class Project:
             keep.append(dict(z, center=pt(z["center"]), axis=ax))
         if "moving_zones" in self.data:
             self.data["moving_zones"] = keep
+        regs = (self.data.get("mesh") or {}).get("regions")
+        if regs:  # (refinement regions are placed relative to the model: they turn and move with it)
+            self.data["mesh"]["regions"] = [region_tools.transformed(r, D, t) for r in regs]
+        for sh in self.data.get("keep_shapes") or []:  # (keep shapes are placed in space with the parts: x' = D (R x + s) + t)
+            sh["rot"] = (D @ np.asarray(sh.get("rot") or np.eye(3), float)).tolist()
+            sh["shift"] = (D @ np.asarray(sh.get("shift") or np.zeros(3), float) + t).tolist()
 
     def prepare_geometry(self, new_file: bool = False, turn=None, rotation=False, symmetry=None, turn_t=None,
                          translation=False, snap_zones: bool = False, edits=None) -> Job:
@@ -1266,16 +1884,34 @@ class Project:
                         self.data.setdefault("notes", []).append(msg)
                 self._remap_after_geometry(old_faces, old_bodies, allow_cut=turn is None, old_planes=old_planes)
                 if edits != old_edits:
+                    for pt_ in info.get("patches") or []:
+                        if pt_.get("clipped") and not any(e.get("name") == pt_["name"] and e in old_edits for e in edits if e.get("op") == "face_patch"):
+                            self.data.setdefault("notes", []).append(
+                                f"{pt_['name']} reaches over the edge of the face: it was cut to the face "
+                                f"({100 * pt_['area'] / max(pt_['drawn_area'], 1e-30):.0f} % of the drawn shape is on the face).")
+                    for pt_ in info.get("patches") or []:
+                        if not any(e.get("name") == pt_["name"] and e in old_edits for e in edits if e.get("op") == "face_patch"):
+                            small = self.patch_size_note(pt_["name"], pt_["area"])
+                            if small:
+                                self.data.setdefault("notes", []).append(small)
                     gone = sum(len(b.get("lost") or []) for b in self.data["bcs"] if not b.get("plane_id"))
                     emptied = [b["name"] for b in self.data["bcs"] if not b.get("plane_id") and not b["faces"]]
                     if gone or emptied:
+                        what = ([f"{gone} face{'s' if gone != 1 else ''} of a condition {'are' if gone != 1 else 'is'} gone"] if gone else []) + \
+                               ([f"no faces are left on: {', '.join(emptied)}"] if emptied else [])
                         self.data.setdefault("notes", []).append(
-                            f"The CAD edit changed faces that had boundary conditions ({gone} face(s) gone"
-                            + (f"; no faces left on: {', '.join(emptied)}" if emptied else "")
-                            + "): check them, assign the new faces (find_faces) or undo the edit.")
+                            f"The CAD edit changed faces that had boundary conditions ({'; '.join(what)}): check them, assign the new faces (find_faces) or undo the edit.")
                 self.data["mesh"]["status"] = "none" if self.data["mesh"].get("status") == "none" else "stale"
                 self.data["solve"]["status"] = "none"
                 self._results = None
+                example = (pending or {}).get("example")
+                if example and examplesetup.preset(example):          # an example with a full setup: materials, conditions, settings, mesh settings
+                    self._setting_up_example = True
+                    try:
+                        examplesetup.apply_after_import(self, example)
+                    finally:
+                        self._setting_up_example = False
+                    self.data["solve"]["status"] = "none"
                 self.save()
             return info
 
@@ -1302,6 +1938,44 @@ class Project:
             return dict(of, centroid=(R @ np.asarray(of["centroid"], float) + t).tolist(),
                         normal=(R @ np.asarray(of["normal"], float)).tolist(),
                         bbox=[*corners.min(0).tolist(), *corners.max(0).tolist()])
+
+        new_patches = {f["patch"]: f["id"] for f in new_faces if f.get("patch")}
+
+        def split_pieces(of):
+            """The faces a face_patch split this face into: the faces that lie in its plane inside its box and together (with the
+            patches) have exactly its area. Returns the ids of the pieces that are not patches (a condition on the whole face stays on them)."""
+            if not new_patches or not of.get("bbox") or not of.get("normal") or not of.get("flat", "Plane" in str(of.get("surface_type", ""))):
+                return []
+            n0 = np.asarray(of["normal"], float)
+            if np.linalg.norm(n0) < 1e-9:
+                return []
+            n0 = n0 / np.linalg.norm(n0)
+            tol = max(1e-4 * L, 1e-6)
+            inside = lambda pt, bb: all(bb[k] - tol <= pt[k] <= bb[k + 3] + tol for k in range(3))  # noqa: E731
+            cands = []
+            for nf in new_faces:
+                n1 = np.asarray(nf.get("normal") or [0, 0, 0], float)
+                if (np.linalg.norm(n1) < 1e-9 or not nf.get("flat", nf.get("surface_type") == of.get("surface_type"))
+                        or abs(float(n1 @ n0)) / np.linalg.norm(n1) < 0.999 or nf.get("interface")
+                        or abs(float((np.asarray(nf["centroid"]) - np.asarray(of["centroid"])) @ n0)) > tol
+                        or not inside(nf["centroid"], of["bbox"])):
+                    continue
+                cands.append(nf)
+            if len(cands) < 2 or not any(c.get("patch") for c in cands):
+                return []
+            if abs(sum(c["area"] for c in cands) - of["area"]) > 1e-3 * of["area"] + 1e-12:
+                return []
+            return [c["id"] for c in cands if not c.get("patch")]
+
+        def match_all(of):
+            """The new faces that stand for an old face: the face of the same patch; the pieces a patch left of it; or what match() finds."""
+            if of.get("patch"):               # a patch keeps its condition when it is moved, resized or edited; a removed patch loses it
+                return [new_patches[of["patch"]]] if of["patch"] in new_patches else []
+            pieces = split_pieces(of)
+            if pieces:
+                return pieces
+            m = match(of)
+            return [] if m is None else [m]
 
         def match(of):
             m = exact(of)
@@ -1345,10 +2019,10 @@ class Project:
             # faces that were lost earlier (cut away by a symmetry plane) come back when the geometry does
             new, lost = [], []
             for sg in sigs + (bc.get("lost") or []):
-                m = match(sg)
-                if m is not None:
-                    new.append(m)
-                elif sg.get("bbox") and sg.get("normal"):
+                m = match_all(sg)
+                if m:
+                    new.extend(m)
+                elif sg.get("bbox") and sg.get("normal") and not sg.get("patch"):
                     lost.append({k: sg[k] for k in ("centroid", "area", "normal", "bbox", "surface_type") if k in sg})
             bc["faces"] = sorted(set(new))
             bc["signature"] = [self._sig(f) for f in bc["faces"]]
@@ -1364,7 +2038,7 @@ class Project:
                 new = [f["id"] for f in new_faces if f.get("part") == r["part"]
                        and f["kind"] not in ("farfield", "enclosure")]
             else:
-                new = [m for m in (match(old_faces[f]) for f in r["faces"] if f in old_faces) if m is not None]
+                new = [m for f in r["faces"] if f in old_faces for m in match_all(old_faces[f])]
             if new:
                 kept.append(dict(r, faces=sorted(set(new))))
             else:
@@ -1610,7 +2284,7 @@ class Project:
 
     def _sig(self, fid):
         f = self.face_map()[fid]
-        return {"centroid": f["centroid"], "area": f["area"]}
+        return {"centroid": f["centroid"], "area": f["area"], **({"patch": f["patch"]} if f.get("patch") else {})}
 
     def set_domain(self, **kw) -> Job:
         clean = {}
@@ -1683,6 +2357,11 @@ class Project:
         for k in [k for k, v in d.items() if v is None]:
             d.pop(k)
         info = self.data["geometry"].get("info") or {}
+        src = info.get("source_bodies") or []
+        if clean.get("enclosure_mode") == "body" and d.get("enclosure_body") is None and len(src) > 1:
+            # "A body of the file is the air" with no body named yet: take the largest one. Left unnamed, the builder falls back to an air box whenever no body encloses the
+            # others (an air layer between two plates), the choice goes back by itself and the box that names the body never appears.
+            d["enclosure_body"] = max(range(len(src)), key=lambda i: src[i].get("volume") or 0.0)
         auto = self.study == "external_aero" or (self.study == "cht_enclosure" and d.get("enclosure_mode") == "auto_box")
         if auto and info.get("parts_bbox") and d.get("size"):  # check now, not in the background job
             from . import domain as air
@@ -1790,6 +2469,7 @@ class Project:
     # ------------------------------------------------------------------ setup
     def set_study(self, study: str):
         studies.study(study)
+        studies.require_available(study)
         if study == self.study:
             return
         if self.busy():  # refuse BEFORE changing anything: a running job reads these settings
@@ -1822,7 +2502,7 @@ class Project:
                     raise ValueError(f"{p['label']} must be ≤ {p['max']}")
                 if p.get("unit") == "°C" and v <= -273.15:
                     raise ValueError(f"{p['label']} must be above absolute zero")
-                if k in ("iterations", "n_procs", "n_modes", "n_frames"):
+                if k in ("iterations", "n_procs", "n_modes", "n_frames", "max_iterations", "keep_layers"):
                     if v != int(v):
                         raise ValueError(f"{p['label']} must be a whole number")
                     v = int(v)
@@ -1841,7 +2521,7 @@ class Project:
         self.save()
 
     def set_body(self, body_id: int, material: str | None = None, heat_W: float | None = None,
-                 name: str | None = None):
+                 name: str | None = None, optimise: str | None = None):
         b = next((b for b in self.bodies() if b["id"] == int(body_id)), None)
         if b is None:
             raise ValueError(f"No body with id {body_id}")
@@ -1859,6 +2539,10 @@ class Project:
             cfg["heat_W"] = q
         if name:
             cfg["name"] = name
+        if optimise is not None:
+            if optimise not in ("yes", "keep solid"):
+                raise ValueError("A part is either in the design space ('yes') or kept solid ('keep solid')")
+            cfg["optimise"] = optimise
         self.mark_stale(("solve",))
         self.save()
         return self._body_view(b)
@@ -1993,6 +2677,10 @@ class Project:
             cs = None if cs in (None, "", 0) else studies.finite(cs, f"{nm} cell size")
             if cs is not None and not 0 < cs < R:
                 raise ValueError(f"{nm}: the cell size inside the zone must be > 0 and smaller than its radius")
+            rmin, lmin, why = zone_tools.min_sizes({"cell_size": cs}, zone_tools.model_size(self.data["geometry"].get("info")), hard=True)
+            if R < rmin * (1 - 1e-9) or Lz < lmin * (1 - 1e-9):        # (a zone of 1 mm cannot hold a part: the mesh cannot resolve it)
+                raise ValueError(f"{nm}: the zone is too small: its radius must be at least {rmin * 1000:.3g} mm and its length at least {lmin * 1000:.3g} mm "
+                                 f"({why}); a smaller zone cannot hold a part and the mesh cannot resolve it")
             clean.append({"name": nm, "center": c, "axis": z["axis"], "radius": R, "length": Lz, "rpm": rpm,
                           "method": z.get("method", "mrf"), "cell_size": cs})
         if len({z["name"] for z in clean}) != len(clean):
@@ -2063,6 +2751,84 @@ class Project:
         z["radius"] = rmax / (1 - 1.2 * math.pi / N)
         z["length"] = float(ax.max() - ax.min()) + 2 * 0.6 * 2 * math.pi * z["radius"] / N
         return z
+
+    # ------------------------------------------------------------------ from a steady MRF run to a transient sliding-mesh run
+    def sliding_from_mrf_problem(self) -> str | None:
+        """None when this study's finished steady MRF run can be carried on as a transient sliding-mesh run, else the reason (short, plain)."""
+        s = self.data["settings"]
+        zs = [z for z in self.data.get("moving_zones") or [] if z.get("rpm")]
+        if self.study != "external_aero":
+            return "Only external aerodynamics studies have rotating zones with a sliding mesh."
+        if not any(z.get("method", "mrf") == "mrf" for z in zs):
+            return "This study has no MRF zone to turn into a sliding mesh."
+        if s.get("analysis", "steady") != "steady":
+            return "This is already a transient run."
+        sv = self.data["solve"]
+        if sv.get("status") != "done":
+            return "Run the steady MRF simulation first."
+        if not ((sv.get("summary") or {}).get("convergence") or {}).get("converged", False):
+            return "The MRF run has not settled yet: continue it until it converges, then start the sliding-mesh run from it."
+        if not (self.case_dir / "simwb_case.json").exists():
+            return "The solver case of the MRF run is not in the study folder."
+        return None
+
+    def sliding_from_mrf(self, name: str | None = None) -> "Project":
+        """A new study for the transient sliding-mesh run that follows this converged steady MRF run: the same parts, mesh and setup (the mesh is
+        kept: MRF and sliding zones are meshed the same way), the MRF zones switched to sliding, Analysis transient and an end time of two
+        revolutions (the start from the MRF solution replaces the start-up turns). This study is not changed. Run the new study with
+        init_from=<this study's id> (the Solve step offers it)."""
+        why = self.sliding_from_mrf_problem()
+        if why:
+            raise ValueError(why)
+        new = duplicate_project(self.id, name or f"{self.data['name']} (sliding mesh)")
+        zones = [dict(z, method="sliding") if z.get("method", "mrf") == "mrf" else dict(z) for z in self.data.get("moving_zones") or []]
+        new.set_moving_zones(zones)
+        revs = [60.0 / abs(z["rpm"]) for z in zones if z.get("rpm")]
+        t = 2.0 * max(revs)
+        end = float(f"{t:.2g}")
+        new.set_settings(analysis="transient", end_time=end if end >= t else float(f"{t * 1.05:.2g}"))
+        new.save()
+        return new
+
+    def time_step_advice(self) -> dict | None:
+        """A transient run (heat, cooling, external flow): the time step the workbench suggests, the step the run will use, the steps it takes, and
+        how often it saves. {dt (suggested, s, None when unknown), why, cur (the typed step, 0 = automatic), used (s), steps, frames, every (steps between
+        saved results), auto, same, many}. None when the study has no time step or is steady. A flow run with an automatic step adjusts it as it goes,
+        so its steps are a guess."""
+        s = self.data["settings"]
+        if self.study not in ("heat_conduction", "cht_enclosure", "external_aero") or s.get("analysis") != "transient":
+            return None
+        end = float(s.get("end_time") or 0)
+        if end <= 0:
+            return None
+        cur = float(s.get("time_step") or 0)
+        dt, why = None, ""
+        if self.study == "heat_conduction":
+            dt, why = end / 200.0, "end time / 200"
+        else:
+            sl = [z for z in self.data.get("moving_zones") or [] if z.get("method") == "sliding" and z.get("rpm")]
+            if sl:
+                w = max(abs(z["rpm"]) for z in sl) * math.pi / 30
+                dt, why = math.radians(0.5) / w, "0.5° of turn of the fastest zone in a step"
+            else:
+                h = ((self.data["mesh"].get("stats") or {}).get("sizes") or {}).get("near_wall")
+                inl = next((b.get("params", {}).get("velocity") for b in self.data["bcs"] if b.get("type") == "velocity_inlet"), None)
+                U = float(s.get("speed") or 0) if self.study == "external_aero" else float(inl or 0)
+                L = float(((self.data["geometry"].get("info") or {}).get("ref_length")) or 0)
+                if h and U > 0:
+                    dt, why = float(h) / U, "the flow crosses one wall cell (wall cell size / flow speed, Courant number 1)"
+                elif L > 0 and U > 0:                                              # (no mesh yet: the solver's own first step)
+                    dt, why = 0.5 * (L / (400 if self.study == "external_aero" else 300)) / U, "the solver's first step (reference length / flow speed), until there is a mesh"
+        if dt is not None:
+            dt = float(f"{dt:.2g}")
+        used = cur or dt
+        steps = end / used if used else None
+        frames = max(2, int(s.get("n_frames") or 21))
+        every = timeplan.every_from_frames(steps, frames) if steps else None
+        many = bool(steps and steps > (20000 if self.study == "heat_conduction" else 200000))
+        return {"dt": dt, "why": why, "cur": cur, "used": used, "steps": steps, "frames": frames, "every": every, "auto": cur <= 0,
+                "same": bool(dt and cur and abs(cur - dt) <= 0.02 * dt), "many": many, "end": end,
+                "cells": int((self.data["mesh"].get("stats") or {}).get("cells") or 0)}
 
     def end_time_advice(self) -> dict | None:
         """A suggested end time of a transient external flow with sliding-mesh zones: the longest of 5 revolutions of the
@@ -2351,7 +3117,7 @@ class Project:
         return [{"id": f["id"], "kind": f.get("kind"), "part": f.get("part"), "type": f.get("surface_type"),
                  "area_mm2": round(f["area"] * 1e6, 2), "centroid_mm": [round(c * 1000, 2) for c in f["centroid"]],
                  "normal": [round(x, 3) for x in f["normal"]], "bodies": f["volumes"],
-                 "bc": assigned.get(f["id"])} for f in fs]
+                 "bc": assigned.get(f["id"]), **({"patch": f["patch"]} if f.get("patch") else {})} for f in fs]
 
     # ------------------------------------------------------------------ checks
     def rename(self, name):
@@ -2410,11 +3176,8 @@ class Project:
                 tiny[f.get("part") or "part"] = tiny.get(f.get("part") or "part", 0) + 1
         for part, n in tiny.items():
             if n >= 30:
-                warn(f"{part} has {n} very small faces (under {(2e-3 * L) ** 2 * 1e6:.2g} mm²) - usually embossed "
-                     "text, logos or a model converted from a mesh. The mesher cannot follow them and may fail with "
-                     "'surfaces intersect'. Suppress the text/logo features in CAD (they do not change the flow) "
-                     f"and import again, or try a defeature size of about {2e-3 * L * 1e3:.2g} mm (Mesh step, "
-                     "Advanced: merges them into the face they sit on).", "geometry")
+                warn(f"{part} has {n} very small faces (under {(2e-3 * L) ** 2 * 1e6:.2g} mm²), for example text or logos. The mesher may fail. Remove them in CAD, "
+                     f"or use a defeature size of about {2e-3 * L * 1e3:.2g} mm (Mesh, Advanced).", "geometry")
         st = self.study
         solids = [b for b in self.bodies() if b["role"] == "solid"]
         for b in solids:
@@ -2423,11 +3186,10 @@ class Project:
             if not cfg.get("material"):
                 err(f"Body '{nm}' needs a material", "setup")
             elif cfg.get("material_is_default"):
-                warn(f"Body '{nm}' uses the default material (aluminium 6061) - confirm or change it", "setup")
+                warn(f"Body '{nm}' uses the default material (aluminium 6061). Confirm or change it.", "setup")
         planes = self.data.get("symmetry") or []
         if planes:
-            ok(f"Symmetry: {len(planes)} plane(s): this is the kept {'half' if len(planes) == 1 else 'part'} of the "
-               "model; the results can show the mirrored rest", "setup")
+            ok(f"Symmetry: {len(planes)} plane(s). The model is the kept {'half' if len(planes) == 1 else 'part'}; the results can show the rest.", "setup")
             g = studies.AXES.get(self.data["settings"].get("gravity", ""))
             fd = self._flow_dir() if self.study == "external_aero" else (
                 studies.AXES.get(self.data.get("domain", {}).get("flow_axis", ""))
@@ -2438,9 +3200,8 @@ class Project:
                 err(msg, "setup")
             for msg in self._symmetry_grazing(planes):
                 warn(msg, "setup")
-            if self.study in ("static_structural", "heat_conduction", "cht_enclosure"):
-                warn("Symmetry: loads and heat sources you enter act on the kept half only - enter the share that "
-                     "belongs to it (half of a total that is shared between two halves).", "setup")
+            if self.study in ("static_structural", "topology_optimization", "heat_conduction", "cht_enclosure"):
+                warn("Symmetry: loads and heat sources act on the kept part only. Enter the share that belongs to it.", "setup")
         types = [b["type"] for b in self.data["bcs"] if b["faces"]]
         for b in self.data["bcs"]:
             if not b["faces"]:
@@ -2452,20 +3213,23 @@ class Project:
                     and (float(b["params"].get("h") or 0) > 0 or float(b["params"].get("emissivity") or 0) > 0)))]
             transient = self.data["settings"].get("analysis") == "transient"
             if not sinks and not transient:
-                err("Add a fixed temperature, or convection with h > 0, on some faces so heat can leave the part",
+                err("Add a fixed temperature, or convection with h > 0, so heat can leave the part.",
                     "setup")
             elif not sinks:
-                warn("No cooling: the parts only heat up (fine for a short transient, e.g. a pulse into a heat "
-                     "sink)", "setup")
+                warn("No cooling: the parts only heat up (fine for a short transient).", "setup")
             heat = sum(float(self.data["bodies"].get(str(b["id"]), {}).get("heat_W") or 0) for b in solids)
-            if heat == 0 and not any(t in types for t in ("heat_flux", "heat_load")) and \
-                    len({b["params"].get("T") for b in self.data["bcs"] if b["type"] == "fixed_temperature"}) < 2:
-                warn("No heat source: set heat generated on a body, or add a heat load / flux", "setup")
+            # (what drives the heat: a source, or two different temperatures: two held walls, a held wall and the air that cools another face, or a start temperature that differs from them)
+            temps = {float(b["params"].get("T")) for b in self.data["bcs"] if b["faces"] and b["type"] == "fixed_temperature" and b["params"].get("T") is not None}
+            temps |= {float(b["params"].get("T_inf")) for b in self.data["bcs"] if b["faces"] and b["type"] in ("convection", "radiation_convection", "natural_convection")
+                      and b["params"].get("T_inf") is not None}
+            if transient and self.data["settings"].get("T_initial") is not None:
+                temps.add(float(self.data["settings"]["T_initial"]))
+            if heat == 0 and not any(t in types for t in ("heat_flux", "heat_load")) and len(temps) < 2:
+                warn("No heat source: set heat on a body, or add a heat load or flux.", "setup")
         elif st == "vibration_modal":
             s = self.data["settings"]
             if "fixed_support" not in types:
-                warn("No fixed support: the part is analysed floating free (free-free modes). Mark the bolted or "
-                     "clamped faces as 'Fixed support' for a mounted part.", "setup")
+                warn("No fixed support: the part is floating free (free-free modes). Mark the bolted or clamped faces as 'Fixed support' for a mounted part.", "setup")
             for b in self.data["bcs"]:
                 if b["type"] == "added_mass" and b["faces"] and not float(b["params"].get("mass_kg") or 0):
                     warn(f"Added mass '{b['name']}' is 0 kg", "setup")
@@ -2475,36 +3239,53 @@ class Project:
         elif st == "aeroelastic_flutter":
             s = self.data["settings"]
             if "fixed_support" not in types:
-                err("Mark the root of the wing (the clamped or bolted face) as 'Fixed support': flutter of a free "
-                    "structure is not covered", "setup")
+                err("Mark the root of the wing as 'Fixed support'. A free structure is not covered.", "setup")
             if "aero_surface" not in types:
-                warn("No aerodynamic surface: every face is treated as carrying air loads. Select the upper and "
-                     "lower skin of the wing and add 'Aerodynamic surface'.", "setup")
+                warn("No aerodynamic surface: all faces carry air loads. Select the wing skin and add 'Aerodynamic surface'.", "setup")
             else:
                 ok("Aerodynamic surface marked", "setup")
             flow = s.get("flow_direction", "+x")
             if str(flow).lstrip("+-") == s.get("span_axis", "y"):
-                err("The air flows along the span direction: choose a span axis across the flow", "setup",
+                err("The air flows along the span. Choose a span axis across the flow.", "setup",
                     '[data-setting="span_axis"]')
             for b in self.data["bcs"]:
                 if b["type"] == "added_mass" and b["faces"] and not float(b["params"].get("mass_kg") or 0):
                     warn(f"Added mass '{b['name']}' is 0 kg", "setup")
             if float(s.get("design_speed_ms") or 0) and float(s.get("speed_max_ms") or 0)                     and float(s["design_speed_ms"]) * 1.15 > float(s["speed_max_ms"]):
-                warn("'Highest air speed' is below 1.15 x the design speed: the flutter margin cannot be shown "
-                     "unless the sweep reaches it", "setup", '[data-setting="speed_max_ms"]')
+                warn("'Highest air speed' is below 1.15 × the design speed: the sweep cannot show the flutter margin.", "setup", '[data-setting="speed_max_ms"]')
+        elif st == "topology_optimization":
+            if not any(t in types for t in ("fixed_support", "frictionless_support")):
+                err("Add a support (fixed or frictionless)." + PATCH_HINT, "setup")
+            elif "fixed_support" not in types:
+                warn("Only frictionless supports: check that they stop all sliding and turning.", "setup")
+            loads = [b for b in self.data["bcs"] if b["faces"] and (
+                (b["type"] == "force" and any(float(b["params"].get(k) or 0) for k in ("fx_N", "fy_N", "fz_N")))
+                or (b["type"] == "pressure" and float(b["params"].get("pressure_Pa") or 0)))]
+            if not loads:
+                err("Add a load (force or pressure)." + PATCH_HINT, "setup")
+            elif len(loads) == 1:
+                warn("One load case. The shape suits this load only.", "setup")
+            if float(self.data["settings"].get("mass_percent") or 0) <= 0:
+                err("Set the mass to keep (for example 30 %)", "setup")
+            for ks_ in self.keep_shapes():
+                if ks_.get("note") and "outside the part" in ks_["note"] and ks_["bbox_mm"] and not ks_["note"].startswith("About"):
+                    warn(ks_["note"], "setup")
+            if self.data.get("keep_shapes") and self.data["mesh"].get("status") in ("ready", "stale") and not self.busy():
+                pf = self.topopt_preflight()
+                if pf.get("ok") is False and "shape" in (pf.get("message") or "").lower():
+                    err(pf["message"], "setup")
         elif st == "static_structural":
             if not any(t in types for t in ("fixed_support", "frictionless_support", "displacement")):
-                err("Add a support (fixed, frictionless/pin or prescribed displacement) so the part is held", "setup")
+                err("Add a support (fixed, frictionless or displacement)." + PATCH_HINT, "setup")
             elif "fixed_support" not in types and "displacement" not in types:
-                warn("Only frictionless supports: check they stop the part sliding and turning in every direction "
-                     "(otherwise the solve reports that the part is not held)", "setup")
+                warn("Only frictionless supports: check that they stop all sliding and turning.", "setup")
             loads = [b for b in self.data["bcs"] if b["faces"] and (
                 (b["type"] == "force" and any(float(b["params"].get(k) or 0) for k in ("fx_N", "fy_N", "fz_N")))
                 or (b["type"] == "pressure" and float(b["params"].get("pressure_Pa") or 0))
                 or (b["type"] == "displacement" and any(b["params"].get(k) not in (None, "", 0, 0.0)
                                                         for k in ("ux_mm", "uy_mm", "uz_mm"))))]
             if not loads and self.data["settings"].get("gravity", "off") == "off":
-                err("Add a load: a force, a pressure, a non-zero displacement, or switch on gravity", "setup")
+                err("Add a load (force, pressure, displacement) or switch on gravity." + PATCH_HINT, "setup")
         elif st == "external_aero" and self.data["rotors"]:
             fixed = [r.get("thrust_N") for r in self.data["rotors"]]
             if all(t not in (None, "") for t in fixed):
@@ -2512,8 +3293,8 @@ class Project:
                 W = float(s.get("mass_kg") or 0) * 9.81
                 lift = sum(float(t) for t in fixed) * math.cos(math.radians(float(s.get("pitch_deg") or 0)))
                 if W > 0 and abs(lift - W) > 0.10 * W:  # (a trim also carries frame forces: allow 10 %)
-                    warn(f"The fixed rotor thrusts ({sum(float(t) for t in fixed):.2f} N) carry {lift:.2f} N vertically "
-                         f"but the weight is {W:.2f} N: reset the thrusts to automatic, or apply the trim again",
+                    warn(f"The fixed rotor thrusts ({sum(float(t) for t in fixed):.2f} N) carry {lift:.2f} N, the weight is {W:.2f} N. "
+                         f"Reset the thrusts to automatic, or apply the trim again.",
                          "setup")
         if st == "cht_enclosure":
             zone_warn = []
@@ -2527,28 +3308,26 @@ class Project:
             ax = studies.AXES
             fa, ua = self.data["settings"].get("forward_axis", "+x"), self.data["settings"].get("up_axis", "+z")
             if fa in ax and ua in ax and abs(sum(a * b for a, b in zip(ax[fa], ax[ua]))) > 0.5:
-                err(f"The forward axis ({fa}) and the up axis ({ua}) are along the same line: set them to two different axes "
-                    "(Flow condition in the Setup step)", "setup")
+                err(f"The forward axis ({fa}) and the up axis ({ua}) are along the same line. Use two different axes (Setup, Flow condition).", "setup")
         if st == "cht_enclosure" and not materials.is_gas(materials.FLUIDS.get(self.data["settings"].get("fluid", "air"), {})):
             lq = materials.FLUIDS.get(self.data["settings"].get("fluid", "air"), {}).get("label", "The coolant")
             if self.data["settings"].get("air_flow") == "natural":
-                err(f"{lq} is a liquid: natural convection needs a gas. Set Air flow to 'fan' (a pump or an inlet) or choose a gas", "setup")
+                err(f"{lq} is a liquid: natural convection needs a gas. Set Air flow to 'fan', or choose a gas.", "setup")
             else:
-                warn(f"{lq} is a liquid: it is run as a forced flow with a constant density (no buoyancy)", "setup")
+                warn(f"{lq} is a liquid: it runs as a forced flow with constant density (no buoyancy).", "setup")
         if st == "cht_enclosure" and self.data["settings"].get("air_flow") == "natural":
             s = self.data["settings"]
             if s.get("gravity", "-z") == "off":
                 err("No fan: natural convection needs gravity - set the gravity direction", "setup")
             if "velocity_inlet" in types:
-                err("No fan is selected but there is an air inlet: remove it, or set Air flow to 'fan'", "setup")
+                err("A fan is not selected but there is an air inlet: remove it, or set Air flow to 'fan'.", "setup")
             box = self.data["domain"].get("enclosure_mode") == "auto_box"
             if not box and not {"pressure_outlet", "wall_fixed_temperature", "wall_convection"} & set(types):
-                err("No fan: the heat needs a way out - mark vents as 'Air outlet / opening', or give the enclosure "
-                    "walls a heat loss to the room (or use an automatic air box, open to the room)", "setup")
+                err("No fan: the heat needs a way out. Mark vents as 'Air outlet / opening', give the walls a heat loss to the room, or use an automatic air box.", "setup")
             elif box:
                 ok("No fan: the sides of the air box are open to the room", "setup")
             if s.get("radiation") != "on":
-                warn("No fan and no radiation: radiation often carries 30-50 % of the heat - switch it on", "setup")
+                warn("No fan and no radiation: radiation often carries 30-50 % of the heat. Switch it on.", "setup")
         if st == "cht_enclosure":
             if self.data["settings"].get("air_flow") == "natural":
                 pass
@@ -2557,16 +3336,17 @@ class Project:
             if self.data["settings"].get("air_flow") != "natural" and "pressure_outlet" not in types:
                 err("Mark the air outlet face(s)", "setup")
             heat = sum(float(self.data["bodies"].get(str(b["id"]), {}).get("heat_W") or 0) for b in solids)
-            if heat <= 0:
-                err("Set the heat generated by at least one part (e.g. the chip)", "setup")
+            if not studies.cht_has_heat_source(heat, self.data["bcs"], self.data["settings"]):
+                err("Set the heat generated by at least one part, or hold a wall at a temperature that differs from the room.", "setup")
+            elif heat <= 0:
+                ok("The heat comes from walls held at different temperatures", "setup")       # (a heated cavity: no part generates heat)
             else:
                 ok(f"Total heat load {heat:g} W", "setup")
             gap = self._outlet_distance()
             if gap and gap[0] < 5 * gap[1]:
-                warn(f"The outlet is only {gap[0] * 1e3:.0f} mm ({gap[0] / gap[1]:.1f} duct diameters) behind the parts: "
-                     f"the pressure has not recovered there, so the pressure drop depends on where the outlet is. "
-                     f"Temperatures are hardly affected. For a reliable pressure drop extend the duct to "
-                     f">= {5 * gap[1] * 1e3:.0f} mm behind the parts.", "setup")
+                warn(f"The outlet is {gap[0] * 1e3:.0f} mm ({gap[0] / gap[1]:.1f} duct diameters) behind the parts. The pressure has not recovered: "
+                     f"the pressure drop depends on the outlet place. Temperatures hardly change. "
+                     f"Extend the duct to ≥ {5 * gap[1] * 1e3:.0f} mm.", "setup")
         elif st == "external_aero":
             s = self.data["settings"]
             zone_warn = []
@@ -2578,16 +3358,15 @@ class Project:
                 ok(f"Moving zone {z['name']}: {z['rpm']:g} rpm, "
                    f"{'sliding mesh (transient)' if z['method'] == 'sliding' else 'MRF (rotating frame)'}", "setup")
                 if z["method"] == "mrf" and s.get("analysis") == "transient":
-                    warn(f"Moving zone {z['name']} uses MRF with a transient analysis: MRF is a steady method (the mesh "
-                         "does not turn), so the run takes many time steps for the same answer. Use Analysis = steady "
-                         "(much faster), or Sliding mesh to rotate the part in time", "setup")
+                    warn(f"Moving zone {z['name']}: MRF is a steady method and this analysis is transient. It takes many time steps for the same answer. "
+                         "Use Analysis = steady, or Sliding mesh.", "setup")
             if float(s.get("speed", 0)) <= 0 and not self.data["rotors"]:
                 err("Set a flow speed or add rotors", "setup", '[data-setting="speed"]')
             if not self.data["rotors"]:
                 ok("No rotors: forces, moments and coefficients of the body are computed", "setup")
             elif (not float(s.get("mass_kg") or 0)
                   and any(r.get("thrust_N") in (None, "") for r in self.data["rotors"])):
-                err("Enter the vehicle mass: automatic rotor thrust carries the weight (or set each rotor's thrust)",
+                err("Enter the vehicle mass (automatic rotor thrust carries the weight), or set each rotor thrust.",
                     "setup", '[data-setting="mass_kg"]')
             else:
                 ok(f"{len(self.data['rotors'])} rotors, thrust "
@@ -2601,11 +3380,9 @@ class Project:
                 msg = (f"Saved times: {fp['frames']} (every {fp['deg']:.3g}° of turn), about {fp['gb']:.0f} GB on the disk "
                        f"({fp['free_gb']:.0f} GB free)")
                 if fp["gb"] > 0.9 * fp["free_gb"]:
-                    err(msg + ". The disk will not hold them: raise 'Saved frame every' (degrees), shorten the end time "
-                        "or free disk space", "setup")
+                    err(msg + ". The disk will not hold them. Raise 'Saved frame every', shorten the end time, or free disk space.", "setup")
                 elif fp["gb"] > 0.5 * fp["free_gb"]:
-                    warn(msg + ": more than half of the free space. Raise 'Saved frame every' if you do not need a "
-                         "smooth video", "setup")
+                    warn(msg + ": more than half of the free space. Raise 'Saved frame every' if you do not need a smooth video.", "setup")
                 else:
                     ok(msg, "setup")
             if q.get("n_poor", 0) > 0:
@@ -2665,7 +3442,7 @@ class Project:
         return hexmesh.unsupported(self.data, self.faces(), self.data["geometry"].get("info") or {})
 
     def set_mesh(self, preset=None, size_max_mm=None, size_min_mm=None, refinements=None, regions=None,
-                 layers=None, defeature_mm=False, method=None, edge_refinement=None, smart=None):
+                 layers=None, defeature_mm=False, method=None, edge_refinement=None, smart=None, budget=None, sizing_methods=None):
         if self.busy():
             raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
         m = self.data["mesh"]
@@ -2770,19 +3547,33 @@ class Project:
                 raise ValueError("First layer thickness must be > 0 mm (empty = automatic)")
             # (an option not given keeps its value: a call that only changes the number of layers must not switch
             # the tolerant limits off)
+            from .solvers.openfoam import layermesh
+
+            clamp = layermesh.check_clamp(layers["clamp"], old_layers.get("clamp")) if "clamp" in layers else old_layers.get("clamp")      # (#33: kept when not named)
             m["layers"] = {"n": n, "growth": g, "first": None if first is None else first / 1000, "y_plus": y_plus,
-                           "tolerant": bool(layers.get("tolerant", (m.get("layers") or {}).get("tolerant", False)))}
+                           "tolerant": bool(layers.get("tolerant", (m.get("layers") or {}).get("tolerant", False))), **({"clamp": clamp} if clamp else {})}
             lst = (m.get("stats") or {}).get("layers")
             if lst and m["layers"] != old_layers:
                 lst["stale"] = True            # (the layered mesh in the view was made with the old settings: "Make the layers" again)
         if edge_refinement is not None:  # fine cells along sharp edges (leading / trailing edges): off | True | factor
-            if edge_refinement in (False, 0, "off"):
+            # (also a dictionary {factor, max_cells, max_angle}, or {enabled: false}; with smart sizing on, 'off' is remembered: smart sizing refines the
+            # edges by itself otherwise - see edgepreview.settings)
+            if edge_refinement in (False, 0, "off") or (isinstance(edge_refinement, dict) and edge_refinement.get("enabled") is False):
                 m.pop("edge_refine", None)
+                m["no_edge_refine"] = True                         # (stays off until switched on: smart sizing, now or later, does not turn it on)
             else:
-                f = 6.0 if edge_refinement is True else studies.finite(edge_refinement, "Edge refinement factor")
-                if not 2.0 <= f <= 20.0:
-                    raise ValueError("Edge refinement factor must be 2..20 (cells at the edge are the wall size / factor)")
-                m["edge_refine"] = {"factor": f}
+                from . import edgepreview
+
+                m["edge_refine"] = edgepreview.check_options(edge_refinement, base=m.get("edge_refine"))
+                m.pop("no_edge_refine", None)
+        if sizing_methods is not None:  # the sizing methods: {wake | curvature | proximity | coarsen: true | false | {options}} (see sizingmethods.py); what is not named keeps its value
+            from . import sizingmethods
+
+            m["sizing_methods"] = sizingmethods.check(sizing_methods, m.get("sizing_methods"), self.study)
+            if not any(v.get("on") for v in m["sizing_methods"].values()):
+                m["sizing_methods"] = {k: v for k, v in m["sizing_methods"].items() if len(v) > 1}      # (all off: only the values worth keeping)
+        if budget is not None:  # the memory budget: off | {"mb": 4000} | {"percent": 50} | a number (MB); {"on": false} switches it off and keeps the value (see meshplan.py)
+            m["budget"] = self._check_budget(budget, m.get("budget"))
         if defeature_mm is not False:  # small-face groups merged into the face they sit on: None / 0 = off
             d = studies.finite(defeature_mm or 0, "Defeature size")
             if not 0 <= d <= 50:
@@ -2794,13 +3585,45 @@ class Project:
         # (the tetrahedral mesh gets its layers at the run; the hex-dominant mesh makes them with the mesh)
         only_layers = (layers is not None and preset is None and size_max_mm is None and size_min_mm is None
                        and refinements is None and regions is None and method is None and edge_refinement is None
-                       and smart is None and m.get("method") != "hex")
+                       and smart is None and budget is None and sizing_methods is None and m.get("method") != "hex")
         self.mark_stale(("solve",) if only_layers else ("mesh", "solve"))  # (layers are added at the run)
         self.save()
+
+    @staticmethod
+    def _check_budget(b, old: dict | None) -> dict:
+        """The memory budget as stored: {mode: 'mb' | 'percent', value, on}. Accepts False / 'off' (off, the value kept), a number (MB), {mb}, {percent} or {mode, value, on}."""
+        old = dict(old or {})
+        if b in (False, "off", 0) or (isinstance(b, dict) and b.get("on") is False and not ({"mb", "percent", "value"} & set(b))):
+            return {"mode": old.get("mode", "mb"), "value": old.get("value", 4000.0), "on": False}
+        if isinstance(b, (int, float)) and not isinstance(b, bool):
+            b = {"mb": b}
+        if b is True:
+            b = {}
+        if not isinstance(b, dict):
+            raise ValueError("The memory budget is a number of MB, {mb: ...}, {percent: ...} or false")
+        if "mb" in b:
+            mode, val = "mb", studies.finite(b["mb"], "Memory budget")
+        elif "percent" in b:
+            mode, val = "percent", studies.finite(b["percent"], "Memory budget")
+        else:
+            mode = b.get("mode", old.get("mode", "mb"))
+            if mode not in ("mb", "percent"):
+                raise ValueError("The memory budget is in MB ('mb') or in percent of the free memory ('percent')")
+            val = studies.finite(b.get("value", old.get("value", 4000.0 if mode == "mb" else 50.0)), "Memory budget")
+        if mode == "mb" and not 300 <= val <= 4_000_000:
+            raise ValueError("The memory budget must be between 300 MB and 4,000,000 MB (a mesh job alone holds about 800 MB before its first cell)")
+        if mode == "percent" and not 5 <= val <= 95:
+            raise ValueError("The memory budget in percent of the free memory must be between 5 and 95")
+        return {"mode": mode, "value": val, "on": bool(b.get("on", True))}
 
     def generate_mesh(self) -> Job:
         if self.data["geometry"].get("status") != "ready":
             raise ValueError("Import geometry first")
+        b = self.data["mesh"].get("budget")
+        if b and b.get("on", True) and self.data["mesh"].get("method") != "hex":
+            plan = self._mesh_inputs()[2]                      # (refused before the job starts: the message is shown at once)
+            if plan and plan["status"] == "refused":
+                raise ValueError(plan["message"])
         return JOBS.start("mesh", self.id, self._mesh_work)
 
     def _hex_mesh_work(self, job: Job, p0=0.0, p1=1.0):
@@ -2906,6 +3729,8 @@ class Project:
                       "min_gap": None, "channels": [], "gap_cell": None, "cells_across_gap": None},
             "seconds": round(time.time() - t0, 1),
         }
+        JOBS.update(job, 0.97, "Preparing the mesh picture")
+        self.warm_mesh_view()                                       # (before "ready": the window redraws the moment the status says so)
         with self._lock:
             self.data["mesh"]["status"] = "ready"
             self.data["mesh"]["stats"] = stats
@@ -3032,7 +3857,34 @@ class Project:
                 "non_orthogonality_max": ck["non_orthogonality_max"], "non_orthogonality_mean": ck["non_orthogonality_mean"],
                 "skewness_max": ck["skewness_max"], "aspect_ratio_max": ck["aspect_ratio_max"], "mesh_ok": ck["mesh_ok"],
                 "failed_checks": ck["failed_checks"], "warnings": warn, "y_plus": lay.get("y_plus"), "settings": dict(lay), "stale": False,
+                "clamp": meta.get("layer_clamp"),
                 "seconds": round(time.time() - t0, 1)}
+
+    def layer_clamp_report(self) -> dict | None:
+        """What the layer clamp (layers.clamp, #33) does to the layers of the current settings, worked out as the run works it out (cases.write_external_aero):
+        the layers asked for, the layers that fit inside the local thickness of the body, and the share of the wall that is still too thin. None without a
+        clamp, layers or flow speed; {error} when the thickness could not be measured."""
+        from .solvers.openfoam import cases, layermesh
+
+        d = self.data
+        ly = d["mesh"].get("layers") or {}
+        n = int(ly.get("n") or 0)
+        if self.study != "external_aero" or n <= 0 or not ly.get("clamp") or d["geometry"].get("status") != "ready":
+            return None
+        se = d["settings"]
+        info = d["geometry"]["info"]
+        V, L = float(se.get("speed") or 0), float(info.get("ref_length") or 0)
+        if V <= 0 or L <= 0:
+            return None
+        try:
+            fl = materials.get_fluid(se.get("fluid", "air"))
+            g = float(ly.get("growth", 1.2))
+            pl = cases.layer_plan(V, L, fl["mu"] / fl["rho"], se.get("turbulence", "kOmegaSST"), n, g, d.get("moving_zones") or [], ly.get("first"), ly.get("y_plus"))
+            ck = ly["clamp"]
+            th = layermesh.wall_thickness(self.faces(), self.study, L, 1.5 * pl["total"] / float(ck["fraction"]))
+            return layermesh.clamp_layers(pl["first"], g, n, th, float(ck["fraction"]), float(ck["coverage"]))
+        except Exception as e:  # noqa: BLE001 - a help
+            return {"error": f"{type(e).__name__}: {e}"}
 
     def layers_default_cut(self) -> tuple:
         """(axis, fraction of the mesh along it) of a cut through the middle of the object across its longest side: in a cut like that the layers
@@ -3114,24 +3966,28 @@ class Project:
                 self.save()
         return stats
 
-    def _mesh_work_inner(self, job: Job, p0=0.0, p1=1.0):
-        if self.data["mesh"].get("method") == "hex" and self.study == "external_aero":
-            return self._hex_mesh_work(job, p0, p1)
-        mesh_ms, recipe = self.data["mesh"], None
-        if self.study == "external_aero" and mesh_ms.get("smart"):
-            from . import meshadvisor
-            an = meshadvisor.analyse(self.data, self.faces(), self.data["geometry"]["info"])
-            recipe = meshadvisor.recipe(an, mesh_ms.get("preset", "medium"), mesh_ms.get("growth"))
-            mesh_ms = dict(mesh_ms, recipe=recipe)
-            if not mesh_ms.get("edge_refine") and recipe.get("edge_refinement"):
-                mesh_ms["edge_refine"] = {"factor": recipe["edge_refinement"]}      # (leading and trailing edges resolved: part of the recipe)
-        payload = {
+    def _edge_flow_hint(self):
+        """The axis nearest to the free stream (the edge refinement's fallback when the domain gives no flow axis), see edgepreview.flow_axis_hint."""
+        from . import edgepreview
+        return edgepreview.flow_axis_hint(self)
+
+    def _mesh_payload(self, mesh_ms: dict) -> dict:
+        """The job the gmsh worker gets for the tetrahedral mesh."""
+        return {
             "study": self.study, "out_dir": str(self.mesh_dir), "brep": str(self.geo_dir / "domain.brep"),
             "bodies_json": str(self.geo_dir / "bodies.json"), "faces_json": str(self.geo_dir / "faces.json"),
             "domain_info": str(self.geo_dir / "domain_info.json"),
-            "mesh": mesh_ms, "rotors": self._rotors_with_wake(),
+            "mesh": mesh_ms, "rotors": self._rotors_with_wake(), "flow_axis": self._edge_flow_hint(),
             "moving_zones": [dict(z, axis=list(studies.AXES[z["axis"]])) for z in self.data.get("moving_zones") or []],
         }
+
+    def _mesh_work_inner(self, job: Job, p0=0.0, p1=1.0):
+        if self.data["mesh"].get("method") == "hex" and self.study == "external_aero":
+            return self._hex_mesh_work(job, p0, p1)
+        mesh_ms, recipe, plan = self._mesh_inputs()
+        if plan and plan["status"] == "refused":
+            raise ValueError(plan["message"])
+        payload = self._mesh_payload(mesh_ms)
         (self.mesh_dir / "layered.npz").unlink(missing_ok=True)       # (a new mesh: the layered one of the old mesh is not its layers)
         prev = self.data["mesh"].get("status")
         self.data["mesh"]["status"] = "meshing"
@@ -3143,6 +3999,8 @@ class Project:
             raise
         if recipe:
             stats["recipe"] = {k: recipe[k] for k in ("preset", "h_surf", "h_near", "h_wake", "growth", "boxes", "layers", "rationale")}
+        if plan:
+            stats["budget"] = {k: plan[k] for k in ("status", "message", "budget_mb", "cells_before", "cells_after", "changes") if k in plan}
         if self.spec["solver"].startswith("openfoam"):
             JOBS.update(job, 0.92, "Checking OpenFOAM mesh quality")
             stats["foam_quality"] = self._foam_quality()
@@ -3151,13 +4009,37 @@ class Project:
             stats["layers"] = self._make_layers(job, 0.93, 0.99, cells_before=stats.get("cells"), sizes=stats.get("sizes"))     # (never stops the mesh: it says why it could not)
         if self.study == "external_aero":
             stats["advice"] = self._score_mesh(stats)
+        JOBS.update(job, 0.995, "Preparing the mesh picture")
+        self.warm_mesh_view()                                       # (before "ready": the window redraws the moment the status says so)
         with self._lock:
             self.data["mesh"]["status"] = "ready"
             self.data["mesh"]["stats"] = stats
             self.data["solve"]["status"] = "none"
             self._results = None
             self.save()
+        n_cells = int(stats.get("cells") or 0)
+        JOBS.update(job, 0.999, f"Mesh ready: {n_cells:,} cells", log=f"Mesh ready: {n_cells:,} cells")
         return stats
+
+    # ------------------------------------------------------------------ the memory planner (see meshplan.py)
+    def _mesh_inputs(self, with_budget: bool = True) -> tuple:
+        """(mesh settings, recipe, budget plan) as the mesher gets them: the stored settings, smart sizing's recipe, and - when a memory budget is on - the bulk
+        coarsened to fit it (plan: {status, message, ...}, None without a budget). A budget that cannot be met gives status 'refused' (the settings are then the
+        coarsest the budget would make)."""
+        from . import meshplan
+        ms, rc = meshplan.base_inputs(self)
+        plan = None
+        b = ms.get("budget")
+        if with_budget and b and b.get("on", True) and self.data["geometry"].get("status") == "ready":
+            plan = meshplan.budget_plan(self, ms, rc)
+            if plan["status"] != "refused":
+                ms, rc = plan["ms"], plan["rc"]
+        return ms, rc, plan
+
+    def mesh_estimate(self, budget=None) -> dict:
+        """How many cells and how much memory the mesh will need, worked out from the size fields before meshing (meshplan.report). `budget` overrides the stored one."""
+        from . import meshplan
+        return meshplan.report(self, budget)
 
     # ------------------------------------------------------------------ the mesh advisor (see meshadvisor.py)
     def _score_mesh(self, stats: dict) -> dict | None:
@@ -3210,6 +4092,7 @@ class Project:
     # ------------------------------------------------------------------ mesh sensitivity
     KEY_OUTPUTS = {
         "heat_conduction": [("Max temperature", "°C", lambda s: s.get("T_max"))],
+        "topology_optimization": [("Stiffness kept", "", lambda s: (s.get("topopt") or {}).get("stiffness_kept"))],
         "static_structural": [("Max deformation", "mm", lambda s: s.get("max_displacement_mm")),
                               ("Max von Mises stress", "MPa", lambda s: s.get("max_von_mises_MPa"))],
         "aeroelastic_flutter": [("Flutter speed", "m/s", lambda s: (s.get("flutter") or {}).get("speed_m_s")),
@@ -3525,57 +4408,244 @@ class Project:
             m["hex_dir"] = str(self.mesh_dir / "polyMesh_hex")
         return m
 
+    def hex_cell_data(self) -> dict:
+        """The hex-dominant mesh by its real cells: {metrics: {size, aspect, growth, volume, quality} per cell, tet_cell: the cell of each display tetrahedron}.
+        Read from the OpenFOAM mesh kept with it (polyMesh_hex) once and kept until the mesh file changes: the display tetrahedra split every cell, so a metric
+        of the tetrahedra would not be the cell's."""
+        from . import meshviz
+        from .solvers.openfoam.foamio import read_polymesh
+        from .solvers.openfoam.results_loader import display_mesh
+
+        p = self.mesh_dir / "mesh.npz"
+        stt = p.stat()
+        key = (stt.st_mtime_ns, stt.st_size)
+        hit = getattr(self, "_hex_cells", None)
+        if hit and hit[0] == key:
+            return hit[1]
+        pm = read_polymesh(self.mesh_dir / "polyMesh_hex")
+        dm = display_mesh(pm)
+        if not isinstance(dm, dict):
+            raise ValueError("The hex-dominant mesh has no cells of its own to measure")
+        with np.load(p) as z:
+            q_tet = np.asarray(z["quality"], np.float32)
+            if len(z["tets"]) != len(dm["tets"]):
+                raise ValueError("The stored mesh and its OpenFOAM mesh do not match: generate the mesh again")
+        metrics = meshviz.polymesh_cell_metrics(pm)
+        q = np.zeros(int(pm["n_cells"]), np.float32)
+        q[dm["tet_cell"]] = q_tet
+        metrics["quality"] = q
+        out = {"metrics": metrics, "tet_cell": np.asarray(dm["tet_cell"], np.int64)}
+        self._hex_cells = (key, out)
+        return out
+
     def mesh_metrics(self):
-        """Statistics, histograms and the cell budget (which cell sizes use the cells) of the stored mesh."""
+        """Statistics, histograms and the cell budget (which cell sizes use the cells) of the stored mesh: per tetrahedron for a tetrahedral mesh, per cell
+        (from the OpenFOAM mesh) for a hex-dominant one."""
         from . import meshviz
 
+        key = self._mesh_stamp(False)[:1]
+        hit = self.__dict__.get("_metrics_cache")
+        if hit and hit[0] == key:
+            return hit[1]
         m = self.load_mesh()
         if "hex" in m:
-            raise ValueError("The size and growth metrics need the tetrahedral mesh (the hex-dominant mesh is shown "
-                             "by its quality only)")
-        d = meshviz.summary(m["nodes"], m["tets"], m.get("quality"))
-        d["method"] = "tet"
+            d = meshviz.summarise(dict(self.hex_cell_data()["metrics"]))
+            d["method"] = "hex"
+        else:
+            d = meshviz.summary(m["nodes"], m["tets"], m.get("quality"))
+            d["method"] = "tet"
+        self._metrics_cache = (key, d)
         return d
 
-    def mesh_view(self, clip_axis=None, clip_pos=None, hide_fluid=False, poor=None, metric="quality"):
+    def _mesh_stamp(self, layers: bool = True) -> tuple:
+        """What the drawn mesh depends on: the mesh files (size and time), the zones and the geometry. Equal stamps give equal pictures.
+        layers=False leaves the layered mesh out (what does not use it stays valid when the layers are made again)."""
+        out = []
+        for n in ("mesh.npz", "layered.npz") if layers else ("mesh.npz",):
+            try:
+                st = (self.mesh_dir / n).stat()
+                out.append((st.st_mtime_ns, st.st_size))
+            except OSError:
+                out.append(None)
+        return (*out, repr(self.data.get("moving_zones")), self.data["geometry"].get("updated"))
+
+    def mesh_view(self, clip_axis=None, clip_pos=None, hide_fluid=False, poor=None, metric="quality", band=None):
+        """The picture of the mesh (see _mesh_view_build). The last few are kept while the mesh and the setup stay as they are, so drawing the same
+        view again (another step and back, the theme, a click on the tree) costs nothing; the mesh job draws the first one before it ends."""
+        key = (self._mesh_stamp(str(metric).lower() == "layers"), clip_axis, None if clip_pos is None else round(float(clip_pos), 9), bool(hide_fluid),
+               None if poor is None else float(poor), str(metric).lower(), None if band is None else (float(band[0]), float(band[1])))
+        cache = self.__dict__.setdefault("_view_cache", {})
+        hit = cache.get(key)
+        if hit is not None:
+            return dict(hit)
+        d = self._mesh_view_build(clip_axis, clip_pos, hide_fluid, poor, metric, band)
+        if len(cache) >= 6:
+            cache.pop(next(iter(cache)))
+        cache[key] = d
+        return dict(d)
+
+    def warm_mesh_view(self):
+        """Prepare what the Mesh step draws first (the surface coloured by quality, the cells measured) on the job's own thread, so the window
+        shows the mesh the moment the job ends instead of working it out then. Never raises: the window then draws it as before."""
+        try:
+            self.mesh_view(None, None, False, None, "quality")
+            self.mesh_metrics()
+            if self.study == "topology_optimization":                                # (the Solve panel checks it at every refresh: ~1 s of the window's thread on 44k cells)
+                self.topopt_preflight(_warm=True)
+        except Exception:  # noqa: BLE001 - a help only
+            pass
+
+    def _mesh_view_build(self, clip_axis=None, clip_pos=None, hide_fluid=False, poor=None, metric="quality", band=None):
         """Surface (or crinkle-clipped) mesh triangles coloured by a cell metric, for inspection: quality (default),
-        size, aspect, growth (size jump to the neighbours), volume, or region (each body, the surface of the object
-        and the far-field of a flow study: how the domain was put together). poor: only the cells below this quality (all
-        their faces; the worst 20000), with the box round the worst one."""
+        size, aspect, growth (size jump to the neighbours), volume (for a hex-dominant mesh from its real cells), or region (each body, the
+        surface of the object and the far-field of a flow study: how the domain was put together). poor: only the cells below this quality (all
+        their faces; the worst 20000), with the box round the worst one. band: (low, high) only the cells of the metric whose value lies in that
+        range, drawn as the outside of that set of cells (what a click on a histogram bar or a budget band shows)."""
         from . import meshviz
 
         metric = (metric or "quality").lower()
         if metric == "layers":
-            if poor is not None:
-                raise ValueError("'poor' selects cells by their quality; use it with the quality metric")
+            if poor is not None or band is not None:
+                raise ValueError("'poor' and 'band' select cells by a metric; use them with the quality, size, aspect, growth or volume metric")
             m = self.load_layered()
             d = self._mesh_view(m, m["quality"], "-", clip_axis, clip_pos, hide_fluid, None, layers=True)
             d.update({"metric": "layers", "label": "Wall layers"})
             return d
+        if metric == "zones":
+            if poor is not None or band is not None:
+                raise ValueError("'poor' and 'band' select cells by a metric; use them with the quality, size, aspect, growth or volume metric")
+            m = self.load_mesh()
+            lab = self.zone_cell_labels(m)
+            d = self._mesh_view(m, m["quality"], "-", clip_axis, clip_pos, hide_fluid, None, zone_labels=lab)
+            d.update({"metric": "zones", "label": "Rotating zones"})
+            return d
         if metric != "region" and metric not in meshviz.METRICS:
-            raise ValueError(f"Unknown mesh metric '{metric}'. Available: {', '.join(meshviz.METRICS)}, region, layers")
+            raise ValueError(f"Unknown mesh metric '{metric}'. Available: {', '.join(meshviz.METRICS)}, region, layers, zones")
         m = self.load_mesh()
         label, unit, worse = meshviz.METRICS["quality" if metric == "region" else metric]
+        cell_vals = None                                                   # (one value per real cell: the range of the colours is theirs)
         if metric == "region":
-            if poor is not None:
-                raise ValueError("'poor' selects cells by their quality; use it with the quality metric")
+            if poor is not None or band is not None:
+                raise ValueError("'poor' and 'band' select cells by a metric; use them with the quality, size, aspect, growth or volume metric")
             vals = m["quality"]
-        elif metric != "quality":
-            if "hex" in m:
-                raise ValueError("The size and growth metrics need the tetrahedral mesh")
+        elif metric != "quality" or band is not None:
             if poor is not None:
                 raise ValueError("'poor' selects cells by their quality; use it with the quality metric")
-            vals = meshviz.cell_metrics(m["nodes"], m["tets"], (metric,))[metric]
+            if "hex" in m:
+                hc = self.hex_cell_data()
+                cell_vals = hc["metrics"][metric]
+                vals = cell_vals[hc["tet_cell"]]
+            else:
+                vals = meshviz.cell_metrics(m["nodes"], m["tets"], (metric,))[metric] if metric != "quality" else m["quality"]
         else:
             vals = m["quality"]
+        if band is not None:
+            d = self._band_view(m, vals, unit, float(band[0]), float(band[1]))
+            if cell_vals is not None:
+                d["n_cells_in_band"] = int(len(meshviz.cells_between(cell_vals, float(band[0]), float(band[1]))))
+            d.update({"metric": metric, "label": label, "higher_is_worse": worse,
+                      "range": meshviz.display_range(metric, vals if cell_vals is None else cell_vals), "band": [float(band[0]), float(band[1])]})
+            if metric == "size":
+                d["scale"] = "log"
+            return d
         d = self._mesh_view(m, vals, unit, clip_axis, clip_pos, hide_fluid, poor, region=(metric == "region"),
                             log=(metric == "size"))
         if poor is None and metric != "region" and d.get("n_tris", 1):
             d.update({"metric": metric, "label": label, "higher_is_worse": worse,
-                      "range": meshviz.display_range(metric, vals)})
+                      "range": meshviz.display_range(metric, vals if cell_vals is None else cell_vals)})
         return d
 
-    def _mesh_view(self, m, vals, unit, clip_axis, clip_pos, hide_fluid, poor, region=False, log=False, layers=False):
+    def _band_view(self, m, vals, unit, lo, hi):
+        """The outside of the set of cells whose metric lies in [lo, hi): the cells themselves, not the mesh around them."""
+        from . import meshviz
+
+        sel = meshviz.cells_between(vals, lo, hi)
+        d = {"n_tris": 0}
+        if len(sel):
+            t = m["tets"][sel].astype(np.int64)
+            tris, cells = boundary_from_tets(t)
+            rs = ResultSet(m["nodes"], t, np.zeros(len(t), int), ["all"], {"Quality": ("cell", np.asarray(vals)[sel].astype(float), unit)},
+                           np.zeros((0, 3), np.int64), np.zeros(0, np.int64), np.zeros(0, np.int32), [])
+            d = rs._tri_payload(tris, cells, "Quality")
+        d["n_cells_in_band"] = int(len(sel))
+        return d
+
+    def size_preview(self, axis=None, frac: float = 0.5) -> dict:
+        """The cell sizes the mesher would use for the stored settings, before any mesh exists (simwb/sizefield.py): the sizes on the walls and, with `axis`
+        (x, y, z) and `frac` (0..1), in a cut through the domain, with the wall, body and far-field sizes, the fields at work and the notes."""
+        from . import sizefield
+
+        if axis not in (None, "", "x", "y", "z"):
+            raise ValueError("axis must be x, y or z")
+        return sizefield.preview(self, axis or None, float(frac))
+
+    def wall_layer_view(self) -> dict:
+        """After a solve of a flow study: for every wall the layers the mesh got (made of planned, first and total thickness) and the y+ of the result with
+        its shares in the bands that matter to a wall function (simwb/wallview.py)."""
+        from . import wallview
+
+        return wallview.view(self)
+
+    def mesh_zone_count(self) -> int:
+        """How many rotating zones the stored mesh has (their boundary is meshed with it); 0 without a mesh."""
+        try:
+            return len(self.zone_interface())
+        except Exception:  # noqa: BLE001
+            return 0
+
+    def zone_interface(self) -> list:
+        """The meshed boundary of each rotating zone of the stored mesh - for a sliding-mesh zone the sliding interface, where the turning cells meet the fixed ones:
+        [{name, method, faces, area, vertices (n, 3), triangles (m, 3)}] in the order of the study's zones (a zone that is not in the mesh is left out); [] without a
+        mesh or a hex-dominant one. Read from the arrays the mesh was made with (the triangles the zone boundary was meshed as), kept until the mesh file changes."""
+        p = self.mesh_dir / "mesh.npz"
+        try:
+            stt = p.stat()
+        except OSError:
+            return []
+        key = (stt.st_mtime_ns, stt.st_size, repr(self.data.get("moving_zones")))
+        hit = getattr(self, "_zone_iface", None)
+        if hit and hit[0] == key:
+            return hit[1]
+        out = []
+        with np.load(p) as z:
+            have = "zone_tris" in z.files and "zone_tri_zone" in z.files and "hex" not in z.files
+            if have and len(z["zone_tris"]):
+                tris, owner, nodes = np.asarray(z["zone_tris"], np.int64), np.asarray(z["zone_tri_zone"]), np.asarray(z["nodes"], float)
+                for k, zone in enumerate(self.data.get("moving_zones") or []):
+                    sel = tris[owner == k]
+                    if not len(sel):
+                        continue
+                    used, inv = np.unique(sel, return_inverse=True)
+                    v = nodes[used]
+                    t = inv.reshape(-1, 3)
+                    area = float(np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1).sum() / 2)
+                    out.append({"name": zone["name"], "method": zone.get("method", "mrf"), "index": k, "faces": int(len(sel)), "area": area,
+                                "vertices": v, "triangles": t})
+        self._zone_iface = (key, out)
+        return out
+
+    def zone_cell_labels(self, m) -> np.ndarray:
+        """Per tetrahedron: 0 outside every rotating zone, k + 1 inside zone k of the study (the cells enclosed by the zone's meshed boundary, as the
+        solver case takes them)."""
+        from .solvers.openfoam.cases import _enclosed_cells
+        zs = self.data.get("moving_zones") or []
+        ztri, ztz = m.get("zone_tris"), m.get("zone_tri_zone")
+        if not zs or ztri is None or not len(ztri):
+            raise ValueError("The mesh has no rotating zone: add one in Setup and generate the mesh again")
+        tets = np.asarray(m["tets"], np.int64)
+        cc = m["nodes"][tets].mean(axis=1)
+        lab = np.zeros(len(tets), np.int32)
+        for k, z in enumerate(zs):
+            rel = cc - np.asarray(z["center"], float)
+            a = np.asarray(studies.AXES[z["axis"]], float)
+            ax = rel @ a
+            inside = (np.abs(ax) <= z["length"] / 2) & (np.linalg.norm(rel - np.outer(ax, a), axis=1) <= z["radius"])
+            if ztz is not None and (np.asarray(ztz) == k).any():
+                inside = _enclosed_cells(tets, np.asarray(ztri)[np.asarray(ztz) == k], inside)
+            lab[inside] = k + 1
+        return lab
+
+    def _mesh_view(self, m, vals, unit, clip_axis, clip_pos, hide_fluid, poor, region=False, log=False, layers=False, zone_labels=None):
         if poor is not None:
             q = m["quality"]
             sel = np.where(q < float(poor))[0]
@@ -3597,11 +4667,13 @@ class Project:
         reg_index = {b["id"]: i for i, b in enumerate(bodies)}
         tr = np.vectorize(reg_index.get)(m["tet_vol"]) if len(bodies) > 1 else np.zeros(len(m["tets"]), int)
         rs = ResultSet(m["nodes"], m["tets"], tr, regions, {"Quality": ("cell", vals.astype(float), unit)},
-                       *((m["tris"].astype(np.int64), m["tri_owner"]) if "tri_owner" in m else boundary_from_tets(m["tets"])),
+                       *((m["tris"].astype(np.int64), m["tri_owner"]) if "tri_owner" in m else self._boundary(m)),
                        np.zeros(0), [])
         rs.surf_group = np.zeros(len(rs.surf_tris), np.int32)
 
         def paint(tris, cells):
+            if zone_labels is not None:
+                return self._zone_payload(rs, tris, cells, zone_labels)
             if layers:
                 return self._layer_payload(rs, m, tris, cells)
             if region:
@@ -3631,6 +4703,16 @@ class Project:
         tris, cells = rs.clip_tris("xyz".index(clip_axis), float(clip_pos), hide_regions=hide)
         return paint(tris, cells)
 
+    def _boundary(self, m):
+        """(triangles, owning cell) of the outside of the stored mesh, kept until the mesh file changes: finding it is the slowest part of drawing."""
+        key = self._mesh_stamp(False)[:1]
+        hit = self.__dict__.get("_bound")
+        if hit and hit[0] == key and hit[2] is m["tets"].shape:
+            return hit[1]
+        b = boundary_from_tets(m["tets"])
+        self._bound = (key, b, m["tets"].shape)
+        return b
+
     @staticmethod
     def layer_colors(n: int) -> list:
         """One colour per layer, from warm at the wall to cool at the outer layer (n layers)."""
@@ -3640,6 +4722,19 @@ class Project:
             c = a + (b - a) * (i / max(n - 1, 1))
             out.append("#%02x%02x%02x" % tuple(int(round(x)) for x in c))
         return out
+
+    def _zone_payload(self, rs, tris, cells, lab):
+        """The triangles coloured by the rotating zone their cell is in: grey outside every zone, one colour per zone inside."""
+        zs = self.data.get("moving_zones") or []
+        cols = zone_tools.COLOURS
+        cats = [{"name": "Outside the zones (fixed cells)", "color": "#8a93a6"}] + [
+            {"name": f"{z['name']}: cells that turn ({'sliding mesh' if z.get('method') == 'sliding' else 'MRF'})", "color": cols[i % len(cols)]} for i, z in enumerate(zs)]
+        fv = lab[cells].astype(np.float32) if len(cells) else np.zeros(0, np.float32)
+        d = rs._tri_payload(tris, cells, "Quality", face_vals=fv)
+        d["unit"] = "-"
+        d["categories"] = cats
+        d["present"] = [int(i) for i in np.unique(fv)] if len(fv) else []
+        return d
 
     def _layer_payload(self, rs, m, tris, cells):
         """The triangles coloured by the layer their cell belongs to: 0 = an ordinary tetrahedron, 1 = the layer at the wall, 2 = the next ..."""
@@ -3722,11 +4817,11 @@ class Project:
                 raise ValueError("The built-in solver is direct - there is nothing to continue")
             if not (self.case_dir / "simwb_case.json").exists():
                 raise ValueError("No previous OpenFOAM run to continue")
+            self.require_own_case("Continue")
             if self.busy():
                 raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
             if self.data["solve"].get("status") in ("stale", "none") or self.data["solve"].get("setup_changed"):
-                raise ValueError("The setup or mesh changed since the last run: run the simulation again instead of "
-                                 "continuing the old case")
+                raise ValueError(self._locked_message())
             meta = json.loads((self.case_dir / "simwb_case.json").read_text())
             if meta.get("transient"):
                 # an interrupted transient run (Cancel, a crash, the machine stopped) resumes from its last saved time
@@ -3738,6 +4833,20 @@ class Project:
                 t0 = runner.saved_transient_time(self.case_dir)
                 if t0 is None or t0 <= 0:
                     raise ValueError("The interrupted run saved no time step yet: run it again")
+                tr = meta["transient"]
+                want = float(self.data["settings"].get("end_time") or tr["end_time"])
+                wi0 = float(tr.get("write_interval") or 0)
+                new_wi = self._resume_interval(tr, want)
+                end_changed = abs(want - tr["end_time"]) > 0.5 * wi0
+                if end_changed or (new_wi and t0 < tr["end_time"] * (1 - 1e-6)):
+                    # the end time or the save interval was changed since the run: OpenFOAM can carry on with new ones
+                    # (controlDict is rewritten and the run starts from the latest saved time)
+                    end = want if end_changed else tr["end_time"]
+                    wi = new_wi or wi0
+                    job = self._extend_transient(end, min(wi, end - t0) if wi > 0 and end > t0 else None, keep_end=True)
+                    self.data["case_run"] = {k: self.data["settings"].get(k) for k in ("n_frames", "frame_deg")}
+                    self.save()
+                    return job
                 if t0 >= meta["transient"]["end_time"] * (1 - 1e-6):
                     raise ValueError("The interrupted run had already reached its end time: run it again")
                 return JOBS.start("solve", self.id, self._solve_openfoam, False, None, resume_transient=True)
@@ -3747,6 +4856,7 @@ class Project:
             return JOBS.start("solve", self.id, self._solve_openfoam, False, n)
         if self.busy():
             raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
+        studies.require_available(self.study)
         if self.data["mesh"].get("status") != "ready":
             raise ValueError("Generate the mesh first")
         errs = [c["message"] for c in self.check() if c["level"] == "error"]
@@ -3883,6 +4993,10 @@ class Project:
         if not job or job.status != "running" or job.kind != "solve":
             raise ValueError("No solver run is in progress")
         if self.spec["solver"] == "builtin_fem":
+            if self.study == "topology_optimization":                   # (the shape found so far is kept: that is what Stop means here)
+                job.extra["user_stop"] = True
+                JOBS.update(job, None, "Stopping: keeping the shape found so far", log="Stop requested: keeping the shape found so far")
+                return job
             raise ValueError("This run cannot be stopped early - cancel it instead")
         if not job.extra.get("solver_started"):
             raise ValueError(("Auto trim is preparing the second run (new pitch and mesh)" if job.extra.get("trim_phase")
@@ -3901,6 +5015,8 @@ class Project:
             return self._solve_flutter(job)
         if self.study == "static_structural":
             return self._solve_static(job)
+        if self.study == "topology_optimization":
+            return self._solve_topopt(job)
         from .solvers import thermal_fem
 
         self.data["solve"] = {"status": "running", "backend": "builtin", "started": _now()}
@@ -4111,6 +5227,378 @@ class Project:
         self.save()
         return rep
 
+    def _topopt_layers(self, engine: str) -> int:
+        """The solid layers round supports and loads a run uses: the setting; for beso at least what its shape needs to have no spikes."""
+        n = int(self.data["settings"].get("keep_layers") or 0)
+        if engine == "beso":
+            from .solvers.beso import optimise as tbeso
+            n = max(n, tbeso.MIN_LAYERS)
+        return n
+
+    def _solve_topopt(self, job: Job):
+        """Topology optimisation (simwb.topopt): the stiffest shape for a mass target, as a density per mesh element."""
+        from .topopt import problem as tprob
+        from .topopt import simp as tsimp
+
+        engine = software.engine_for(self.study, self.data["settings"])          # ("builtin", or "beso": the slower second optimiser)
+        self.data["solve"] = {"status": "running", "backend": engine, "started": _now()}
+        self.save()
+        m = self.load_mesh()
+        props = {}
+        for b in self.bodies():
+            cfg = self.data["bodies"].get(str(b["id"]), {})
+            mat = materials.get_solid(cfg.get("material") or "aluminium_6061")
+            props[b["id"]] = {"E": mat["E"], "nu": mat["nu"], "rho": mat["rho"], "yield": mat.get("Sy"),
+                              "name": cfg.get("name") or b["name"]}
+        s = self.data["settings"]
+        member = float(s.get("member_mm") or 0.0)
+        cfg = tsimp.Settings(volume_fraction=float(s.get("mass_percent") or 30.0) / 100.0, radius=member / 1000.0 if member > 0 else None,
+                             max_iter=int(s.get("max_iterations") or 200))
+        live = job.extra.setdefault("topopt", {"history": [], "density": None, "iteration": 0, "max_iter": cfg.max_iter})
+        try:
+            JOBS.update(job, 0.02, "Setting up the optimisation")
+            pb = tprob.build(m, props, self.data["bcs"], design_bodies=self._design_bodies(), keep_layers=self._topopt_layers(engine), gravity=None,
+                             log=lambda msg: JOBS.update(job, None, msg, log=msg), shapes=self._topopt_shapes(m, log=lambda msg: JOBS.update(job, 0.03, msg, log=msg)))
+            say = lambda msg: JOBS.update(job, None, msg, log=msg) if not msg.startswith("iteration") else None  # noqa: E731
+            if engine == "beso":
+                from .solvers.beso import optimise as tbeso
+
+                pre = tbeso.preflight(pb, cfg)
+                live["radius_mm"], live["estimate"] = pre["radius"] * 1e3, pre["estimate"]
+                expected = tbeso.limit(pre["design_share"])
+                c_solid = tsimp.Optimiser.analysis_only(pb, cfg).baseline()["compliance"]
+            else:
+                opt = tsimp.Optimiser(pb, cfg, log=say)
+                live["radius_mm"] = opt.radius * 1e3
+                live["estimate"] = opt.estimate
+            JOBS.update(job, 0.04, "Solving the solid part for reference")
+
+            def on_beso(rec, x):
+                job.check_cancel()
+                live["history"].append(rec)
+                live["density"] = x.astype(np.float32)
+                live["iteration"] = rec["iteration"]
+                live["c_full"] = c_solid
+                kept = c_solid / rec["compliance"] if rec["compliance"] > 0 else None
+                JOBS.update(job, 0.05 + 0.85 * min(rec["iteration"] / max(expected, 1), 0.99),
+                            f"Iteration {rec['iteration']}: " + (f"{100 * kept:.0f} % of the stiffness kept, " if kept else "") + f"{100 * rec['mass_fraction']:.0f} % of the mass")
+
+            def on_iter(rec, xb):
+                job.check_cancel()
+                live["history"].append(rec)
+                live["density"] = xb.astype(np.float32)
+                live["iteration"] = rec["iteration"]
+                live["c_full"] = getattr(opt, "c_full", None)
+                n, per = rec["iteration"], rec["seconds"] / max(rec["iteration"], 1)
+                kept = (opt.c_full / rec["compliance"]) if getattr(opt, "c_full", None) and rec["compliance"] > 0 else None
+                left = max(min(cfg.max_iter, max(90, int(n * 1.4))) - n, 0) * per          # (most runs settle in 50 to 120 iterations: not every iteration is used)
+                same = sum(1 for h in live["history"] if h["beta"] == rec["beta"])         # (progress by the four stages of sharpening, not by the iteration limit that is rarely reached)
+                frac = (math.log2(max(rec["beta"], 1.0)) + min(same / max(cfg.stage_iters, 1), 1.0)) / 4.0
+                JOBS.update(job, 0.05 + 0.85 * min(frac, 0.99),
+                            f"Iteration {n}: " + (f"{100 * kept:.0f} % of the stiffness kept, " if kept else "") + f"{100 * rec['mass_fraction']:.0f} % of the mass"
+                            + (f" (up to {left / 60:.1f} min left)" if left > 90 else ""))
+            stop = lambda: bool(job.extra.get("user_stop"))  # noqa: E731
+            if engine == "beso":
+                res = tbeso.run(pb, cfg, props, self.case_dir.parent / "beso_case", log=say, on_iter=on_beso, should_stop=stop)
+            else:
+                res = opt.run(on_iter=on_iter, should_stop=stop)
+        except BaseException as e:
+            self.data["solve"] = {"status": "failed", "backend": engine, "error_tail": str(e)}
+            self.save()
+            raise
+        # the solid part again with the quadratic tetrahedra of the static study: how much stiffer the linear ones of the optimiser are on THIS mesh
+        gap = None
+        try:
+            if any(s_["mode"] == "empty" for s_ in (self.data.get("keep_shapes") or [])):
+                raise RuntimeError("the static reference has no empty shapes")
+            from .solvers import static_fem
+
+            JOBS.update(job, 0.9, "Checking the stiffness with quadratic elements")
+            quad = static_fem.solve(m, props, self.data["bcs"], log=lambda *_: None)
+            gap = res["compliance_solid"] / (2.0 * quad["report"]["strain_energy_J"]) - 1.0
+            if abs(gap) > 0.10:
+                res["notes"].append(f"Linear elements read {abs(gap) * 100:.0f} % {'stiffer' if gap < 0 else 'softer'} than quadratic ones (thin parts lock up). Press Check stress and stiffness.")
+        except Exception:  # noqa: BLE001 - too large for the quadratic solver, or a setup it cannot solve: the check is skipped
+            pass
+        JOBS.update(job, 0.92, "Saving the shape")
+        bodies = self.bodies()
+        reg_index = {b["id"]: i for i, b in enumerate(bodies)}
+        tr = np.array([reg_index[int(v)] for v in m["tet_vol"]]) if len(bodies) > 1 else np.zeros(len(m["tets"]), int)
+        groups, sgroup = self._tri_groups(m)
+        xb = res["density"]
+        emin = 1e-6 if engine == "beso" else cfg.emin
+        E = pb.E0 * (emin + (1 - emin) * xb ** cfg.penal)
+        energy = (0.5 * E * res["element_energy"] / pb.volume) / 1e6
+        disp = np.linalg.norm(res["u"].reshape(-1, 3), axis=1) * 1e3
+        fields = {"Density": ("cell", xb.astype(np.float32), "-"),
+                  "Strain energy density": ("cell", energy.astype(np.float32), "MPa"),
+                  "Deformation": ("node", disp.astype(np.float32), "mm")}
+        rs = ResultSet(m["nodes"], m["tets"], tr, [self._body_view(b)["name"] for b in bodies], fields, m["tris"], _owner_of_tris(m), sgroup, groups)
+        self.results_dir.mkdir(exist_ok=True)
+        rs.save(self.results_dir / "result.npz")
+        self._results = rs
+        total_kg = float(pb.weight.sum())
+        hist = [{k: (round(v, 6) if isinstance(v, float) else v) for k, v in h.items()} for h in res["history"]]
+        top = {"stiffness_kept": res["stiffness_kept"], "mass_fraction": res["mass_fraction"], "mass_fraction_threshold": res["mass_fraction_threshold"],
+               "mass_target": cfg.volume_fraction, "compliance": res["compliance"], "compliance_solid": res["compliance_solid"],
+               "mass_kg_solid": total_kg, "mass_kg_kept": total_kg * res["mass_fraction"], "mass_kg_threshold": total_kg * res["mass_fraction_threshold"],
+               "grey_fraction": res["grey_fraction"], "iterations": res["iterations"], "max_iterations": cfg.max_iter, "converged": res["converged"],
+               "stopped": res["stopped"], "radius_mm": res["radius_m"] * 1e3, "element_size_mm": pb.h * 1e3, "kept_solid_fraction": res["kept_solid_fraction"],
+               "n_elements": res["n_elements"], "n_design": res["n_design"], "linear_vs_quadratic": gap, "history": hist, "optimiser": engine}
+        from .topopt import check as tcheck
+        tot = float(pb.weight.sum())
+        top["kept_solid"] = [{"name": k, "share": float(pb.weight[v].sum() / tot)} for k, v in pb.owners.items()]
+        bcs_ = [b for b in self.data["bcs"] if b.get("faces")]
+        faces_of = lambda kinds: {b["name"]: [tcheck.face_nodes(m["tris"], m["tri_surf"], [f]) for f in b["faces"]] for b in bcs_ if b["type"] in kinds}  # noqa: E731
+        top["connectivity"] = tcheck.connectivity(m["nodes"], m["tets"].astype(np.int64), res["density"], 0.5, pb.weight,
+                                                  faces_of(("fixed_support", "frictionless_support")), faces_of(("force", "pressure")), passive=pb.passive,
+                                                  keeps=faces_of(("keep_solid",)))
+        res["notes"] = list(res["notes"])
+        cn = top["connectivity"]
+        if not cn["loads_joined"]:
+            res["notes"].append("At 50 % the loaded faces are not in the shape. Lower the threshold.")
+        else:
+            if cn["floating_share"] > 0.005:
+                res["notes"].append(f"{100 * cn['floating_share']:.1f} % of the shape at 50 % floats in {cn['pieces'] - 1} piece(s). They carry no load.")
+            if cn["loose_kept"] > 10:
+                more = "Set 'Extra solid layers round supports and loads' to 1" if self._topopt_layers(engine) < 1 else "Add a solid layer or refine the mesh"
+                res["notes"].append(f"{cn['loose_kept']} element(s) of the material kept solid at the loads and supports are not joined to the shape. "
+                                    f"They show as spikes and loose bits, and are in the STL and STEP files. {more}, then run again. "
+                                    "A layer counts in the mass to keep: with a large supported face the shape can be much less stiff.")
+            for name, u in cn["unattached"].items():
+                kind_ = "Keep solid" if any(b["name"] == name and b["type"] == "keep_solid" for b in bcs_) else "Support"
+                res["notes"].append(f"{kind_} '{name}': {u['unattached']} of {u['faces']} face(s) not joined to the loaded part. No load goes through them"
+                                    + (" (the material stays)." if kind_ == "Keep solid" else "."))
+        if len([b for b in bcs_ if b["type"] in ("force", "pressure")]) == 1:
+            res["notes"].append("One load case: the shape suits this load only.")
+        rep = {"topopt": top, "warnings": list(res["notes"]), "solve_time_s": res["seconds"], "n_dof": res["n_unknowns"], "n_elements": res["n_elements"],
+               "mass_kg": total_kg, "boundary_conditions": pb.bc_report,
+               "assumptions": ["Linear elastic material, small deflections, linear tetrahedra (a little stiffer than the quadratic ones of the static study)",
+                               "One load case; own weight is not included", "The shape is the stiffest for the mass: stress is NOT checked, so re-check it with a static study"]}
+        if engine == "beso":
+            rep["assumptions"].append("Shape found by beso (whole elements removed, CalculiX). The stiffness shown is the workbench's own solve of that shape")
+        self._remember_previous()
+        self.data["solve"] = {"status": "done", "backend": engine, "finished": _now(), "summary": rep}
+        self.save()
+        return rep
+
+    SWEEP_LEVELS = (0.3, 0.5, 0.7)
+    SWEEP_KEYS = ("threshold", "max_von_mises_MPa", "min_safety_factor", "max_displacement_mm", "stiffness_kept_quadratic", "load_area_share")
+
+    def topopt_check(self, threshold: float = 0.5, cross_check: bool = False, sweep: bool = False) -> Job:
+        """Check the shape at a density threshold with the Static structural solver (quadratic elements): the stress and the safety factor, and how much
+        stiffer the solid part is, to compare with what the optimiser predicted. A job; the answer is kept in the study's results summary.
+        sweep: also at 30, 50 and 70 %, listed in the answer's "sweep" (no CalculiX)."""
+        if self.study != "topology_optimization" or self.data["solve"].get("status") != "done":
+            raise ValueError("Find the shape first (Solve), then check it")
+        if self.busy():
+            raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
+        job = JOBS.start("check", self.id, self._topopt_check_work, float(threshold), bool(cross_check), bool(sweep))
+        job.extra["check_kind"] = "shape check"
+        return job
+
+    def _topopt_check_work(self, job: Job, thr: float, cross_check: bool = False, sweep: bool = False):
+        out = self._topopt_sweep(job, thr) if sweep else self._topopt_check_one(job, thr, cross_check)
+        self.data["solve"].setdefault("summary", {}).setdefault("topopt", {})["check"] = out
+        self.save()
+        return out
+
+    def _topopt_sweep(self, job: Job, thr: float) -> dict:
+        """The check at 30, 50 and 70 % and at thr; the solid part is solved once. A threshold that cannot be checked is listed with the reason.
+        The answer is the check at thr, or at the nearest threshold that could be checked, with "sweep": one row for each threshold."""
+        levels = sorted({*self.SWEEP_LEVELS, round(thr, 3)})
+        solid, good, rows = {}, {}, []
+        for i, level in enumerate(levels):
+            job.check_cancel()
+            try:
+                good[level] = self._topopt_check_one(job, level, False, solid, (i, len(levels)))
+            except ValueError as e:
+                rows.append({"threshold": level, "error": str(e)})
+                continue
+            rows.append({k: good[level].get(k) for k in self.SWEEP_KEYS})
+        if not good:
+            raise ValueError(next(r["error"] for r in rows if r["threshold"] == round(thr, 3)))
+        return {**good[min(good, key=lambda v: abs(v - thr))], "sweep": rows}
+
+    def _topopt_check_one(self, job: Job, thr: float, cross_check: bool = False, solid: dict | None = None, part: tuple = (0, 1)) -> dict:
+        """One check. solid: keeps the solid part's solution between the checks of a sweep. part: which check of how many, for the progress bar."""
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+
+        from .results import boundary_from_tets
+        from .solvers import static_fem
+
+        step = lambda f, text: JOBS.update(job, (part[0] + f) / part[1], text if part[1] == 1 else f"{100 * thr:.0f} %: {text}")  # noqa: E731
+        solid = {} if solid is None else solid
+        step(0.05, "Cutting the shape out of the mesh")
+        m = self.load_mesh()
+        rs = self.results()
+        d = np.asarray(rs.fields["Density"][1])
+        nodes, tets = m["nodes"], m["tets"].astype(np.int64)
+        keep = d >= thr
+        if not keep.any():
+            raise ValueError("Nothing is above that density: lower the threshold")
+        bcs = [b for b in self.data["bcs"] if b.get("faces") and b["type"] != "keep_solid"]     # (the static solvers know no 'keep solid': it is only a wish of the optimiser)
+        sup_faces = {int(f) for b in bcs if b["type"] in ("fixed_support", "frictionless_support") for f in b["faces"]}
+        load_faces = {int(f) for b in bcs if b["type"] in ("force", "pressure") for f in b["faces"]}
+        tri_nodes = lambda faces: np.unique(m["tris"][np.isin(m["tri_surf"], list(faces))].ravel())  # noqa: E731
+        sup_nodes, load_nodes = tri_nodes(sup_faces), tri_nodes(load_faces)
+        t = tets[keep]
+        # only the pieces that join a loaded face to a support are solved (pieces are joined by shared faces; a piece holds if it touches a support at 3 or more nodes):
+        # a piece with no load carries nothing, and one touching a support at a point or an edge could hinge
+        from .topopt import check as tcheck
+        n = len(nodes)
+        sup_mask = np.zeros(len(nodes), bool)
+        sup_mask[sup_nodes] = True
+        load_mask = np.zeros(len(nodes), bool)
+        load_mask[load_nodes] = True
+        tlab = tcheck.tet_components(t)
+        good = tcheck.held_pieces(t, tlab, sup_mask, load_mask)
+        if not len(good):
+            raise ValueError("At this threshold no piece of the shape joins a loaded face to a support firmly: lower the threshold with the slider (the picture shows what is joined)")
+        tet_ok = np.isin(tlab, good)
+        vols = np.abs(np.einsum("ij,ij->i", np.cross(nodes[t[:, 1]] - nodes[t[:, 0]], nodes[t[:, 2]] - nodes[t[:, 0]]), nodes[t[:, 3]] - nodes[t[:, 0]])) / 6.0
+        left_out = float(vols[~tet_ok].sum() / vols.sum())
+        t = t[tet_ok]
+        tv = m["tet_vol"][keep][tet_ok]
+        used, inv = np.unique(t.ravel(), return_inverse=True)
+        sub_t = inv.reshape(-1, 4)
+        tris_c, _ = boundary_from_tets(sub_t)
+        orig = used[tris_c]                                                       # (back to the numbers of the whole mesh, to find the face each triangle came from)
+        N = np.int64(n)
+        key = lambda a: np.sort(a, axis=1)[:, 0] * N * N + np.sort(a, axis=1)[:, 1] * N + np.sort(a, axis=1)[:, 2]  # noqa: E731
+        ok, osurf = key(m["tris"].astype(np.int64)), np.asarray(m["tri_surf"])
+        o = np.argsort(ok)
+        pos = np.searchsorted(ok[o], key(orig))
+        pos = np.minimum(pos, len(ok) - 1)
+        hit = ok[o][pos] == key(orig)
+        surf = np.where(hit, osurf[o][pos], -1)                                    # (the faces the optimiser made carry no condition)
+        sub = {"nodes": nodes[used], "tets": sub_t, "tet_vol": tv, "tris": tris_c, "tri_surf": surf}
+        props = {}
+        for b in self.bodies():
+            cfg = self.data["bodies"].get(str(b["id"]), {})
+            mat = materials.get_solid(cfg.get("material") or "aluminium_6061")
+            props[b["id"]] = {"E": mat["E"], "nu": mat["nu"], "rho": mat["rho"], "yield": mat.get("Sy"), "name": cfg.get("name") or b["name"]}
+        quiet = lambda *_: None  # noqa: E731
+        step(0.2, "Solving the shape with quadratic elements")
+        try:
+            res_shape = static_fem.solve(sub, props, bcs, log=quiet)
+        except ValueError as e:
+            raise ValueError("The shape is not held firmly at this threshold (it touches a support only at a point or an edge, or the load path is cut): lower the threshold. "
+                             f"({str(e)[:160]})") from e
+        if "result" not in solid:
+            step(0.6, "Solving the solid part for comparison")
+            solid["result"] = static_fem.solve(m, props, bcs, log=quiet)
+        res_solid = solid["result"]
+        a, b = res_shape["report"], res_solid["report"]
+        lt = np.isin(m["tri_surf"], list(load_faces))                              # (how much of the loaded area is in the checked shape: the force acts on what is there)
+        lo_ = m["tris"][lt]
+        area_of = lambda tr_: float(0.5 * np.linalg.norm(np.cross(nodes[tr_[:, 1]] - nodes[tr_[:, 0]], nodes[tr_[:, 2]] - nodes[tr_[:, 0]]), axis=1).sum())  # noqa: E731
+        sub_lt = np.isin(surf, list(load_faces))
+        load_area_share = (area_of(orig[sub_lt]) / area_of(lo_)) if len(lo_) and area_of(lo_) > 0 else 1.0
+        top = (self.data["solve"].get("summary") or {}).get("topopt") or {}
+        ratio = (2 * b["strain_energy_J"]) / (2 * a["strain_energy_J"]) if a["strain_energy_J"] > 0 else None     # (stiffness kept, by the quadratic solver)
+        out = {"threshold": thr, "max_von_mises_MPa": a["max_von_mises_MPa"], "peak_von_mises_unaveraged_MPa": a.get("peak_von_mises_unaveraged_MPa"),
+               "min_safety_factor": a.get("min_safety_factor"), "max_displacement_mm": a["max_displacement_mm"],
+               "solid_max_von_mises_MPa": b["max_von_mises_MPa"], "solid_max_displacement_mm": b["max_displacement_mm"],
+               "stiffness_kept_quadratic": ratio, "stiffness_kept_optimiser": top.get("stiffness_kept"), "left_out_share": left_out,
+               "load_area_share": load_area_share,
+               "mass_kg": a.get("mass_kg"), "warnings": list(a.get("warnings") or []), "stress_error_percent": a.get("stress_error_percent")}
+        if cross_check:                                                          # (the same shape and the solid part, by a different program: CalculiX)
+            from .solvers import calculix
+            from .solvers.calculix import installer as _ccx
+            if _ccx.detect().get("available"):
+                try:
+                    wd = self.case_dir.parent / "calculix_case"
+                    JOBS.update(job, 0.7, "Solving the shape with CalculiX")
+                    cs = calculix.solve_static(sub, props, bcs, log=quiet, workdir=wd / "shape", on_proc=self._job_proc(job), threads=2)["report"]
+                    JOBS.update(job, 0.85, "Solving the solid part with CalculiX")
+                    co = calculix.solve_static(m, props, bcs, log=quiet, workdir=wd / "solid", on_proc=self._job_proc(job), threads=2)["report"]
+                    out["calculix"] = {"version": cs.get("solver"), "max_displacement_mm": cs["max_displacement_mm"], "solid_max_displacement_mm": co["max_displacement_mm"],
+                                       "max_von_mises_MPa": cs["max_von_mises_MPa"], "solid_max_von_mises_MPa": co["max_von_mises_MPa"],
+                                       "displacement_ratio_static_vs_calculix": a["max_displacement_mm"] / cs["max_displacement_mm"] if cs["max_displacement_mm"] else None,
+                                       "movement_ratio_shape_over_solid": cs["max_displacement_mm"] / co["max_displacement_mm"] if co["max_displacement_mm"] else None,
+                                       "movement_ratio_static": a["max_displacement_mm"] / b["max_displacement_mm"] if b["max_displacement_mm"] else None}
+                except Exception as e:  # noqa: BLE001
+                    out["calculix"] = {"error": str(e)}
+            else:
+                out["calculix"] = {"error": "CalculiX is not installed"}
+        return out
+
+    def _design_bodies(self) -> list:
+        """The ids of the parts the optimiser may change (those not marked 'keep solid')."""
+        ids = [b["id"] for b in self.bodies() if b["role"] == "solid" and (self.data["bodies"].get(str(b["id"])) or {}).get("optimise", "yes") != "keep solid"]
+        if not ids:
+            raise ValueError("Every part is marked 'keep solid': nothing is left for the optimiser to change. Set at least one part to 'In the design space: yes' in Setup.")
+        return ids
+
+    def topopt_preflight(self, _warm: bool = False) -> dict:
+        """Before Solve: whether the optimisation can start on this mesh, and what it will need. {ok, message, notes, radius_mm, estimate, kept_solid_share};
+        a refusal for size also has suggest="beso" when beso can take the same mesh.
+        (checked on the stored mesh; kept until the mesh, the conditions or the settings change)."""
+        mp = self.mesh_dir / "mesh.npz"
+        if not mp.exists() or (not _warm and self.data["mesh"].get("status") not in ("ready", "stale")):    # (_warm: the mesh job, just before "ready")
+            return {"ok": None, "message": "Generate the mesh first: the checks of size and memory are made on it."}
+        beso_ready = software.engine_for(self.study, self.data["settings"]) == "beso" and software._status("beso")["installed"]    # (an install changes the answer)
+        key = (mp.stat().st_mtime_ns, beso_ready, json.dumps([self.data["settings"], self.data["bcs"], self.data["bodies"], self.data.get("keep_shapes")], sort_keys=True, default=str))
+        if getattr(self, "_topo_pf", (None,))[0] == key:
+            return self._topo_pf[1]
+        from .topopt import problem as tprob
+        from .topopt import simp as tsimp
+
+        s = self.data["settings"]
+        member = float(s.get("member_mm") or 0.0)
+        cfg = tsimp.Settings(volume_fraction=float(s.get("mass_percent") or 30.0) / 100.0, radius=member / 1000.0 if member > 0 else None,
+                             max_iter=int(s.get("max_iterations") or 200))
+        try:
+            props = {}
+            for b in self.bodies():
+                bc = self.data["bodies"].get(str(b["id"]), {})
+                mat = materials.get_solid(bc.get("material") or "aluminium_6061")
+                props[b["id"]] = {"E": mat["E"], "nu": mat["nu"], "rho": mat["rho"], "name": bc.get("name") or b["name"]}
+            m_ = self.load_mesh()
+            pb = tprob.build(m_, props, self.data["bcs"], design_bodies=self._design_bodies(), keep_layers=self._topopt_layers(software.engine_for(self.study, s)), log=lambda *_: None,
+                             shapes=self._topopt_shapes(m_))
+            if software.engine_for(self.study, s) == "beso":
+                from .solvers.beso import optimise as tbeso
+
+                info = tbeso.preflight(pb, cfg)
+                if not beso_ready:
+                    raise tprob.ProblemError("beso is not installed: install it below.")
+            else:
+                info = tsimp.preflight(pb, cfg)
+            out = {"ok": True, "message": "", "notes": info["notes"], "radius_mm": info["radius"] * 1e3, "element_mm": pb.h * 1e3,
+                   "estimate": info["estimate"], "kept_solid_share": info["kept_solid_share"]}
+        except tprob.TooLarge as e:                                   # (only the built-in optimiser says this)
+            out = {"ok": False, "message": str(e)}
+            hint = self._beso_can_instead(m_, props, cfg)
+            if hint:
+                out.update(suggest="beso", suggestion=hint)
+        except (tprob.ProblemError, ValueError) as e:
+            out = {"ok": False, "message": str(e)}
+        self._topo_pf = (key, out)
+        return out
+
+    def _beso_can_instead(self, m: dict, props: dict, cfg) -> str | None:
+        """For a mesh the built-in optimiser refuses for its size: what to say about beso, or None when beso cannot run it either."""
+        from .solvers.beso import optimise as tbeso
+        from .topopt import problem as tprob
+        try:
+            pb = tprob.build(m, props, self.data["bcs"], design_bodies=self._design_bodies(), keep_layers=self._topopt_layers("beso"), log=lambda *_: None,
+                             shapes=self._topopt_shapes(m))
+            info = tbeso.preflight(pb, cfg)
+        except (tprob.ProblemError, ValueError):
+            return None
+        need, free = info["estimate"]["memory_bytes"] / 2 ** 30, info["estimate"]["free_bytes"] / 2 ** 30
+        took = f"up to about {info['minutes']:.0f} min" if info["minutes"] >= 2 else "a few minutes"
+        return (f"beso can run this mesh. It is the slower optimiser: {took}, about {need:.1f} of the {free:.1f} GB free, smallest feature {info['radius'] * 1e3:.1f} mm."
+                + (" Close other programs first." if need > 0.6 * free else ""))
+
+    def topopt_live(self) -> dict | None:
+        """What the running (or last) optimisation has so far: {iteration, max_iter, history, density (per element, or None), radius_mm, c_full}."""
+        job = JOBS.latest(self.id)
+        return job.extra.get("topopt") if job is not None and job.kind == "solve" else None
+
     def _structural_engine(self) -> str:
         """Which program solves a structural study: "builtin" (the workbench's own FEM) or "calculix"."""
         e = self.data["settings"].get("structural_solver", "built-in")
@@ -4138,18 +5626,50 @@ class Project:
             sg[m["tri_surf"] == s] = idx[nm]
         return names, sg
 
-    def _extend_transient(self, end_time, write_interval=None) -> Job:
+    def _resume_interval(self, tr: dict, end: float) -> float | None:
+        """The save interval a resumed run should use when the save settings (Frames to save, Saved frame every) were
+        changed since the case was written, None when they were not. Sliding-mesh runs save every so many degrees of turn
+        of the fastest zone (the turn per second follows from what the case saved), others every end / (points - 1) s.
+        writeInterval of controlDict may change between runs: OpenFOAM counts the write times from the time it starts at."""
+        s, run = self.data["settings"], self.data.get("case_run")
+        wi0 = float(tr.get("write_interval") or 0)
+        if not run or wi0 <= 0 or all(s.get(k) == run.get(k) for k in ("n_frames", "frame_deg")):
+            return None
+        deg = float(s.get("frame_deg") or 0)
+        if tr.get("frame_deg") and deg > 0:
+            wi = math.radians(deg) / (math.radians(float(tr["frame_deg"])) / wi0)
+        else:
+            wi = end / (max(2, int(s.get("n_frames") or 21)) - 1)
+        return wi if abs(wi - wi0) > 0.01 * wi0 else None
+
+    @staticmethod
+    def fit_resume_interval(t0: float, end: float, wi: float, dt: float = 0.0) -> tuple:
+        """(end, interval, saves) for a resumed run that keeps the end time the user set: the remaining time is a whole
+        number of saves, so the last one falls on the end. The interval is the requested one when it divides the remaining
+        time, else the nearest that does (with a fixed time step: a whole number of steps, and the end on a solved step)."""
+        rest = end - t0
+        if dt > 0:
+            steps = max(1, round(rest / dt))
+            want = max(1.0, wi / dt)
+            per = min((d for d in range(1, steps + 1) if steps % d == 0), key=lambda d: abs(math.log(d / want)))
+            return t0 + steps * dt, per * dt, steps // per
+        n = max(1, int(rest / wi + 0.5))
+        return end, rest / n, n
+
+    def _extend_transient(self, end_time, write_interval=None, keep_end=False) -> Job:
         """Run a finished (or stopped) transient run on from its last saved time to a later end time, saving every
-        write_interval seconds from there (default: as before). The saved times so far are kept."""
+        write_interval seconds from there (default: as before). The saved times so far are kept. keep_end (a resume
+        with changed settings): the end time is the one the user set, the interval is fitted to it
+        (fit_resume_interval) instead of the end being moved to a whole number of intervals."""
         from .solvers.openfoam import runner
 
         if not (self.case_dir / "simwb_case.json").exists():
             raise ValueError("No previous OpenFOAM run to continue")
+        self.require_own_case("Extending the run")
         if self.busy():
             raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
         if self.data["solve"].get("status") in ("stale", "none") or self.data["solve"].get("setup_changed"):
-            raise ValueError("The setup or mesh changed since the last run: run the simulation again instead of "
-                             "continuing the old case")
+            raise ValueError(self._locked_message())
         meta = json.loads((self.case_dir / "simwb_case.json").read_text())
         if not meta.get("transient"):
             raise ValueError("Only a transient run has an end time to extend: continue a steady run by iterations")
@@ -4163,6 +5683,16 @@ class Project:
         if not 0 < wi <= end - t0:
             raise ValueError("The save interval must be positive and at most the extra time")
         dt = float(meta["transient"].get("dt") or 0) if meta["transient"].get("fixed_dt") else 0.0
+        if keep_end:
+            req = wi
+            end, wi, n = self.fit_resume_interval(t0, end, wi, dt)
+            note = f"{n} more save{'s' if n != 1 else ''} every {wi:.4g} s" + (
+                f", fitted from {req:.4g} s so that the last one falls on the end time {end:.6g} s"
+                if abs(wi - req) > 1e-9 * max(req, 1e-30) else "")
+            if n > 400:
+                raise ValueError("That saves more than 400 more time points: use a longer save interval")
+            return JOBS.start("solve", self.id, self._solve_openfoam, False, None, resume_transient=True,
+                              extend=(end, wi, note))
         if dt > 0:  # whole time steps: every saved time is a solved step, and the run ends on one
             wi = max(1, round(wi / dt)) * dt
             end = t0 + max(1, round((end - t0) / wi)) * wi
@@ -4199,13 +5729,50 @@ class Project:
             rec.update(solver_added_ram_mb=solver.get("added_ram_mb"), solver_peak_ram_mb=solver.get("peak_ram_mb"))
         return rec
 
+    def _failed_step(self) -> tuple[dict, str]:
+        """The step that failed in the last run (from case.failed) and the end of its log; without that note, the
+        newest log."""
+        step: dict = {}
+        try:
+            step = json.loads((self.case_dir / "case.failed").read_text())
+            step = step if isinstance(step, dict) else {}
+        except (OSError, ValueError):
+            pass
+        lf = self.case_dir / str(step.get("log") or "")
+        if not step.get("log") or not lf.is_file():
+            logs = sorted(self.case_dir.glob("log.*"), key=lambda p: p.stat().st_mtime)
+            lf = logs[-1] if logs else None
+        txt = ""
+        if lf is not None:
+            txt = f"{lf.name}:" + chr(10) + chr(10).join(lf.read_text(errors="ignore").splitlines()[-30:])
+        return step, txt
+
+    def _join_warnings(self) -> list:
+        """Plain sentences for the saved times that could not be joined in the last run (join_skipped.json)."""
+        from .solvers.openfoam import runner
+
+        try:
+            d = json.loads((self.case_dir / runner.JOIN_SKIPPED).read_text())
+        except (OSError, ValueError):
+            return []
+        out = []
+        for sk in d.get("skipped") or []:
+            out.append(f"The saved time {sk['time']} s could not be joined and is not in these results "
+                       f"(reconstructPar {sk['reason']}). Its pieces are kept in the case folder "
+                       f"({d.get('where') or runner.UNJOINED + '/' + sk['time']}); the results shown are the other saved times.")
+        if d.get("not_tried"):
+            out.append(f"{len(d['not_tried'])} more saved time(s) were not tried after the first joins failed.")
+        return out
+
     def _solve_openfoam_inner(self, job: Job, export_only=False, continue_iterations=None, map_from=None,
                               keep_edit_flag=False, init_case=None, resume_transient=False, extend=None):
-        from .solvers.openfoam import cases, runner
+        from .solvers.openfoam import cases, resume, runner
         from .solvers.openfoam import results_loader
 
         from .solvers.openfoam import installer
 
+        if resume_transient or continue_iterations:
+            self.require_own_case("Continue")      # (checked again here: the job can be started from other places than solve())
         if not export_only:
             installer.wait_until_ready(JOBS, job)  # the built-in OpenFOAM may still be setting itself up
         det = runner.detect(refresh=True)
@@ -4223,19 +5790,21 @@ class Project:
         resume_steps = None
         t_from = 0.0  # (a continued transient run: progress counts from here)
         if resume_transient:
-            meta = json.loads((self.case_dir / "simwb_case.json").read_text())
+            raw = json.loads((self.case_dir / "simwb_case.json").read_text())
+            meta = resume.checked_meta(self.study, raw)     # (the solver and its step come from the workbench, not from this file)
             start = runner.saved_transient_time(self.case_dir, prune=True)  # (drops half-written later times)
             cd = self.case_dir / "system" / "controlDict"
             txt = re.sub(r"^startFrom\s+\w+;", "startFrom       latestTime;", cd.read_text(), flags=re.M)
             txt = re.sub(r"^stopAt\s+\w+;", "stopAt          endTime;", txt, flags=re.M)  # undo Stop's writeNow
             if extend:  # a later end time (and the save interval from here on)
-                end, wi = extend
+                end, wi, *how = extend
                 for key, v in (("endTime", end), ("writeInterval", wi), ("maxDeltaT", wi)):
                     txt = re.sub(rf"^{key}\s+[^;]+;", f"{key:<16}{v:.8g};", txt, flags=re.M)
                 meta["transient"].update(end_time=end, write_interval=wi,
                                          n_frames=len(runner._time_dirs(self.case_dir)) + int(round((end - start) / wi)))
-                (self.case_dir / "simwb_case.json").write_text(json.dumps(meta, indent=1))
-                self.data["settings"]["end_time"] = end
+                (self.case_dir / "simwb_case.json").write_text(json.dumps(dict(raw, transient=meta["transient"]), indent=1))
+                if not how:   # (a resume keeps the end time the user set: only a plain extension moves it)
+                    self.data["settings"]["end_time"] = end
                 self.save()
             cd.write_text(txt, newline="\n")
             old = self.case_dir / f"log.{meta['app']}"
@@ -4244,7 +5813,7 @@ class Project:
                 old.rename(self.case_dir / f"log.{meta['app']}.part{k}")
             # (an old join log would make runApplication skip the join of the new times)
             (self.case_dir / "log.reconstructPar").unlink(missing_ok=True)
-            solver = [dict(st, keep_logs=True) for st in meta["steps"] if st.get("app") == meta["app"]]
+            solver = [dict(resume.solver_step(meta["app"]), keep_logs=True)]
             n_split = runner.processor_count(self.case_dir)
             if det.get("backend") == "windows" and n_split > 1:
                 # the run is still split: carry on with the same pieces (no decomposePar - it would delete them)
@@ -4263,11 +5832,11 @@ class Project:
             it_from = 0
             t_from = start
             msg = (f"Continuing the run from t = {start:.4g} s to {meta['transient']['end_time']:.4g} s, saving every "
-                   f"{meta['transient']['write_interval']:.4g} s" if extend else
+                   f"{meta['transient']['write_interval']:.4g} s" + (f" ({extend[2]})" if len(extend) > 2 else "") if extend else
                    f"Resuming the interrupted run from t = {start:.4g} s to {meta['transient']['end_time']:.4g} s")
             JOBS.update(job, 0.05, msg, log=msg)
         elif continue_iterations:
-            meta = json.loads((self.case_dir / "simwb_case.json").read_text())
+            meta = resume.checked_meta(self.study, json.loads((self.case_dir / "simwb_case.json").read_text()))
             if det.get("backend") == "windows":  # a cancelled parallel run: its newest result is still split
                 runner.reconstruct_windows(self.case_dir, det, bool(meta["regions"]))
             start = float(results_loader.latest_time(self.case_dir, meta["regions"][0] if meta["regions"] else None) or 0)
@@ -4284,7 +5853,7 @@ class Project:
                 rd = self.case_dir / "system" / r / "decomposeParDict"
                 if rd.exists():
                     rd.write_text((self.case_dir / "system" / "decomposeParDict").read_text(), newline="\n")
-            solver_step = [dict(st, keep_logs=True) for st in meta["steps"] if st.get("app") == meta["app"]]
+            solver_step = [dict(resume.solver_step(meta["app"]), keep_logs=True)]
             meta = dict(meta, steps=solver_step)
             # keep the history: the new log continues where the old one ends
             old = self.case_dir / f"log.{meta['app']}"
@@ -4305,10 +5874,14 @@ class Project:
             m = self.load_mesh()
             info = self.data["geometry"]["info"]
             meta = cases.write_case(self.case_dir, data, m, self.faces(), info, self.bodies())
+            self.data["case_setup"] = setup_snapshot(self.data)  # what this case is made from (see setup_changes)
+            self.data["case_run"] = {k: self.data["settings"].get(k) for k in ("n_frames", "frame_deg")}  # (how it saves)
+            self.data.pop("case_setup_adopted", None)      # (a case made by this version: nothing was taken on trust)
             from .solvers.openfoam import advanced
 
             advanced.apply(self.case_dir, data.get("foam_advanced"), data.get("foam_overrides"),
                            log=lambda m_: JOBS.update(job, None, None, log=m_))
+            clear_untrusted(self.dir)      # (the case folder was wiped and written again by this workbench, and every file of it was checked)
             if map_from and (Path(map_from) / "case.done").exists():
                 # initial fields interpolated from a previous solution on another mesh (same geometry)
                 maps = [{"app": "mapFields", "args": [str(Path(map_from).resolve()), "-sourceTime", "latestTime", "-consistent"]
@@ -4339,6 +5912,7 @@ class Project:
         self.save()
         it_target = (end if continue_iterations else
                      it_from + int(self.data["settings"].get("iterations", 1000)))
+        meta = self._stop_rule(meta)
         app_log = self.case_dir / f"log.{meta['app']}"
         state = {"running": True}
 
@@ -4462,22 +6036,32 @@ class Project:
         if app_log.exists():
             job.extra["residuals"] = runner.parse_log(app_log.read_text(errors="ignore"))
         if not (self.case_dir / "case.done").exists():
-            tail_txt = ""
-            logs = sorted(self.case_dir.glob("log.*"), key=lambda p: p.stat().st_mtime)
-            for lf in logs[-1:]:
-                tail_txt = f"{lf.name}:\n" + "\n".join(lf.read_text(errors="ignore").splitlines()[-30:])
-                job.log.append(f"--- {lf.name} (last lines) ---\n{tail_txt}")
+            step, tail_txt = self._failed_step()
+            if tail_txt:
+                job.log.append(f"--- {step.get('log') or 'log'} (last lines) ---" + chr(10) + tail_txt)
             self.data["solve"] = {"status": "failed", "backend": det["backend"], "case_dir": str(self.case_dir),
                                   "error_tail": tail_txt}
+            if step.get("step"):
+                self.data["solve"]["failed_step"] = step["step"]
             self.save()
-            hint = job.extra.get("diverged") or runner.failure_hint(self.case_dir, tail_txt)
+            hint = job.extra.get("diverged") or runner.failure_hint(self.case_dir, tail_txt, step.get("step"))
             if hint:
                 job.log.append("Likely cause: " + hint)
                 self.data["solve"]["hint"] = hint
                 self.save()
+            if step.get("step") == "reconstructPar":
+                raise RuntimeError("The solver ran, but its saved times could not be joined into results" +
+                                   (f": {hint}" if hint else "") + ". The pieces are kept in the case folder: use "
+                                   "'Load results from case' in Solve to load what can be read")
             raise RuntimeError("OpenFOAM run failed" + (f": {hint}" if hint else " - see the log for details"))
         JOBS.update(job, 0.97, "Loading results")
         rs, summary = results_loader.load(self.case_dir, self.data)
+        self._adopted_warning(summary)
+        jw = self._join_warnings()
+        if jw:
+            summary.setdefault("warnings", []).extend(jw)
+            for w_ in jw:
+                job.log.append("WARNING: " + w_)
         if meta.get("transient"):
             summary["convergence"] = _transient_run(app_log, meta, user_stop=bool(job.extra.get("user_stop")),
                                                     time_limit=bool(job.extra.get("time_limit")))
@@ -4496,11 +6080,102 @@ class Project:
         rs.save(self.results_dir / "result.npz")
         self._results = rs
         self._remember_previous()
-        stale = bool(self.data.pop("edited_during_run", None))
+        stale = bool(self.data.pop("edited_during_run", None)) and self.setup_changes() != []  # (changed and changed back: not stale)
         self.data["solve"] = {"status": "stale" if stale else "done", "backend": det["backend"], "finished": _now(),
                               "summary": summary, "case_dir": str(self.case_dir)}
         self.save()
         return summary
+
+    def load_case_results(self) -> Job:
+        """Load the results that are already in the case folder, without running the solver: the saved times still in
+        the processor folders are joined (each on its own: a damaged one is left out and named, the pieces stay, so the
+        run can still be resumed) and the results are read from the newest joined time. For a run that was stopped,
+        failed or whose results could not be loaded."""
+        if self.spec["solver"] == "builtin_fem":
+            raise ValueError("This study is solved by the built-in solver: there is no OpenFOAM case to load")
+        if not (self.case_dir / "simwb_case.json").exists():
+            raise ValueError("There is no OpenFOAM case in this study yet: run the simulation first")
+        self.require_own_case("Load results from case")
+        if self.busy():
+            raise RuntimeError("Please wait: a job is still running for this project (or cancel it).")
+        return JOBS.start("solve", self.id, self._load_case_results_work)
+
+    def _load_case_results_work(self, job: Job):
+        from .solvers.openfoam import results_loader, runner
+
+        self.require_own_case("Load results from case")     # (it runs reconstructPar on the case folder)
+        case = self.case_dir
+        meta = self._stop_rule(json.loads((case / "simwb_case.json").read_text()))
+        det = runner.detect(refresh=True)
+        rep: dict = {}
+        region = meta["regions"][0] if meta.get("regions") else None
+        if runner.unjoined_times(case, aside=False):   # (saved times that exist only as pieces: they must be joined to be read)
+            if not (det.get("available") and det.get("backend") == "windows"):
+                raise RuntimeError("The saved times in the case folder are still split over the processor folders, and joining "
+                                   "them needs OpenFOAM, which the workbench cannot use here"
+                                   + ("" if det.get("available") else " (it is not installed: see Software in the Solve step)")
+                                   + ". The saved times are untouched: install OpenFOAM and try again")
+            JOBS.update(job, 0.05, "Joining the saved times", log="Joining the saved times found in the processor folders")
+            env = runner.windows_env(Path(det["project_dir"]), Path(det["bin_dir"]))
+            step = {"split_times": max(runner.processor_count(case), 1), "log": "log.reconstructPar",
+                    "args": ["-allRegions"] if meta.get("regions") else []}
+            on_line = lambda line: JOBS.update(job, None, line if line.startswith("$") else None, log=line)  # noqa: E731
+            exe = Path(det["bin_dir"]) / "reconstructPar.exe"
+            runner.run_split_times(case, step, exe, env, self._job_proc(job), on_line, report=rep, keep_pieces=True)
+            job.check_cancel()
+            if rep.get("skipped"):
+                (case / runner.JOIN_SKIPPED).write_text(json.dumps({"skipped": rep["skipped"],
+                                                                    "not_tried": rep.get("not_tried", []),
+                                                                    "joined": len(rep["joined"]), "where": "processor*"}))
+        latest = results_loader.latest_time(case, region)
+        if not latest:
+            bad = "; ".join(f"{x['time']}: {x['reason']}" for x in rep.get("skipped", [])[:3])
+            raise RuntimeError("No saved time in the case folder could be read" + (f" ({bad})" if bad else "")
+                               + ". The pieces are untouched: nothing was lost")
+        JOBS.update(job, 0.9, "Loading results")
+        rs, summary = results_loader.load(case, self.data)
+        for w_ in self._join_warnings():
+            summary.setdefault("warnings", []).append(w_)
+            job.log.append("WARNING: " + w_)
+        newest = runner.newest_piece_time(case)   # never load an older time without saying so
+        if newest is not None and newest > float(latest) * (1 + 1e-9) + 1e-12:
+            w_ = (f"The newest saved time in the case folder is {newest:g} s, but these results are from {float(latest):g} s: "
+                  "the newer time could not be loaded (see the other warnings and the solver log).")
+            summary.setdefault("warnings", []).append(w_)
+            job.log.append("WARNING: " + w_)
+        app_log = case / f"log.{meta['app']}"
+        if meta.get("transient"):
+            summary["convergence"] = _transient_run(app_log, meta, user_stop=True)
+        else:
+            summary["convergence"] = _energy_check(_convergence(app_log, int(self.data["settings"].get("iterations", 1000)),
+                                                                meta, user_stop=True), summary)
+            _qualify_unconverged(summary)
+        ch = self.setup_changes()
+        if ch != []:
+            summary.setdefault("warnings", []).append(
+                ("The setup changed since this run (" + "; ".join(ch[:3]) + ")" if ch else "The setup may have changed since this run")
+                + ": the numbers use today's settings.")
+        summary["loaded_from_case"] = True
+        self._adopted_warning(summary)
+        old = (self.data["solve"].get("summary") or {})
+        if "solve_seconds" in old:
+            summary.setdefault("solve_seconds", old["solve_seconds"])
+        self.results_dir.mkdir(exist_ok=True)
+        rs.save(self.results_dir / "result.npz")
+        self._results = rs
+        self.data["solve"] = {"status": "done" if ch == [] else "stale", "backend": det.get("backend"),
+                              "finished": _now(), "summary": summary, "case_dir": str(case)}
+        if ch == [] or ch is None:
+            self.data["solve"].pop("stale_from", None)
+        elif ch:
+            self.data["solve"]["stale_from"] = "done"
+        self.save()
+        return summary
+
+    def _stop_rule(self, meta: dict) -> dict:
+        """The case's meta with the stop rule of the study settings (a run control: read again at every start)."""
+        tol = self.data["settings"].get("auto_stop_tol")
+        return dict(meta, auto_stop_tol_pct=0.2 if tol in (None, "") else float(tol))
 
     # ------------------------------------------------------------------ results
     def reload_results(self) -> dict:
@@ -4509,8 +6184,9 @@ class Project:
 
         if self.spec["solver"] == "builtin_fem" or not (self.case_dir / "case.done").exists():
             raise ValueError("No finished OpenFOAM run to reload")
-        meta = json.loads((self.case_dir / "simwb_case.json").read_text())
+        meta = self._stop_rule(json.loads((self.case_dir / "simwb_case.json").read_text()))
         rs, summary = results_loader.load(self.case_dir, self.data)
+        self._adopted_warning(summary)
         app_log = self.case_dir / f"log.{meta['app']}"
         old = self.data["solve"].get("summary") or {}
         oc = old.get("convergence") or {}
@@ -4579,6 +6255,8 @@ def _convergence(app_log: Path, it_target: int, meta: dict | None = None, auto_s
     last = {k: v[-1] for k, v in h["residuals"].items() if v and v[-1] is not None}
     res_conv = bool(re.search(r"converged in \d+ iterations", txt))
     mon = runner.monitor_outputs(txt, meta or {}) if meta else {}
+    if meta and "auto_stop_tol_pct" in meta:
+        mon = dict(mon, auto_stop_tol_pct=meta["auto_stop_tol_pct"])      # (so the results can say the rule was off)
     if auto_stop and not mon.get("stable"):
         mon = dict(mon, stable=True, reason=auto_stop)
     converged = res_conv or bool(mon.get("stable"))
@@ -4587,7 +6265,10 @@ def _convergence(app_log: Path, it_target: int, meta: dict | None = None, auto_s
     note = ("Residual targets reached." if res_conv else
             f"Key outputs stable: {mon.get('reason')}." if mon.get("stable") else
             "Stopped by you before the results settled - continue the run for final numbers." if user_stop else
-            ("Stopped at the iteration limit while the results were still changing - continue the run."
+            ("Ran to the iteration limit: the setting 'Stop when forces settle' is 0, so the run does not stop early "
+             "(it is not called converged by design; judge it from the solver residuals)."
+             if meta and meta.get("auto_stop_tol_pct") == 0 and h["iters"] and h["iters"][-1] >= it_target - 1 else
+             "Stopped at the iteration limit while the results were still changing - continue the run."
              if h["iters"] and h["iters"][-1] >= it_target - 1 else
              "Stopped before the iteration limit while the results were still changing - continue the run."))
     if plateau and converged:
@@ -4706,9 +6387,19 @@ def _owner_of_tris(m):
     """Index of a tet owning each CAD boundary triangle (for cell-located values)."""
     if "tri_owner" in m:  # (a snappyHexMesh mesh stores it: the tets there are display tets, far too many to search)
         return m["tri_owner"]
+    from .results import _face_keys
+
     loc = np.array([[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]])
-    F = np.sort(m["tets"][:, loc].reshape(-1, 3).astype(np.int64), axis=1)
+    F = m["tets"][:, loc].reshape(-1, 3)
     cells = np.repeat(np.arange(len(m["tets"])), 4)
+    kf, kt = _face_keys(F), _face_keys(m["tris"])
+    if kf is not None and kt is not None:               # (one integer per face: sort once, look the boundary faces up; the first cell wins as before)
+        order = np.argsort(kf, kind="stable")
+        ks = kf[order]
+        pos = np.minimum(np.searchsorted(ks, kt), len(ks) - 1)
+        hit = ks[pos] == kt
+        return np.where(hit, cells[order[pos]], 0)
+    F = np.sort(F.astype(np.int64), axis=1)
     T = np.sort(m["tris"].astype(np.int64), axis=1)
     allk = np.vstack([F, T])
     _, inv = np.unique(allk, axis=0, return_inverse=True)
