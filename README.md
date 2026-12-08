@@ -2,6 +2,10 @@
 
 Open-source desktop software for engineering simulation. Import a CAD file. Click faces to set supports and loads. Mesh the model. Solve. Look at the results. A Claude assistant can do the setup for you.
 
+[![Simulations from the workbench: external aerodynamics, topology optimisation, heat transfer, electronics cooling, and vibration](docs/readme_img/simwb_promo.webp)](docs/readme_img/simwb_promo.mp4)
+
+[Full-quality video (MP4, 20 s)](docs/readme_img/simwb_promo.mp4)
+
 ## Validation
 
 Each study type has a test against a published result. A script operated the application with real mouse clicks and typed values. It did not call the solver directly.
