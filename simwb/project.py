@@ -3722,7 +3722,8 @@ class Project:
                     "surface_cell_mm": plan["h_wall"] * 1000, "aspect_ratio_max": lg["aspect_ratio_max"],
                     "mesh_ok": lg["mesh_ok"], "failed_checks": lg["failed_checks"], "problems": lg["problems"],
                     "concave_cells": lg["concave_cells"], "layers": lg["layers"],
-                    "layers_extruded_percent": lg["layers_extruded_percent"], "warnings": lg["warnings"],
+                    "layers_extruded_percent": lg["layers_extruded_percent"],
+                    "warnings": lg["warnings"] + [w for w in [self._wall_layer_problem()] if w],
                     "wall_patches": [{"name": p["name"], "levels": sorted({g["level"] for g in p["groups"]})}
                                      for p in plan["wall_patches"]]},
             "sizes": {"near_wall": plan["h_wall"], "body": plan["h_body"], "far": plan["base"], "feature": plan["h_wall"],
@@ -3833,8 +3834,9 @@ class Project:
             if not ok:
                 txt = log.read_text(errors="ignore") if log.exists() else ""
                 i = txt.find("FOAM FATAL")
+                problem = self._wall_layer_problem()
                 return {"made": False, "reason": "snappyHexMesh could not add the layers" + (": " + txt[i:i + 400].strip() if i >= 0 else "")
-                        + ". The run tries again with its own mesh."}
+                        + ". The run tries again with its own mesh." + (" " + problem if problem else "")}
             JOBS.update(job, p0 + 0.8 * (p1 - p0), "Reading the layered mesh")
             s2p, patches = cases.build_patches("external_aero", faces, d.get("bcs", []))
             fluid_id = next(b["id"] for b in self.bodies() if b["role"] == "fluid")
@@ -3849,7 +3851,7 @@ class Project:
         total_mm = max((r["total_mm"] or 0 for r in rows), default=0) or None
         feature_mm = ((sizes or {}).get("feature") or 0) * 1000 or None
         warn, fit = layermesh.layer_warnings(lg["extruded_percent"], total_mm, first_mm, lay.get("growth", 1.2), int(lay.get("n") or 0), feature_mm,
-                                             ck["non_orthogonality_max"])
+                                             ck["non_orthogonality_max"], self._wall_layer_problem(first_mm))
         return {"made": True, "patches": rows, "extruded_percent": lg["extruded_percent"], "faces_extruded": lg["faces_extruded"],
                 "faces_total": lg["faces_total"], "cells": ck["cells"] or lg["cells"], "cells_before": cells_before,
                 "layer_cells": ck["types"]["prisms"], "layers_max": int(arr["tet_layer"].max()),
@@ -3859,6 +3861,25 @@ class Project:
                 "failed_checks": ck["failed_checks"], "warnings": warn, "y_plus": lay.get("y_plus"), "settings": dict(lay), "stale": False,
                 "clamp": meta.get("layer_clamp"),
                 "seconds": round(time.time() - t0, 1)}
+
+    def _wall_layer_problem(self, first_mm: float | None = None) -> str | None:
+        """cases.wall_layer_problem for the layers set now; `first_mm`: the first layer the layer step really used (a clamp can make it thinner)."""
+        from .solvers.openfoam import cases
+
+        d = self.data
+        ly, se, info = d["mesh"].get("layers") or {}, d["settings"], d["geometry"].get("info") or {}
+        try:
+            n = int(ly.get("n") or 0)
+            if self.study != "external_aero" or n <= 0:
+                return None
+            fl = materials.get_fluid(se.get("fluid", "air"))
+            pl = cases.layer_plan(float(se.get("speed") or 0), float(info["ref_length"]), fl["mu"] / fl["rho"], se.get("turbulence", "kOmegaSST"), n,
+                                  float(ly.get("growth", 1.2)), d.get("moving_zones") or [], ly.get("first"), ly.get("y_plus"), rotors=bool(d.get("rotors")))
+            bb = np.asarray(info["parts_bbox"], float)
+            return cases.wall_layer_problem(first_mm / 1000 if first_mm else pl["first"], pl["delta"], float((bb[3:] - bb[:3]).min()),
+                                            pl["y_plus"], bool(d.get("moving_zones")))
+        except Exception:  # noqa: BLE001 - a message: it never stops a job
+            return None
 
     def layer_clamp_report(self) -> dict | None:
         """What the layer clamp (layers.clamp, #33) does to the layers of the current settings, worked out as the run works it out (cases.write_external_aero):
@@ -4053,6 +4074,7 @@ class Project:
             ms = meshadvisor.measure(an, self.load_mesh(), self.faces())
             sc = meshadvisor.scorecard(an, ms, stats)
             sc["measured"] = ms
+            sc["flow"] = an["flow"]                           # (the direction it was judged along)
             return sc
         except Exception:  # noqa: BLE001
             return None
@@ -4073,9 +4095,16 @@ class Project:
         st = m.get("stats") or {}
         if m.get("status") in ("ready", "stale") and st.get("method") != "hex":
             sc = st.get("advice")
-            if sc is None and self.mesh_dir.joinpath("mesh.npz").exists():
+            # (issue 82) a scorecard without its direction, of a slow stream without rotors, was judged along the wrong axis: score the mesh again
+            wrong = bool(sc and "flow" not in sc and not an["zones"] and not self.data.get("rotors") and 0 < an["speed"] <= studies.HOVER_SPEED)
+            if (sc is None or wrong) and self.mesh_dir.joinpath("mesh.npz").exists():
                 sc = self._score_mesh(st)
                 if sc is not None:
+                    if wrong and st.get("recipe"):
+                        sc["checks"].insert(0, {"id": "direction", "label": "Wake box of this mesh", "target": "", "level": "warn",
+                                                "value": "made for the wrong flow direction by an earlier version",
+                                                "advice": "Generate the mesh again."})
+                        sc["warn"] += 1
                     st["advice"] = sc                                 # (a mesh made before the advisor: scored once, kept)
             out["scorecard"] = sc
         return out

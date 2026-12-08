@@ -440,7 +440,8 @@ class MeshPanel(_Panel):
         except Exception as e:  # noqa: BLE001
             self._fail(e)
             raise
-        self.engine.message.emit("Recommended setup applied: smart sizing and wall layers. Generate the mesh.", False)
+        what = "smart sizing and wall layers" if r["recipe"]["layers"]["n"] else "smart sizing; no wall layers were set (see the mesh advisor)"
+        self.engine.message.emit(f"Recommended setup applied: {what}. Generate the mesh.", False)
         self.engine.changed.emit()
         return r
 

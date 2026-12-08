@@ -569,7 +569,9 @@ class MeshAdvanced(QWidget):
         else:
             txt = "No layers: the cells next to the walls are as big as the surface cells."
         feat = ((m.get("stats") or {}).get("sizes") or {}).get("feature")
-        if ln and feat:
+        if ln and ln.get("problem"):
+            txt += f" ⚠ {ln['problem']}"
+        elif ln and feat:
             from ...solvers.openfoam.layermesh import layers_that_fit
             fit = layers_that_fit(ln["first"] * M, ln["growth"], feat * M)
             if fit is not None and ln["n"] > fit:

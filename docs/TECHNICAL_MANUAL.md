@@ -451,6 +451,8 @@ An optional mesher for `external_aero` (`mesh.method == "hex"`, set with `set_me
   `warnings` name it. Measured on the example wing: the tolerant limits (`mesh.layers.tolerant`) changed nothing (69.2 % against 69.0 %), the number of layers did.
 - **y+**: `mesh.layers.y_plus` (0.5 to 300, empty = automatic) is the target for the first cell centre of the wall-function models (default 30); `cases.layer_plan`
   turns it into the first layer thickness (`layer_first_thickness`) for the case, the hex mesh and the panel's summary. A `first` given by the user wins.
+- **Too slow for wall functions**: `cases.wall_layer_problem` (automatic first layer thicker than the flat-plate boundary layer; no moving zones) is the one sentence used by the layer summary, the recipe (which then recommends 0 layers) and the layer result (`layermesh.layer_warnings(problem=)`, hex warnings). "No layers will be made" is said only when the layer is at least the body's smallest dimension (one 10 mm bar measured). `cases.FLAT_PLATE_CF` (0.058) is shared by sizing and y+ estimates.
+- **Old scorecards**: `stats.advice` records the flow direction (`flow`); `mesh_advice` scores again a card without it for a flow of 0.1 m/s or less without rotors, and adds a warning row when that mesh used a recipe.
 - **Known limits**: studies with sliding zones get the layers before the baffles are made, as at the run; the step needs OpenFOAM at mesh time (without it the run adds
   the layers as before); the layer count per surface is the average over its faces.
 

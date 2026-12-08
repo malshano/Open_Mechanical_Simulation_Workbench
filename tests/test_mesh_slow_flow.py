@@ -93,3 +93,89 @@ def test_the_flow_axis_hint_of_a_slow_flow(rotors, axis):
 
     pr = SimpleNamespace(study="external_aero", data={"settings": SETTINGS, "rotors": rotors})
     assert edgepreview.flow_axis_hint(pr) == axis
+
+
+# ---------------------------------------------------------------------------------------------------- a flow too slow for wall functions
+BAR = {"parts_bbox": [0.0, 0.0, 0.0, 0.06, 0.01, 0.01], "ref_length": 0.06}
+BAR_SETTINGS = {"speed": 0.05, "turbulence": "kOmegaSST", "fluid": "air", "forward_axis": "+x", "up_axis": "+z"}
+
+
+def _state(layers, **settings):
+    return {"study": "external_aero", "settings": {**BAR_SETTINGS, **settings}, "geometry": {"info": BAR}, "mesh": {"layers": layers},
+            "rotors": [], "moving_zones": []}
+
+
+def test_the_layer_summary_says_the_flow_is_too_slow_for_wall_functions():
+    from simwb.qt import meshtools
+
+    ln = meshtools.layer_numbers(_state({"n": 5, "growth": 1.2}))
+    assert ln["problem"] == ("Flow too slow for wall functions: y+ 30 needs a 181 mm first layer; the body is 10 mm. No layers will be made. "
+                             "Set layers to 0, use the laminar model, or set the first layer.")
+    # thicker than the boundary layer but not than the body: layers may still be made, so it does not say that none will be
+    p = meshtools.layer_numbers(_state({"n": 5, "growth": 1.2}, speed=1.85))["problem"]
+    assert "boundary layer is only" in p and "No layers" not in p
+
+
+@pytest.mark.parametrize("layers, settings", [({"n": 5}, {"speed": 20.0}), ({"n": 5}, {"turbulence": "laminar"}), ({"n": 5, "first": 0.001}, {})],
+                         ids=["fast", "laminar", "first set by the user"])
+def test_no_wall_function_warning_where_it_does_not_apply(layers, settings):
+    from simwb.qt import meshtools
+
+    assert meshtools.layer_numbers(_state(layers, **settings))["problem"] is None
+
+
+def test_the_recipe_recommends_no_layers_and_says_why():
+    an = ma.analyse({"settings": BAR_SETTINGS}, [], BAR)
+    rc = ma.recipe(an, "quick")
+    assert rc["layers"]["n"] == 0 and "No layers will be made" in rc["layers"]["problem"] and "y+ 40" in rc["layers"]["problem"]
+    assert any(rc["layers"]["problem"] in r for r in rc["rationale"])
+
+
+def test_the_layer_result_gives_the_flow_as_the_reason_not_the_mesh():
+    from simwb.solvers.openfoam import layermesh
+
+    warn, _fit = layermesh.layer_warnings(0.0, 1350.0, 181.0, 1.2, 5, 10.1, problem="Flow too slow for wall functions: x.")
+    assert warn == ["Only 0% of the wall got layers. Flow too slow for wall functions: x."]
+
+
+def test_the_y_plus_readouts_use_the_same_speed_and_constant():
+    """The mesh verdict computed y+ at 1 m/s for any slower flow (440 where the scorecard said 30)."""
+    from simwb.qt import meshtools
+
+    an = ma.analyse({"settings": BAR_SETTINGS}, [], BAR)
+    first = meshtools.layer_numbers(_state({"n": 5, "growth": 1.2}))["first"]
+    yp = meshtools.plate_y_plus(_state({}), 0.5 * first)
+    assert yp == pytest.approx(30.0)
+    sc = ma.scorecard(an, {"cells": 1000}, {"layers": {"made": True, "layers_max": 5, "first_mm": first * 1000, "extruded_percent": 99.0}})
+    row = next(c for c in sc["checks"] if c["id"] == "yplus")
+    assert row["value"] == "30" and row["level"] == "ok"
+    assert meshtools.plate_y_plus({**_state({}, speed=0.05), "rotors": [{"radius": 0.1}]}, 0.001) is None          # (hover: no stream to judge by)
+
+
+def test_the_scorecard_of_a_layer_step_that_made_nothing():
+    an = ma.analyse({"settings": BAR_SETTINGS}, [], BAR)
+    ly = {"made": True, "layers_max": 0, "first_mm": 181.0, "extruded_percent": 0.0, "warnings": ["the reason"]}
+    sc = ma.scorecard(an, {"cells": 1000}, {"layers": ly})
+    row = next(c for c in sc["checks"] if c["id"] == "layers")
+    assert row["advice"] == "the reason" and "yplus" not in [c["id"] for c in sc["checks"]]
+
+
+@pytest.mark.parametrize("speed, rescored", [(0.06, True), (5.0, False)])
+def test_a_scorecard_judged_along_the_wrong_axis_is_made_again(tmp_path, monkeypatch, box_step, speed, rescored):
+    import importlib
+
+    monkeypatch.setenv("SIMWB_HOME", str(tmp_path / "ws"))
+    import simwb.project as P
+
+    importlib.reload(P)
+    pr = P.create_project("Old", "external_aero")
+    j = pr.import_step(box_step, original_name="box.step")
+    assert j.wait(600) and j.status == "done", j.error
+    pr.set_settings(speed=speed, turbulence="laminar")
+    pr.data["mesh"].update(status="ready", stats={"recipe": {"h_surf": 1e-3}, "advice": {"score": 1.0, "checks": [], "ok": 0, "warn": 0, "bad": 0}})
+    pr.mesh_dir.mkdir(parents=True, exist_ok=True)
+    (pr.mesh_dir / "mesh.npz").write_bytes(b"")
+    monkeypatch.setattr(P.Project, "_score_mesh", lambda self, stats: {"score": 0.5, "checks": [], "ok": 0, "warn": 0, "bad": 0, "flow": [-1, 0, 0]})
+    sc = pr.mesh_advice()["scorecard"]
+    assert [c["id"] for c in sc["checks"]] == (["direction"] if rescored else [])
+    assert sc["score"] == (0.5 if rescored else 1.0)

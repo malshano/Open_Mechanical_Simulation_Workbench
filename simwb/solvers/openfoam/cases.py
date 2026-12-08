@@ -288,6 +288,25 @@ def _enclosed_cells(tets, barrier_tris, guess):
     return frac[lab] > 0.5
 
 
+FLAT_PLATE_CF = 0.058    # turbulent flat plate, Cf = 0.058 Re^-0.2: the one constant of the layer sizing and of every y+ estimate
+
+
+def wall_layer_problem(first, delta, size, y_plus, zones=False) -> str | None:
+    """Why the automatic first layer of a wall-function model is of no use on this body, or None. A wall function reads the first cell inside the
+    boundary layer: a first layer thicker than the whole boundary layer `delta` is of no use (a slow flow or a small body). `size`: the smallest
+    overall dimension of the body; when the layer is as thick as that, none is made (measured on a 10 mm bar: 15 mm and more gave no layers, 7 mm
+    still gave some). `y_plus`: None for the laminar model or a first layer set by the user, and then nothing is said. Not judged with rotating
+    zones, whose blades size the layer. Lengths in metres."""
+    if zones or not y_plus or not first or not delta or first <= delta:
+        return None
+    mm = lambda v: f"{v * 1000:.0f}" if v >= 0.1 else f"{v * 1000:.3g}"  # noqa: E731
+    head = f"Flow too slow for wall functions: y+ {y_plus:g} needs a {mm(first)} mm first layer"
+    fix = "Set layers to 0, use the laminar model, or set the first layer."
+    if size and first >= size:
+        return f"{head}; the body is {mm(size)} mm. No layers will be made. {fix}"
+    return f"{head}; the boundary layer is only {mm(delta)} mm. {fix}"
+
+
 def layer_first_thickness(V, L, nu, zones=(), y_plus=30.0, rotors=False) -> float:
     """First wall-layer thickness for a y+ of about `y_plus` (30: the k-omega SST / k-epsilon wall functions) at the CENTRE of the first cell, which is
     where OpenFOAM measures it: half the thickness from the wall. (This used to size the layer so that y+ was reached at its outer face, and the cells
@@ -300,7 +319,7 @@ def layer_first_thickness(V, L, nu, zones=(), y_plus=30.0, rotors=False) -> floa
     for U, Lc, floor in [(V, L, studies.speed_floor(rotors or bool(zones)))] + [
             (abs(z["rpm"]) * 2 * math.pi / 60 * 0.75 * z["radius"], 0.15 * z["radius"], studies.HOVER_SPEED) for z in zones]:
         if U > floor and Lc > 0:
-            cf = 0.058 * (U * Lc / nu) ** -0.2
+            cf = FLAT_PLATE_CF * (U * Lc / nu) ** -0.2
             out.append(2.0 * y_plus * nu / (U * math.sqrt(cf / 2)))
     return min(out) if out else 0.01 * L
 
