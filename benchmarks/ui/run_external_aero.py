@@ -406,7 +406,7 @@ def main(argv):
     ap.add_argument("--meshes", default=None, help="comma separated mesh presets (quick, coarse, medium, fine)")
     ap.add_argument("--re", default="40,20")
     ap.add_argument("--out", default=None)
-    ap.add_argument("--box", default="std", help="cylinder air box: std (20 d upstream, 40 d downstream, 20 d sides) or big (twice as large)")
+    ap.add_argument("--box", default="std", help="cylinder air box: std (40 d upstream, 20 d downstream, 20 d sides) or big (60 d up and downstream, 40 d sides)")
     ap.add_argument("--budgets", default="5000,8000", help="memory budget (MB) typed for each mesh of the cylinder")
     a = ap.parse_args(argv)
     CFG.update(box=a.box, budgets=[float(x) for x in a.budgets.split(",")], tag="" if a.box == "std" else "_" + a.box + "box")

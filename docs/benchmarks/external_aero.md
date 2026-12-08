@@ -96,7 +96,7 @@ Re = U d / nu with d = 10 mm: U = 0.03032 m/s (Re = 20) and 0.06064 m/s (Re = 40
 
 **How "two-dimensional" is made, and what that costs.** The program meshes a body only inside an air box that encloses it with 2 % of its largest size to spare, so an endless cylinder cannot be set up. The slice used: a cylinder 100 mm long (10 d) in an air box 105 mm wide;
 the two side faces of the box and the two end faces of the cylinder get **Slip wall (frictionless)** (so there is no friction on them). The 2.5 mm gap between each cylinder end and the box wall is a small bypass, slip on both sides, that is not part of the idealised 2D flow and may let a little air past the cylinder ends.
-The other box faces are the free stream: 20 d upstream, 40 d downstream, 20 d to each side (blockage 1/40 = 2.5 %). The drag area is d times 100 mm (the card's projected frontal area, 10 cm2).
+The other box faces are the free stream: 40 d upstream, 20 d downstream, 20 d to each side (blockage 1/40 = 2.5 %). The stream goes toward -x, so upstream is at +x (the box is x -200 to 400 mm). The drag area is d times 100 mm (the card's projected frontal area, 10 cm2).
 
 **Steps (from `transcripts/aero_cylinder.txt`).** New External aerodynamics study; import the cylinder; Geometry: type the six box sizes in the boxes of *Air volume*, **Apply**, *Air box* and *Show all*; Setup: *Flow model* laminar, *Flow speed*, *Free-stream turbulence* 0.1;
 click the two side faces of the box (Ctrl for the second) and choose *Slip wall (frictionless)* in the *Add boundary condition* box; hide the air box, *Fit*, click the two end faces of the cylinder and do the same; Mesh: preset, *Smart sizing* on, no wall layers (see section 6),
