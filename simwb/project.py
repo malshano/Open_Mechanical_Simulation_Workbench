@@ -3229,7 +3229,8 @@ class Project:
         elif st == "vibration_modal":
             s = self.data["settings"]
             if "fixed_support" not in types:
-                warn("No fixed support: the part is floating free (free-free modes). Mark the bolted or clamped faces as 'Fixed support' for a mounted part.", "setup")
+                held = "only the symmetry planes hold the part" if self.data.get("symmetry") else "the part is floating free (free-free modes)"
+                warn(f"No fixed support: {held}. Mark the bolted or clamped faces as 'Fixed support' for a mounted part.", "setup")
             for b in self.data["bcs"]:
                 if b["type"] == "added_mass" and b["faces"] and not float(b["params"].get("mass_kg") or 0):
                     warn(f"Added mass '{b['name']}' is 0 kg", "setup")

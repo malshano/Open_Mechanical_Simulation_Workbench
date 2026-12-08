@@ -89,7 +89,7 @@ def modal_table():
     ffrows = [[cell(str(i + 1)), cell(E(m["reference"])), cell(f"{m['reference_Hz']:.1f}"), cell(f"{m['computed_Hz']:.1f} ({pct(m['error_pct'])})", tone(m["error_pct"], 1, 5))]
               for i, m in enumerate(ffl["modes"]) if m["reference"] is not None]
     return ("<h4>Steel bar 200 x 10 x 5 mm, clamped at one end</h4>" + table(head, rows)
-            + f"<h4>Free-free bar (finest mesh that the eigen-solver accepts: {ffl['size_max_mm']:g} mm, {ffl['cells']:,} cells)</h4>"
+            + f"<h4>Free-free bar (finest mesh solved in this run: {ffl['size_max_mm']:g} mm, {ffl['cells']:,} cells)</h4>"
             + table(["mode", "beam theory", "frequency (Hz)", "computed (difference)"], ffrows))
 
 
@@ -181,7 +181,7 @@ def gallery():
         ("Vibration (modal)", [
             ("modal_cantilever_bar_4_results_list.jpg", "Cantilever bar: the list of natural frequencies in the Results summary."),
             ("modal_cantilever_bar_5_mode1.jpg", "Cantilever bar: the first mode shape (bending in the thin direction, 104.6 Hz)."),
-            ("modal_free_free_bar_failed_2.5mm.jpg", "Free-free bar on a mesh of 2.5 mm: the eigen-solver refuses it with a message (issue #66).")]),
+            ("modal_free_free_bar_failed_2.5mm.jpg", "Free-free bar on a mesh of 2.5 mm: at the time of this run the eigen-solver refused it with a message (issue #66, fixed 2026-12-08).")]),
         ("Heat conduction", [
             ("heat_slab_conv_fine_4_results.jpg", "Wall with convection on one end: temperature and the heat flow of each boundary."),
             ("heat_fin_convective_fine_5_probe.jpg", "Straight fin with a convecting tip: a probe at the tip reads its temperature."),
@@ -313,7 +313,7 @@ resolves better. The comparison is therefore made on the deflection and on probe
 <p>Built-in finite elements, steel bar 200 x 10 x 5 mm. Beam theory has no shear or rotary inertia, so it over-predicts the higher bending modes of a slender bar; the lowest modes are where it is best.
 Sources: Blevins, Rao, Roark. Document: <a href="vibration_modal.md">vibration_modal.md</a>.</p>
 {modal_table()}
-<p>The refinement of the free-free bar could not be continued beyond about 8,000 cells: the eigen-solver refuses finer meshes (issue #66).</p>
+<p>In this run the free-free bar could not be refined beyond about 8,000 cells (issue #66). Fixed 2026-12-08: it now solves up to 42,847 cells, and no mode changes by more than 0.4 % from 4,889 cells on (checked outside the window).</p>
 
 <h2 id="heat">Heat conduction</h2>
 <p>Built-in finite elements (linear tetrahedra). Closed-form references from Incropera. Document: <a href="heat_conduction.md">heat_conduction.md</a>.</p>
@@ -363,7 +363,7 @@ this page by the project owner; the grader's reports are not stored in the repos
 <li><b>Cavity speeds</b> are 10 to 13 % low at Ra 1e3 and about 5 % low at 1e4. The reference value was recalled, not checked.</li>
 <li><b>Flat plate</b>: the sign of the friction error changes with the mesh; the warnings of 78 degrees non-orthogonality were not shown to be harmless.</li>
 <li><b>Not benchmarked:</b> flutter (coming soon; no example, no benchmark), rotating zones (MRF and sliding meshes), the symmetry mirror of the results, the wall-layer view, the CalculiX solver beyond one plate, the NACA 0012 airfoil, the sensitivity filter and several load cases of the topology study.</li>
-<li>Free-free modal refinement is refused beyond about 8,000 cells; the 300 x 100 topology beam is refused (filter-link cap).</li>
+<li>The 300 x 100 topology beam is refused (filter-link cap).</li>
 <li>Several reference values were recalled from memory and not checked against the publications: see <a href="REFERENCES.md">REFERENCES.md</a>.</li></ul>
 
 <h2 id="gallery">Pictures</h2>

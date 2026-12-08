@@ -97,16 +97,26 @@ Reference: the same formulas with the free-free `lambda_n` = 4.7300, 7.8532, 10.
 | 9 | no beam-theory counterpart | - | 8621.0 (not compared) | 8619.6 (not compared) |
 | 10 | bending about z (in the y direction), mode 4 | 11873 | 11015.5 (-7.22 %) | 11015.2 (-7.23 %) |
 
-**Result.** On the two meshes that solve, the bending modes agree with beam theory within 7.2 %
+**Result.** On the two meshes that solved in this run, the bending modes agree with beam theory within 7.2 %
 (the largest deviations are the higher modes, with the same shear / rotary-inertia reason as above), and the first mode within 0.22 %. One computed mode (8.6 kHz) has no beam-theory counterpart (it was not identified; it is probably a deformation of the cross-section).
 
-**The refinement could not be continued: issue #66.** Meshes of 3.5 mm, 3 mm, 2.5 mm (about 12,000 cells and more) are refused by the solver with *"The eigen-solution is inaccurate (relative residual 1.6e-02 ... 1e-01):
-the stiffness of the parts differs too much ..."*. The same bar clamped at one end solves up to 43,000 cells. So a convergence study of a free-free body is not possible beyond about 8,000 cells.
+**In this run the refinement could not be continued: issue #66.** Meshes of 3.5 mm, 3 mm, 2.5 mm (about 12,000 cells and more) were refused by the solver with *"The eigen-solution is inaccurate (relative residual 1.6e-02 ... 1e-01):
+the stiffness of the parts differs too much ..."*. The same bar clamped at one end solved up to 43,000 cells.
+
+**Fixed 2026-12-08 (#66).** The free-free bar now solves on every mesh. Checked by calling the solver on meshes of the same bar made by the application, not through the window:
+
+| cell size | 5 mm | 4.2 mm | 3.5 mm | 3 mm | 2.5 mm | 2 mm |
+|---|---|---|---|---|---|---|
+| cells | 4,889 | 8,116 | 12,401 | 16,399 | 25,187 | 42,847 |
+| mode 1 (Hz) | 663.14 | 663.14 | 663.13 | 663.13 | 663.13 | 663.13 |
+| largest change of any of 14 modes against 2 mm | 0.35 % | 0.16 % | 0.10 % | 0.06 % | 0.03 % | - |
+
+The six rigid-body modes are below 0.01 Hz and the relative residual is below 1e-8 on every mesh.
 
 ## 3. Reaching the features from the window
 
 All the controls needed were reachable by mouse and keyboard: the *Vibration (modal)* card, the material dialog, the fixed support on a face picked in the 3D view, the number-of-modes box, mesh sizes, Solve,
-the mode list and the animated mode shape (clicking *Mode 1* in the results). The solver refusal above is shown to the person in the Solve step and the output panel, in words, with the study kept as it was.
+the mode list and the animated mode shape (clicking *Mode 1* in the results). The solver refusal of this run was shown to the person in the Solve step and the output panel, in words, with the study kept as it was.
 
 ## 4. Tolerances kept as a regression record
 

@@ -177,7 +177,9 @@ The test cannot separate the two to better than the 1 to 2 % shown.
 The first version of this benchmark put the three symmetry faces into ONE "Frictionless support" condition (the natural thing to do). The built-in solver held the nodes on the edge
 between two faces along one averaged (diagonal) normal and let them slide: Kt came out **2.88 to 3.03 (+15 to +21 %)** and did not improve with refinement. Putting each face in its own condition
 gave 2.53 to 2.55. The solver now works out the normal per CAD face (`simwb/solvers/static_fem.py`, test `tests/test_frictionless_faces.py`), so both ways agree. The recorded run above uses three conditions
-(CalculiX refuses the one-condition form, issue #68).
+(At the time of this run CalculiX refused the one-condition form, issue #68.)
+
+**Fixed 2026-12-08 (#68).** One condition with the three faces now runs in CalculiX: Kt = 2.530 with CalculiX and with the built-in solver (the example's mesh, 0.6 mm hole cells; checked outside the window).
 
 ## 3. What was found about reaching the features from the window
 
@@ -187,7 +189,7 @@ gave 2.53 to 2.55. The solver now works out the normal per CAD face (`simwb/solv
 * The deformation is drawn exaggerated; the probe works on the deformed picture, so for a probe at a given place turn the deformation display off (Display tab) first. The Z, Y, X view buttons toggle between the two sides of the model.
 * The probe point's Z box does not show the model's z coordinate that was clicked (it read -10 to +10 mm on a 10 mm tall bar); X and the value were right. Not resolved here.
 * In the View menu the entries *Claude assistant* and *Output* are greyed out while those panels are shown, so the panels are closed with their own buttons (the top-right *Claude* button) rather than the menu.
-* Interface/solver faults filed: #65 (fixed here), #66 (free-free modal, see the vibration document), #67, #68.
+* Interface/solver faults filed: #65 (fixed here), #66 (free-free modal, see the vibration document; fixed 2026-12-08), #67, #68 (fixed 2026-12-08).
 
 ## 4. Tolerances kept as a regression record
 
@@ -218,6 +220,19 @@ def modal_md() -> str:
             rows.append(f"| {i + 1} | {m['reference'] or 'no beam-theory counterpart'} | {f(m['reference_Hz'], 5) if m['reference_Hz'] else '-'} | " + " | ".join(cells) + " |")
         return "\n".join(rows)
     failed = [r for r in ff["runs"] if "failed" in r]
+    refused = "" if not failed else f"""**In this run the refinement could not be continued: issue #66.** Meshes of {', '.join(f"{r['size_max_mm']:g} mm" for r in failed)} (about 12,000 cells and more) were refused by the solver with *"The eigen-solution is inaccurate (relative residual 1.6e-02 ... 1e-01):
+the stiffness of the parts differs too much ..."*. The same bar clamped at one end solved up to 43,000 cells.
+
+**Fixed 2026-12-08 (#66).** The free-free bar now solves on every mesh. Checked by calling the solver on meshes of the same bar made by the application, not through the window:
+
+| cell size | 5 mm | 4.2 mm | 3.5 mm | 3 mm | 2.5 mm | 2 mm |
+|---|---|---|---|---|---|---|
+| cells | 4,889 | 8,116 | 12,401 | 16,399 | 25,187 | 42,847 |
+| mode 1 (Hz) | 663.14 | 663.14 | 663.13 | 663.13 | 663.13 | 663.13 |
+| largest change of any of 14 modes against 2 mm | 0.35 % | 0.16 % | 0.10 % | 0.06 % | 0.03 % | - |
+
+The six rigid-body modes are below 0.01 Hz and the relative residual is below 1e-8 on every mesh.
+"""
     a(f"""# Literature benchmark: vibration (modal)
 
 Run on version {d['version']} ({d['date']}), **only through the window** (real mouse and keyboard events, `benchmarks/ui/driver.py`; no engine or control-layer calls).
@@ -260,16 +275,14 @@ Reference: the same formulas with the free-free `lambda_n` = 4.7300, 7.8532, 10.
 
 {table(ff)}
 
-**Result.** On the two meshes that solve, the bending modes agree with beam theory within {max(abs(m['error_pct']) for r in ff['runs'] if 'modes' in r for m in r['modes'] if m['error_pct'] is not None):.1f} %
+**Result.** On the two meshes that solved in this run, the bending modes agree with beam theory within {max(abs(m['error_pct']) for r in ff['runs'] if 'modes' in r for m in r['modes'] if m['error_pct'] is not None):.1f} %
 (the largest deviations are the higher modes, with the same shear / rotary-inertia reason as above), and the first mode within {abs(ff['runs'][0]['modes'][0]['error_pct']):.2f} %. One computed mode (8.6 kHz) has no beam-theory counterpart (it was not identified; it is probably a deformation of the cross-section).
 
-**The refinement could not be continued: issue #66.** Meshes of {', '.join(f"{r['size_max_mm']:g} mm" for r in failed)} (about 12,000 cells and more) are refused by the solver with *"The eigen-solution is inaccurate (relative residual 1.6e-02 ... 1e-01):
-the stiffness of the parts differs too much ..."*. The same bar clamped at one end solves up to 43,000 cells. So a convergence study of a free-free body is not possible beyond about 8,000 cells.
-
+{refused}
 ## 3. Reaching the features from the window
 
 All the controls needed were reachable by mouse and keyboard: the *Vibration (modal)* card, the material dialog, the fixed support on a face picked in the 3D view, the number-of-modes box, mesh sizes, Solve,
-the mode list and the animated mode shape (clicking *Mode 1* in the results). The solver refusal above is shown to the person in the Solve step and the output panel, in words, with the study kept as it was.
+the mode list and the animated mode shape (clicking *Mode 1* in the results). The solver refusal of this run was shown to the person in the Solve step and the output panel, in words, with the study kept as it was.
 
 ## 4. Tolerances kept as a regression record
 

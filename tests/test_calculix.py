@@ -270,11 +270,11 @@ def test_deck_writes_one_constraint_per_axis():
 def test_deck_refuses_tilted_and_curved_faces_in_a_set_of_faces():
     m = quarter_block()
     tilted = dict(m, nodes=m["nodes"] @ np.array([[0.8, 0.6, 0], [-0.6, 0.8, 0], [0, 0, 1.0]]).T)
-    with pytest.raises(ValueError, match="normal to the x, y or z axis only"):
+    with pytest.raises(ValueError, match=r"face 1 is tilted.*normal to the x, y or z axis only"):
         inputdeck.build(tilted, PROPS, QUARTER, "static", log=quiet)
     # one face of the condition is not flat (the four sides under one face number): refused, whatever the others are
     curved = [{"name": "wrap", "type": "frictionless_support", "faces": [1, 2], "params": {}}]
-    with pytest.raises(ValueError, match="normal to the x, y or z axis only"):
+    with pytest.raises(ValueError, match=r"face 2 is curved.*normal to the x, y or z axis only"):
         inputdeck.build(m, PROPS, curved, "static", log=quiet)
 
 

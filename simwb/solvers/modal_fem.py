@@ -118,20 +118,21 @@ def quadratic_mesh(nodes, tets):
     return np.vstack([nodes, mids]), tets10, edge_node
 
 
-def rigid_body_modes(p10, t10, free):
+def rigid_body_modes(p10, t10, free, one_part=False):
     """Rigid-body motions that the supports leave free, as columns on the free unknowns: 6 for each connected part
     without a support, fewer on a mirror plane (3), none for a held part. They are known exactly from the node
-    positions (K q = 0), so the eigen-solver does not have to find them (see solve())."""
+    positions (K q = 0), so the eigen-solver does not have to find them (see solve()).
+    one_part: treat all nodes as one rigid body (the number of motions of a fully connected model)."""
     from scipy.sparse.csgraph import connected_components
 
     n = len(p10)
     link = sp.coo_matrix((np.ones(9 * len(t10)), (np.repeat(t10[:, 0], 9), t10[:, 1:].ravel())), shape=(n, n))
     used = np.zeros(n, bool)
     used[t10.ravel()] = True
-    part = connected_components(link, directed=False)[1]
+    part = np.zeros(n, np.int64) if one_part else connected_components(link, directed=False)[1]
     cols = []
     for c in np.unique(part[used]):
-        nodes = np.where(part == c)[0]
+        nodes = np.where((part == c) & used)[0]
         x = p10[nodes] - p10[nodes].mean(0)
         x = x / (np.abs(x).max() or 1.0)  # (rotations and translations of the same size)
         R = np.zeros((len(nodes), 3, 6))
@@ -472,19 +473,25 @@ def solve(mesh: dict, body_props: dict, bcs: list, n_modes: int = 10, band_hz=No
 
     Mf = LinearOperator((nf, nf), matvec=mass_mv, dtype=float)
 
+    # the rigid-body motions that these supports leave to a model whose parts are all connected: 6 when free, 3, 1 or
+    # 0 with one, two or three mirror planes, 0 with a fixed support. More zero-energy motions = loose parts.
+    n_allowed = 0 if fixed_nodes else rigid_body_modes(p10, t10, free, one_part=True).shape[1]
+
     def unconnected(n_rigid):
         if fixed_nodes:
             return ValueError(f"{n_rigid} rigid-body modes: some parts are not connected to the fixed supports "
                               "(check that touching parts share faces, or add supports).")
-        return ValueError(f"{n_rigid} rigid-body modes (a free part has 6): some parts are not connected to "
-                          "each other - check that touching parts share faces.")
+        has = "a free part has 6" if n_allowed == 6 else \
+            f"a connected model has {n_allowed} with these mirror planes"
+        return ValueError(f"{n_rigid} rigid-body modes ({has}): some parts are not connected to each other - check "
+                          "that touching parts share faces.")
 
     # A free part: take the rigid-body motions out of the eigen-problem. K - sigma M is nearly singular along them, so
     # every solve with it carries round-off in those directions; in shift-invert they weigh hundreds to millions of
     # times more than a vibration mode, and the Lanczos vectors lose accuracy as the mesh gets finer (issue #66).
     Q = rigid_body_modes(p10, t10, free)
     n_rb = Q.shape[1]
-    if n_rb and (fixed_nodes or n_rb > 6):
+    if n_rb > n_allowed:
         raise unconnected(n_rb)
     if n_rb:  # mass-orthonormal: Q^T M Q = I
         MQ = np.column_stack([mass_mv(Q[:, j]) for j in range(n_rb)])
@@ -530,14 +537,19 @@ def solve(mesh: dict, body_props: dict, bcs: list, n_modes: int = 10, band_hz=No
         resid.append(float(np.linalg.norm(Kf @ vec[:, i] - w2[i] * Mphi) / (w2[i] * np.linalg.norm(Mphi))))
     worst_resid = max(resid, default=0.0)
     # (zero-energy motions beyond the whole-part ones: parts joined only along an edge or at a point)
-    if rigid.sum() > (0 if fixed_nodes else 6):
+    if rigid.sum() > n_allowed:
         raise unconnected(int(rigid.sum()))
     if worst_resid > 1e-3:
-        soft = float(E_e.max() / E_e.min()) > 100
-        raise RuntimeError(f"The eigen-solution is inaccurate (relative residual {worst_resid:.1e}): "
-                           + ("the stiffness of the parts differs too much (very soft and very stiff materials). "
-                              "Add a fixed support or check the materials." if soft else
-                              "check the mesh for very small or distorted cells, or try another cell size."))
+        # size over mean thickness (2 V / surface area): about 60 for a bar 200 x 10 x 5 mm, 400 for a rod 200 : 1
+        if float(E_e.max() / E_e.min()) > 100:
+            why = ("the stiffness of the parts differs too much (very soft and very stiff materials). Add a fixed "
+                   "support or check the materials.")
+        elif size * float(_tri_area(p, tris).sum()) / (2 * float(V.sum())) > 300:
+            why = ("the part is very slender or thin (long compared with its thickness), and the numbers lose "
+                   "accuracy there. A coarser mesh along its length can help.")
+        else:
+            why = "check the mesh for very small or distorted cells, or try another cell size."
+        raise RuntimeError(f"The eigen-solution is inaccurate (relative residual {worst_resid:.1e}): {why}")
 
     # ---- post-processing ---------------------------------------------------------
     mass_total = mass_structure + added_total
@@ -616,8 +628,15 @@ def solve(mesh: dict, body_props: dict, bcs: list, n_modes: int = 10, band_hz=No
                      "the same on both sides). Modes that are antisymmetric across it are not in this list: run the "
                      "whole part to see every mode.")
     if not fixed_nodes:
-        warns.append("No fixed support: free-free modes (the part floating in space). The first six modes are "
-                     "rigid-body motion and are not listed as vibration modes.")
+        if not fixed_dofs:
+            warns.append("No fixed support: free-free modes (the part floating in space). The six rigid-body motions "
+                         "are not listed as vibration modes.")
+        elif n_rb:
+            warns.append("No fixed support: the mirror planes still let the part move as a rigid body in "
+                         f"{n_rb} {'way' if n_rb == 1 else 'ways'}. These motions are not listed as vibration modes.")
+        else:
+            warns.append("No fixed support: the mirror planes stop every rigid-body motion, so the part does not "
+                         "float and no mode is left out as rigid-body motion.")
     band_check(elastic, band_hz, f_top, report, warns)
     report["warnings"] = warns
     report["assumptions"] = [
@@ -633,7 +652,7 @@ def solve(mesh: dict, body_props: dict, bcs: list, n_modes: int = 10, band_hz=No
     ]
     fields = {}
     if sine and not fixed_nodes:
-        warns.append("Shake test skipped: it shakes the fixed supports, and this part has none (free-free).")
+        warns.append("Shake test skipped: it shakes the fixed supports, and this part has none.")
     elif sine and elastic:
         from .static_fem import _corner_stress, average_stress, von_mises
 

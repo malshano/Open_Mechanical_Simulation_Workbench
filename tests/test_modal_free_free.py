@@ -81,6 +81,33 @@ def _two_boxes(offset):
     return {"nodes": p, "tets": t, "tet_vol": np.ones(len(t), np.int32), "tris": tris, "tri_surf": surf}
 
 
+@pytest.mark.parametrize("faces, left, says", [
+    ([], 6, "free-free modes"), ([1], 3, "as a rigid body in 3 ways"), ([1, 4], 1, "as a rigid body in 1 way."),
+    ([1, 4, 5], 0, "stop every rigid-body motion")])
+def test_the_warning_says_how_the_part_can_still_move(faces, left, says):
+    from test_frictionless_faces import _block  # faces 1, 4, 5: the planes x = 0, y = 0, z = 0
+
+    rep = modal_fem.solve(_block(), STEEL, [_mirror(f"m{f}", f) for f in faces], n_modes=3, log=quiet)["report"]
+    assert rep["n_rigid_body_modes"] == left and len(rep["modes"]) == 3
+    text = " ".join(w for w in rep["warnings"] if w.startswith("No fixed support"))
+    assert says in text
+    assert ("free-free" in text or "floating" in text) == (not faces) and "first six" not in text
+
+
+@pytest.mark.parametrize("offset", [[0.02, 0.01, 0], [0.02, 0.01, 0.01], [0.0, 0.05, 0]])  # edge, point, apart
+@pytest.mark.parametrize("n_modes", [1, 4])
+def test_loose_parts_on_a_mirror_plane_are_refused(offset, n_modes):
+    with pytest.raises(ValueError, match="a connected model has 3 with these mirror planes"):
+        modal_fem.solve(_two_boxes(offset), STEEL, [_mirror("s", 1)], n_modes=n_modes, log=quiet)
+
+
+def test_very_slender_part_that_cannot_be_solved_says_why():
+    m = tp._beam_mesh(1.0, 0.001, 0.001, 600, 2, 2)  # 1000 : 1 (small enough for the solver without PARDISO)
+    clamp = {"name": "c", "type": "fixed_support", "faces": [1], "params": {}}
+    with pytest.raises(RuntimeError, match="very slender or thin"):
+        modal_fem.solve(m, STEEL, [clamp], n_modes=4, log=quiet)
+
+
 def test_parts_that_are_not_connected_are_still_refused():
     clamp = {"name": "c", "type": "fixed_support", "faces": [1], "params": {}}
     for offset, n in (([0.05, 0, 0], 12), ([0.02, 0.01, 0], 7)):  # apart; joined along one edge only (a hinge)

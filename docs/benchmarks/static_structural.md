@@ -243,7 +243,9 @@ The test cannot separate the two to better than the 1 to 2 % shown.
 The first version of this benchmark put the three symmetry faces into ONE "Frictionless support" condition (the natural thing to do). The built-in solver held the nodes on the edge
 between two faces along one averaged (diagonal) normal and let them slide: Kt came out **2.88 to 3.03 (+15 to +21 %)** and did not improve with refinement. Putting each face in its own condition
 gave 2.53 to 2.55. The solver now works out the normal per CAD face (`simwb/solvers/static_fem.py`, test `tests/test_frictionless_faces.py`), so both ways agree. The recorded run above uses three conditions
-(CalculiX refuses the one-condition form, issue #68).
+(At the time of this run CalculiX refused the one-condition form, issue #68.)
+
+**Fixed 2026-12-08 (#68).** One condition with the three faces now runs in CalculiX: Kt = 2.530 with CalculiX and with the built-in solver (the example's mesh, 0.6 mm hole cells; checked outside the window).
 
 ## 3. What was found about reaching the features from the window
 
@@ -253,7 +255,7 @@ gave 2.53 to 2.55. The solver now works out the normal per CAD face (`simwb/solv
 * The deformation is drawn exaggerated; the probe works on the deformed picture, so for a probe at a given place turn the deformation display off (Display tab) first. The Z, Y, X view buttons toggle between the two sides of the model.
 * The probe point's Z box does not show the model's z coordinate that was clicked (it read -10 to +10 mm on a 10 mm tall bar); X and the value were right. Not resolved here.
 * In the View menu the entries *Claude assistant* and *Output* are greyed out while those panels are shown, so the panels are closed with their own buttons (the top-right *Claude* button) rather than the menu.
-* Interface/solver faults filed: #65 (fixed here), #66 (free-free modal, see the vibration document), #67, #68.
+* Interface/solver faults filed: #65 (fixed here), #66 (free-free modal, see the vibration document; fixed 2026-12-08), #67, #68 (fixed 2026-12-08).
 
 ## 4. Tolerances kept as a regression record
 
