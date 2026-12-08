@@ -1397,14 +1397,15 @@ steps a person takes; the complete, numbered record of the real run is in `docs/
 3. **Material.** Step **Setup**. In the **Material** box of the part choose **+ Add a material...**; in the dialog type the name and the density, specific heat, conductivity, Young's modulus (GPa), Poisson's ratio and the yield strength, press **Add the material**. (To use a library material, just choose it in the box.)
 4. **Supports.** Click the face to hold in the 3D view (the view buttons **Iso / X / Y / Z** turn the model: press X again for the other side; drag with the mouse to turn freely, scroll to zoom), then in the **Add boundary condition** box choose **Fixed support** (or **Frictionless support / pin** for a symmetry face).
 5. **Loads.** Click the loaded face, choose **Force** (or **Pressure**) in the same box and type the components (N) in its boxes (the default is -100 N in z: type 0 in the components that must be zero). Several faces: hold **Ctrl** while clicking.
-6. **Vibration only.** In the **Modes and vibration source** boxes type the **Number of modes**. A free-free body needs no support.
+6. **Vibration only.** In the **Modes and vibration source** boxes type the **Number of modes**. A free-free body needs no support (built-in solver).
+   - The six rigid-body motions are not listed.
+   - You get the number of vibration modes that you ask for. This is also true with only a symmetry plane.
 7. **Mesh.** Step **Mesh**: press a preset (**Quick ... Very fine**) or open **Advanced sizes and defeaturing** and type the largest cell size in mm; to refine a feature open **Part sizing**, press **Pick faces in the 3D view**, click the faces (the hole of a plate), **Size the selected faces**, press **Done** and type the cell size. Press **Generate mesh**. Do this before the first mesh: faces cannot be picked once a mesh is shown (issue #67). Mesh at least two sizes to see convergence.
 8. **Solve.** Step **Solve**, **Run the simulation**; the progress and the state line say when it is done.
 9. **Read the result.** Step **Results**. *Static:* the **Summary** cards give the largest deformation and the largest von Mises stress. For the stress at a place: **Display** tab: untick **Show the deformation** and **Label the highest and lowest values**; **Probe** tab: press **Probe**, press the **Z** (or another) view button, click the result at the place: the value and the point's position appear in the list (the position boxes can be typed). *Modal:* the **Summary** lists **Mode k - f Hz**; click a mode to see and animate its shape.
 10. **Cross-check (optional).** Setup > **Advanced settings** > **Solver** = calculix (installed from the Solve step), **Solve** again: same mesh and loads, other solver.
 
-Know before you start: a clamped end has a stress singularity (the maximum stress rises with refinement there), so compare with a formula at points one part-depth away from a clamp or a load; a free-free modal solve stops
-with "eigen-solution is inaccurate" on fine meshes (issue #66).
+Know before you start: a clamped end has a stress singularity (the maximum stress rises with refinement there), so compare with a formula at points one part-depth away from a clamp or a load.
 
 ## Reproducing a benchmark through the interface: heat conduction and topology optimisation
 

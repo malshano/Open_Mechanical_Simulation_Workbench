@@ -465,8 +465,8 @@ def test_vibration_pipeline(workspace):
 
 
 def test_modal_free_slender_bar_passes_the_residual_check():
-    """A free slender bar (nearly singular K - sigma M): PARDISO's factorisation gave residuals of 1e-2 and the solve
-    was refused, run to run. It is solved again with SuperLU then. Free-free bending of a 200 x 10 x 10 mm bar:
+    """A free slender bar (nearly singular K - sigma M): round-off along the rigid-body motions gave residuals of 1e-2
+    and the solve was refused, run to run (see test_modal_free_free.py). Free-free bending of a 200 x 10 x 10 mm bar:
     1286.6 Hz with shear and rotary inertia (Euler-Bernoulli 1298)."""
     from simwb.solvers import modal_fem
 

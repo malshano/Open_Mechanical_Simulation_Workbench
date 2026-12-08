@@ -1131,10 +1131,10 @@ puts the path into the dialog's own file-name box and presses its Open button wi
 | same, t = 1 mm | Kt = 2.506 | 2.532 | +1.02 % |
 | clamped bar, first 3 bending/torsion-free modes | Euler-Bernoulli | | within 0.15 % |
 | clamped bar, 10 modes | beam, axial and torsion formulas | | within 2.9 % (higher bending modes lower than beam theory: shear, rotary inertia) |
-| free-free bar, 10 modes | Blevins free-free | | within 7.2 % (meshes above about 8,000 cells are refused, #66) |
+| free-free bar, 10 modes | Blevins free-free | | within 7.2 % |
 
 **What the benchmarks found in the code** (all filed on the public repository): #65 a frictionless support on several faces that meet at an edge held the edge nodes along one averaged normal, so a quarter plate's stress
-concentration was 15 to 21 % high (fixed in `static_fem.py` with `tests/test_frictionless_faces.py`); #66 the free-free modal solve fails above about 8,000 cells; #67 faces cannot be picked for part sizing once a mesh
+concentration was 15 to 21 % high (fixed in `static_fem.py` with `tests/test_frictionless_faces.py`); #66 the free-free modal solve failed above about 8,000 cells (fixed, see "Rigid-body motions in the modal solve"); #67 faces cannot be picked for part sizing once a mesh
 is shown; #68 CalculiX refused a frictionless support with faces of different axis normals (fixed). Also seen, not filed: the maximum stress at a clamped face keeps rising with refinement (a real singularity: compare at points
 a part-depth away); the probe point's Z box does not match the clicked z; the View menu entries for the assistant and output panels are greyed while those panels are shown.
 
@@ -1261,6 +1261,23 @@ Materials added for the examples: `steel_textbook_210`, `aluminium_2024_t6`, `un
 `SIMWB_FLUTTER_PREVIEW=1` lifts the refusal (the flutter pipeline test uses it); it is not shown anywhere in the window.
 
 ---
+
+## Rigid-body motions in the modal solve (`modal_fem.py`)
+
+- Shift-invert Lanczos with a negative shift `sigma`: `K - sigma M` is positive definite, but nearly singular along the
+  rigid-body motions of a free part.
+- Cause of #66: each solve carries round-off along these motions. In the inverse they weigh `(w^2 - sigma) / -sigma`
+  times more than a vibration mode. The residuals of the vibration modes grew with the number of unknowns (1e-2 at
+  25,000 cells). The factorisation was accurate (backward error 3e-17): a second factorisation does not help.
+- Cure: `rigid_body_modes()` builds the motions from the node positions (per connected part, less those that the
+  supports stop). The eigen-solver works with `P (K - sigma M)^-1 P^T`, `P = I - Q Q^T M`. The rigid modes are added to
+  the result with their measured `q^T K q`. Without rigid-body motion the solve is unchanged.
+- Zero-energy motions that are not whole-part motions (parts joined along an edge or at a point) are still found by the
+  eigen-solver and refused.
+- The accuracy check stays: a relative residual above 1e-3 refuses the result.
+- Free-free steel bar 200 x 10 x 5 mm, 4,900 to 43,000 cells: residual 1.5e-9 to 5.9e-9; rigid modes below 0.01 Hz;
+  bending modes within 0.1 % of a Timoshenko beam model; 14 modes change at most 0.35 % with refinement.
+- Tests: `tests/test_modal_free_free.py`.
 
 ## Appendix: physics notes (kept from the earlier README)
 
