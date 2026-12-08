@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QLabel, QPushButton, QStatusBar, QToolTip
 from .. import project as P
 from .. import studies
 from .ids import wid
+from .panels.mesh import STALE_MESH
 from .toasts import ToastHost
 from .viewtools import KEYS
 
@@ -453,21 +454,29 @@ class Shell(QObject):
                     return ("pick", "Not stored: Apply / Cancel" + (f" · overlaps {', '.join(ov)}: Apply will be refused" if ov else ""), 0, "Cancel", rot.cancel_draft,
                             "Put the zone back where it is stored", ("Apply", rot.apply_draft, "Store the zone where it is drawn now"))
                 return ("pick", ZONE_HINT, 0, None, None, None)
+        lead, tail = "", ""                                     # (Mesh step: the model stands in for the mesh while faces are picked on it)
+        if w.step == "mesh" and (self.facts.get("mesh") in ("ready", "stale") or w.panels["mesh"].sizes.active()):
+            lead = "Model shown for picking. "
+            tail = ". The mesh is out of date: regenerate it" if self.facts.get("mesh") == "stale" else ""
+        if w.step == "mesh" and w.panels["mesh"].shown_faces:
+            mp = w.panels["mesh"]
+            return ("pick", "Model shown: the faces of the sizing are orange" + tail, 0, "Show the mesh",
+                    lambda: mp.show_mesh(force=True), "Go back to the mesh")
         if w.step == "mesh" and w.panels["mesh"].adv.xform.active:
             xf = w.panels["mesh"].adv.xform
             if xf.aligning:
-                return ("pick", "Click the face to line the region up with (a face of the model or a wall of the air volume): its nearest side is turned parallel to it", 0,
+                return ("pick", lead + "Click the face to line the region up with (a face of the model or a wall of the air volume): its nearest side is turned parallel to it", 0,
                         "Cancel", lambda: xf.stop_align(), "Stop choosing a face (the region stays as previewed)")
             text = "Not stored: Apply / Cancel" if xf.pending() else REGION_HINT           # (a short line once something is dragged: the full hint takes many lines of a narrow window)
             return ("pick", text, 0, "Cancel", lambda: xf.cancel(), "Leave the region as it is", ("Apply", xf.apply, "Store the region where it is drawn now"))
         if w.step == "mesh" and getattr(w.panels["mesh"], "picking_part", False):
             mp = w.panels["mesh"]
-            return ("pick", "Click a part in the 3D view: all its faces get a cell size (change it in Part sizing afterwards)", 0, "Cancel",
+            return ("pick", lead + "Click a part in the 3D view: all its faces get a cell size (change it in Part sizing afterwards)", 0, "Cancel",
                     lambda: mp.set_picking_part(False), "Stop picking a part")
         if w.step == "mesh" and getattr(w.panels["mesh"], "picking_faces", False):
             mp = w.panels["mesh"]
             n = len(mp.picked)
-            return ("pick", f"Click the faces to size ({n} picked): a click adds a face, a second click takes it out. Then press Size the selected faces", 0, "Done",
+            return ("pick", f"{lead}Click the faces to size ({n} picked): a click adds a face, a second click takes it out. Then press Size the selected faces{tail}", 0, "Done",
                     lambda: mp.set_picking_faces(False), "Stop picking faces (the sizings you added stay)")
         if w.step == "results" and v.pick_mode == "point":
             rp = w.panels["results"]
@@ -489,6 +498,11 @@ class Shell(QObject):
         if getattr(v, "_hset_drag", False) or getattr(v, "_gizmo_drag", False) or getattr(v, "_plane_drag", False) or getattr(v, "_patch_drag", False):
             return                                           # (a handle is being dragged: the bar keeps its height, so that the picture does not move under the pointer)
         bar = self.win.view.banner
+        mp = self.win.panels["mesh"]
+        if self.win.step == "mesh" and self.facts.get("mesh") == "stale" and not mp.model_wanted() and not mp.sizes.active():
+            bar.set("mesh.stale", STALE_MESH, -2)           # (the picture of the mesh must not pass for current; any other hint comes first)
+        else:
+            bar.clear("mesh.stale")
         h = self.hint()
         if h is None:
             bar.clear("select")

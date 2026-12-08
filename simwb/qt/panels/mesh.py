@@ -21,6 +21,8 @@ from .mesh_metrics import MetricViews
 from .mesh_report import MeshExport
 from .mesh_sizes import SizePreview
 
+STALE_MESH = "⚠ The setup changed since this mesh was made: regenerate it."     # (under Generate mesh, and in the bar under the 3D view)
+
 
 def verdict(q: dict, stats: dict | None = None) -> tuple:
     """(tone, words) for the cell quality of a mesh. A hex-dominant mesh is judged by checkMesh's numbers, its layers and warnings."""
@@ -71,8 +73,7 @@ class MeshPanel(_Panel):
         self.draw_marks()
 
     def left(self):
-        self.set_picking_part(False)
-        self.set_picking_faces(False)
+        self.show_mesh(force=True)
         self.adv.xform.stop()
         v = self.view
         v.region_view.clear()
@@ -84,13 +85,57 @@ class MeshPanel(_Panel):
         v.set_face_tints({})
         v.set_selection([])
 
-    def set_picking_faces(self, on: bool):
+    # ---- the model in place of the mesh: faces are clicked and highlighted on the CAD model, so it is shown while one is picked or looked at
+    def model_wanted(self) -> bool:
+        """True while the 3D view must show the CAD model on this step: a part, faces or the face to line a region up with are being picked, or
+        the faces of a sizing are looked at."""
+        return bool(self.picking_part or self.picking_faces or self.adv.xform.aligning or self.shown_faces)
+
+    def model_covered(self) -> bool:
+        """True when the step draws something instead of the CAD model: a mesh, or the planned cell sizes."""
+        if not self.engine.pid:
+            return False
+        return self.engine.state()["mesh"].get("status") in ("ready", "stale") or self.sizes.active()
+
+    def look_at_faces(self, faces: list):
+        """Show these faces selected on the model. With a mesh drawn, the model takes its place until 'Show the mesh' (while faces or a part are
+        being picked it is shown already)."""
+        if not (self.picking_faces or self.picking_part) and self.model_covered():
+            self.adv.xform.stop_align(sync=False)
+            self.shown_faces = True
+            self._view_changed()
+        self.view.set_selection(faces)
+
+    def show_mesh(self, force: bool = False):
+        """The mesh again: end the picking and the look at faces. Without force, only when there is a mesh (or preview) to go back to: a choice
+        of how to look at the mesh must not end the picking on a study that has none."""
+        if not self.model_wanted() or not (force or self.model_covered()):
+            return
+        looked, self.shown_faces = self.shown_faces, False
+        self.set_picking_part(False, redraw=False)
+        self.set_picking_faces(False, redraw=False)
+        self.adv.xform.stop_align(sync=False)
+        if looked:
+            self.view.set_selection([])
+            self.adv._sig = None
+            self.engine.changed.emit()
+        self._view_changed()
+
+    def _view_changed(self):
+        """What the 3D view must show has changed (the model or the mesh): draw it now."""
+        if self.win is not None and self.win.step == "mesh" and self.engine.pid:
+            self.win.update_view()
+            self.win.shell.sync()
+
+    def set_picking_faces(self, on: bool, redraw: bool = True):
         """Clicking faces in the 3D view collects them (each click adds or removes one) for a part sizing of their own; any number of sizings can follow."""
         on = bool(on)
         if on == self.picking_faces:
             return
         if on:
-            self.set_picking_part(False)
+            self.set_picking_part(False, redraw=False)
+            self.adv.xform.stop_align(sync=False)
+            self.shown_faces = False
         self.picking_faces = on
         self.picked = []
         if self.view is not None:
@@ -103,16 +148,20 @@ class MeshPanel(_Panel):
             b.blockSignals(False)
         self.adv._sig = None
         self.engine.changed.emit()
+        if redraw:
+            self._view_changed()
         if self.win is not None:
             self.win.shell.sync()
 
-    def set_picking_part(self, on: bool):
+    def set_picking_part(self, on: bool, redraw: bool = True):
         """Clicking a part in the 3D view gives it a cell size (Part sizing)."""
         on = bool(on)
         if on == getattr(self, "picking_part", False):
             return
-        if on and self.picking_faces:
-            self.set_picking_faces(False)
+        if on:
+            self.set_picking_faces(False, redraw=False)
+            self.adv.xform.stop_align(sync=False)
+            self.shown_faces = False
         self.picking_part = on
         if self.view is not None:
             self.view.set_pick_mode("face" if on else None)
@@ -122,6 +171,8 @@ class MeshPanel(_Panel):
             b.blockSignals(True)
             b.setChecked(on)
             b.blockSignals(False)
+        if redraw:
+            self._view_changed()
         if self.win is not None:
             self.win.shell.sync()
 
@@ -219,6 +270,7 @@ class MeshPanel(_Panel):
         super().__init__(engine, parent)
         self.picking_part = False
         self.picking_faces = False
+        self.shown_faces = False                            # (the faces of a sizing are looked at: the model is shown in place of the mesh)
         self.zones_ok = False
         self.picked: list = []                              # (the faces collected for the next part sizing)
         self.color = "quality"
@@ -261,7 +313,7 @@ class MeshPanel(_Panel):
         self.stale_note.setWordWrap(True)
         self.v.addWidget(self.stale_note)
         self.sizes = SizePreview()                          # (the cell sizes the mesher would use, drawn before any mesh exists)
-        self.sizes.changed.connect(self.changed.emit)
+        self.sizes.changed.connect(lambda: (self.show_mesh(), self.changed.emit()))
         self.v.addWidget(self.sizes)
         self.stats_h = _h("Statistics")
         self.v.addWidget(self.stats_h)
@@ -376,6 +428,7 @@ class MeshPanel(_Panel):
 
     # ------------------------------------------------------------------ choices
     def _set(self, **kw):
+        self.show_mesh()                        # (a cut or a colour is a way to look at the mesh: the model gives way to it)
         for k, val in kw.items():
             setattr(self, k, val)
         if kw.get("color") == "layers" and not self.axis and "axis" not in kw:
@@ -407,6 +460,7 @@ class MeshPanel(_Panel):
 
     def _band_changed(self):
         """A bar of the histogram or a band of the budget was clicked (or the choice cleared): colour by that metric, show only those cells."""
+        self.show_mesh()
         if self.mv.band:
             metric = self.mv.band[0]
             if self.poor_on:
@@ -502,6 +556,7 @@ class MeshPanel(_Panel):
             self.engine.changed.emit()
 
     def _generate(self):
+        self.show_mesh(force=True)             # (the new mesh must be seen when it is ready)
         try:
             self.engine.generate_mesh()
             self.engine.changed.emit()
@@ -510,6 +565,7 @@ class MeshPanel(_Panel):
             self._fail(e)
 
     def _poor_toggled(self, on):
+        self.show_mesh()
         self.poor_on = on
         if on:
             self.mv.clear()                                 # (only one choice of cells is shown at a time)
@@ -527,6 +583,7 @@ class MeshPanel(_Panel):
 
     def zoom_worst(self):
         """Turn the 3D view to the poorest cell."""
+        self.show_mesh()
         d = self.engine.mesh_payload(None, 0.0, "quality", self.poor_thr)
         w = d.get("worst")
         if not w:
@@ -632,7 +689,7 @@ class MeshPanel(_Panel):
             self.gen.setText("Meshing…")
         stale = m.get("status") == "stale"
         self.stale_note.setVisible(stale)
-        self.stale_note.setText("⚠ The setup changed since this mesh was made: regenerate it." if stale else "")
+        self.stale_note.setText(STALE_MESH if stale else "")
         self.stale_note.setStyleSheet(f"color: {t['warn_text']};")
         for w in (self.stats_h, self.grid, self.poor_row, self.poor_info, self.next, self.notes):
             w.setVisible(have)

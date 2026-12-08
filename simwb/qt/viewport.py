@@ -273,6 +273,20 @@ class Viewport(QWidget):
         allv = [np.asarray(f[1], float).reshape(-1, 3) for f in solid + list(self._air_parts) if len(f[1])]
         self._pick_box = (np.vstack(allv).min(0), np.vstack(allv).max(0)) if allv else None
 
+    def model_box(self):
+        """[x0, y0, z0, x1, y1, z1] of the CAD parts that are not hidden (the air box left out), or None."""
+        v = [np.asarray(f[1], float).reshape(-1, 3) for f in self._solid_parts if len(f[1]) and self._face_volume.get(f[0]) not in self.hidden_bodies]
+        if not v:
+            return None
+        v = np.vstack(v)
+        return [*v.min(0).tolist(), *v.max(0).tolist()]
+
+    def looks_small(self, box, share: float = 0.25) -> bool:
+        """True when a box is, across its diagonal, less than `share` of the height the camera sees: too small to click a face of."""
+        cam = self.ren.GetActiveCamera()
+        seen = 2 * (cam.GetParallelScale() if cam.GetParallelProjection() else cam.GetDistance() * np.tan(np.radians(cam.GetViewAngle()) / 2))
+        return bool(np.linalg.norm(np.subtract(box[3:], box[:3])) < share * seen)
+
     def _apply_visibility(self):
         for k, a, e in zip(self.geo_keys, self.geo_actors, self.edge_actors):
             on = self._geo_shown and k not in self.hidden_bodies
@@ -1318,6 +1332,12 @@ class Viewport(QWidget):
         cam.SetFocalPoint(*c)
         cam.SetPosition(*(c + d * dist))
         self.ren.ResetCameraClippingRange()
+
+    def fit_box(self, box):
+        """The camera on a box [x0, y0, z0, x1, y1, z1], seen from the side it looks from now, with room round it; a resize leaves it there."""
+        self._autofit = False
+        self.ren.ResetCamera(box[0], box[3], box[1], box[4], box[2], box[5])
+        self.render()
 
     def set_view(self, name: str):
         self.fit({"iso": (1, -1.4, 0.9), "+x": (1, 0, 0), "-x": (-1, 0, 0), "+y": (0, 1, 0), "-y": (0, -1, 0),
