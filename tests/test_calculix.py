@@ -230,3 +230,63 @@ def test_cantilever_beam_both_solvers_match_beam_theory(tmp_path):
         kw = {} if solve is modal_fem.solve else {"workdir": tmp_path}
         assert solve(m, PROPS, [bcs[0]], n_modes=2, log=quiet, **kw)["report"]["first_frequency_Hz"] == \
             pytest.approx(f1, rel=0.03)
+
+
+# ---- one frictionless support on faces of different normals (issue #68) ------------------------------------------
+
+QUARTER_PULL = {"name": "pull", "type": "force", "faces": [3], "params": {"fx_N": 4000.0, "fy_N": 0, "fz_N": 0}}
+QUARTER = [{"name": "sym", "type": "frictionless_support", "faces": [1, 4, 5], "params": {}}, QUARTER_PULL]
+
+
+def quarter_block():
+    from test_frictionless_faces import _block  # faces 1, 4, 5: the planes x = 0, y = 0, z = 0; face 3: x = 60 mm
+
+    return _block()
+
+
+def nset(txt, name):
+    body = txt.split(f"*NSET, NSET={name}\n")[1].split("*")[0]
+    return {int(x) - 1 for x in body.replace("\n", ",").split(",") if x.strip()}
+
+
+def test_deck_writes_one_constraint_per_axis():
+    m = quarter_block()
+    d = inputdeck.build(m, PROPS, QUARTER, "static", log=quiet)
+    txt = d.text()
+    held = txt.split("*BOUNDARY\n")[1].split("*STEP")[0].split("\n")[:3]
+    assert held == ["BC1X, 1, 1", "BC1Y, 2, 2", "BC1Z, 3, 3"]
+    sets = [nset(txt, f"BC1{a}") for a in "XYZ"]
+    p = m["nodes"]
+    p10 = modal_fem.quadratic_mesh(p, m["tets"].astype(np.int64))[0]
+    for ax, got in enumerate(sets):  # each set is exactly its own plane, mid-edge nodes included
+        assert got == set(np.where(np.abs(p10[:, ax]) < 1e-12)[0].tolist())
+    assert sets[0] & sets[1] and sets[1] & sets[2] and sets[0] & sets[2]  # edge nodes: held in both directions
+    assert set(d.support_nodes) == {n + 1 for n in sets[0] | sets[1] | sets[2]}
+    # two opposite faces have one axis: one set, under the plain name
+    ends = [{"name": "ends", "type": "frictionless_support", "faces": [1, 3], "params": {}}]
+    assert "BC1, 1, 1" in inputdeck.build(m, PROPS, ends, "static", log=quiet).text()
+
+
+def test_deck_refuses_tilted_and_curved_faces_in_a_set_of_faces():
+    m = quarter_block()
+    tilted = dict(m, nodes=m["nodes"] @ np.array([[0.8, 0.6, 0], [-0.6, 0.8, 0], [0, 0, 1.0]]).T)
+    with pytest.raises(ValueError, match=r"face 1 is tilted.*normal to the x, y or z axis only"):
+        inputdeck.build(tilted, PROPS, QUARTER, "static", log=quiet)
+    # one face of the condition is not flat (the four sides under one face number): refused, whatever the others are
+    curved = [{"name": "wrap", "type": "frictionless_support", "faces": [1, 2], "params": {}}]
+    with pytest.raises(ValueError, match=r"face 2 is curved.*normal to the x, y or z axis only"):
+        inputdeck.build(m, PROPS, curved, "static", log=quiet)
+
+
+@pytest.mark.skipif(not installer.detect()["available"], reason="CalculiX (ccx) is not installed")
+def test_real_ccx_frictionless_faces_of_different_normals(tmp_path):
+    """Quarter model in uniaxial tension: one condition on the three mirror faces, CalculiX against the built-in
+    solver and the exact answer."""
+    m = quarter_block()
+    ref = static_fem.solve(m, PROPS, QUARTER, log=quiet)
+    r = calculix.solve_static(m, PROPS, QUARTER, log=quiet, workdir=tmp_path)
+    scale = np.abs(ref["displacement"]).max()
+    assert np.abs(r["displacement"] - ref["displacement"]).max() < 1e-4 * scale
+    assert r["report"]["max_von_mises_MPa"] == pytest.approx(4000.0 / (0.02 * 0.01) / 1e6, rel=1e-3)  # uniform
+    assert r["report"]["reaction_force_N"][0] == pytest.approx(-4000.0, rel=1e-3)
+    assert r["report"]["force_balance_error"] < 1e-3

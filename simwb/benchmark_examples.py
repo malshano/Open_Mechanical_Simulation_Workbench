@@ -100,7 +100,7 @@ for _name, _title, _free in (("bench_cantilever_bar", "Benchmark: cantilever bar
              BLEVINS, [{"label": "First bending frequency (in the thin direction)", "value": 664.58 if _free else 104.44, "unit": "Hz"},
                        {"label": "Second mode (bending in the wide direction)", "value": 1329.2 if _free else 208.88, "unit": "Hz"}],
              ("The benchmark measured the first mode within 0.22 % and the other bending modes within 7 % (beam theory leaves out shear and rotary inertia, so "
-              "it over-predicts the higher modes of a bar this slender); a finer mesh than 8,000 cells is refused by the eigen-solver (issue #66)."
+              "it over-predicts the higher modes of a bar this slender). Finer meshes (to 43,000 cells) change no mode by more than 0.4 %."
               if _free else
               "The benchmark measured the first three bending modes within 0.15 %, the axial and torsion modes within 0.6 %, and the higher bending modes 1 to 3 % "
               "below beam theory (shear and rotary inertia, the expected sign)."),

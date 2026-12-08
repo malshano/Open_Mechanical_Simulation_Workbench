@@ -862,3 +862,14 @@ def test_the_cut_parts_flag_survives_validation():
     pl = S.validate([dict(S.axis_plane("z", 0.0), cut_parts=True)])
     assert pl[0]["cut_parts"] is True
     assert S.make_plane([0, 0, 0], [0, 0, 1])["cut_parts"] is False
+
+
+def test_setup_check_of_a_vibration_study_held_by_a_plane_only(workspace, box_step):
+    """No fixed support: the check says "floating free" only when there is no symmetry plane either."""
+    P = workspace
+    pr = P.create_project("Mirror modes", "vibration_modal")
+    _wait(pr.import_step(box_step))
+    assert any("floating free" in c["message"] for c in pr.check())
+    _wait(pr.add_symmetry(axis="y", pos_mm=10))
+    said = [c["message"] for c in pr.check() if c["message"].startswith("No fixed support")]
+    assert len(said) == 1 and "only the symmetry planes hold the part" in said[0] and "floating" not in said[0]

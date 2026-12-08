@@ -8,8 +8,10 @@ node), so differences between the solvers are the solvers', not the loading's.
 Boundary conditions
     fixed_support        all three displacements zero on the face nodes
     displacement         prescribed components
-    frictionless_support one displacement zero - only on flat faces normal to a coordinate axis (a curved face or a
-                         tilted plane needs a rotated local system per node: not written yet, a clear error says so)
+    frictionless_support one displacement zero per face - only flat faces normal to a coordinate axis (a curved face
+                         or a tilted plane needs a rotated local system per node: not written yet, a clear error says
+                         so). The faces of one condition may face different axes: one node set per axis, so a node on
+                         the edge between two of them is held in both directions
     force / pressure     nodal forces (*CLOAD)
     gravity              *DLOAD GRAV on every body
 """
@@ -131,7 +133,7 @@ def build(mesh: dict, body_props: dict, bcs: list, mode: str, gravity=None, n_mo
         n_hat, A = _tri_normals(p, t, tr)
         d.report_bcs[bc["name"]] = {"type": kind, "area_m2": float(A.sum())}
         name = f"BC{k + 1}"
-        if kind in ("fixed_support", "displacement", "frictionless_support", "symmetry"):
+        if kind in ("fixed_support", "displacement"):
             sets.append((name, nodes))
         if kind == "fixed_support":
             boundary.append((name, 1, 3, None))
@@ -143,13 +145,25 @@ def build(mesh: dict, body_props: dict, bcs: list, mode: str, gravity=None, n_mo
                     boundary.append((name, c + 1, c + 1, float(v) * 1e-3))
             support.update(int(n) + 1 for n in nodes)
         elif kind in ("frictionless_support", "symmetry"):
-            ax = _axis_of(n_hat, A)
-            if ax is None:
-                raise ValueError(f"'{bc['name']}': CalculiX frictionless supports are written for flat faces normal "
-                                 "to the x, y or z axis only (a hole or a tilted plane needs a rotated local system "
-                                 "per node) - use the built-in FEM for this support, or turn the part to align the "
-                                 "face with an axis.")
-            boundary.append((name, ax + 1, ax + 1, None))
+            # the axis of each CAD face on its own (faces of one condition may face different ways)
+            tsel = ts[sel]
+            by_axis: dict = {}
+            for fid in np.unique(tsel):
+                mk = tsel == fid
+                ax = _axis_of(n_hat[mk], A[mk])
+                if ax is None:
+                    nn = (n_hat[mk] * A[mk][:, None]).sum(0)
+                    flat = bool((n_hat[mk] @ (nn / max(float(np.linalg.norm(nn)), 1e-300)) > 0.9999).all())
+                    raise ValueError(f"'{bc['name']}': face {int(fid)} is {'tilted' if flat else 'curved'}. CalculiX "
+                                     "frictionless supports are written for flat faces normal to the x, y or z axis "
+                                     "only (a hole or a tilted plane needs a rotated local system per node) - use the "
+                                     "built-in FEM for this support, or " + ("turn the part to align the face with an "
+                                     "axis." if flat else "take that face out of the support."))
+                by_axis.setdefault(ax, []).append(_face_nodes(tr[mk], edge_node)[1])
+            for ax, groups in sorted(by_axis.items()):
+                set_name = name if len(by_axis) == 1 else name + "XYZ"[ax]
+                sets.append((set_name, np.unique(np.concatenate(groups))))
+                boundary.append((set_name, ax + 1, ax + 1, None))
             support.update(int(n) + 1 for n in nodes)
         elif kind in ("force", "pressure"):
             if mode == "modal":
