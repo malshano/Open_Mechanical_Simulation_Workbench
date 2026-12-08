@@ -37,6 +37,7 @@ NOTE = "<!-- Made from {src} by benchmarks/ui/make_wiki.py. Do not edit here: ed
 
 LINK = re.compile(r'(!?\[[^\]]*\]\()([^)\s]+)((?:\s+"[^"]*")?\))')
 HTML_ATTR = re.compile(r'((?:src|href)=")([^"]+)(")')
+OUTER_LINK = re.compile(r'(\)\]\()([^)\s]+)(\))')        # the second target of a picture that is a link: [![..](picture)](target)
 
 
 YAML_BLOCK = re.compile(r"^---\n(?:[A-Za-z_]+:.*\n(?:[ \t]+.*\n)*)+---\n\n?", re.M)
@@ -76,6 +77,7 @@ def convert(text: str, base_dir: str, src: str) -> str:
             continue
         if not fence:
             line = LINK.sub(lambda m: m.group(1) + target(m.group(2), base_dir) + m.group(3), line)
+            line = OUTER_LINK.sub(lambda m: m.group(1) + target(m.group(2), base_dir) + m.group(3), line)
             line = HTML_ATTR.sub(lambda m: m.group(1) + target(m.group(2), base_dir) + m.group(3), line)
         out.append(line)
     return NOTE.format(src=src) + "\n".join(out)

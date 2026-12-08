@@ -69,9 +69,9 @@ Notes:
 
 - Three results are not good: the cavity at Ra 10^5, the cylinder drag, and the topology result. The cause is not known.
 - Fornberg gives the better reference for the cylinder. The Dennis and Chang values are a few percent higher.
-- Some reference values were checked against the original paper. Some were checked only against other papers. `docs/benchmarks/REFERENCES.md` shows which.
+- Some reference values were checked against the original paper. Some were checked only against other papers. Some were not checked.
 - Do not use an example result after you change the problem. The comparison is for the original problem only.
-- Full results, limits, and grades: `docs/benchmarks/index.html`.
+- Full results and limits: `docs/benchmarks/SimWB_verification_benchmarks.pdf`.
 
 ---
 
@@ -1388,7 +1388,7 @@ Likewise a structure may buckle or vibrate asymmetrically. If in doubt, run the 
 
 ## Reproducing a benchmark through the interface: static structural and vibration (modal)
 
-The literature benchmarks of these two studies (`docs/benchmarks/static_structural.md`, `docs/benchmarks/vibration_modal.md`) were run only with the mouse and the keyboard in this window. These are the
+The literature benchmarks of these two studies (`docs/benchmarks/SimWB_verification_benchmarks.pdf`) were run only with the mouse and the keyboard in this window. These are the
 steps a person takes; the complete, numbered record of the real run is in `docs/benchmarks/transcripts/`. The same steps work for any part.
 
 1. **New study.** On the start screen press **New study...** on the **Static structural** (or **Vibration (modal)**) card, type the name, press **Create study**.
@@ -1407,7 +1407,7 @@ with "eigen-solution is inaccurate" on fine meshes (issue #66); give one conditi
 
 ## Reproducing a benchmark through the interface: heat conduction and topology optimisation
 
-The literature benchmarks of these two studies (`docs/benchmarks/heat_conduction.md`, `docs/benchmarks/topology_optimization.md`) were run only with the mouse and the keyboard in this window; the numbered record of every
+The literature benchmarks of these two studies (`docs/benchmarks/SimWB_verification_benchmarks.pdf`) were run only with the mouse and the keyboard in this window; the numbered record of every
 run is in `docs/benchmarks/transcripts/`. The steps below work for any part. Steps 1 to 3 are as in the structural section above.
 
 **Where the models come from.** The STEP files of the benchmarks (boxes for the heat conduction cases, the whole MBB beam with its load and roller patches, the heated cavities) are written by `benchmarks/ui/cad_make.py` (Gmsh's OpenCASCADE kernel), once, as stand-ins for the CAD files a person brings from a CAD program; the benchmark then imports them through File > Import 3D model like any file. For your own part use your own CAD file.
@@ -1434,7 +1434,7 @@ Know before you start: a mesh that gives fewer than about 4.5 element sizes per 
 
 ## Reproducing a benchmark through the interface: electronics cooling (a heated cavity)
 
-The benchmark of the Electronics cooling study (`docs/benchmarks/cht_enclosure.md`) was run with the mouse and the keyboard only; the numbered record is `docs/benchmarks/transcripts/cht_cavity_*.txt`. Steps for a closed cavity whose walls are held at two temperatures (no part generates heat):
+The benchmark of the Electronics cooling study (`docs/benchmarks/SimWB_verification_benchmarks.pdf`) was run with the mouse and the keyboard only; the numbered record is `docs/benchmarks/transcripts/cht_cavity_*.txt`. Steps for a closed cavity whose walls are held at two temperatures (no part generates heat):
 
 1. **New study** on the **Electronics cooling** card, **Import 3D model**: one STEP file with the air layer and the two wall plates as three touching bodies. (The three cavity files come from `benchmarks/ui/cad_make.py`, as for the other benchmarks; any CAD program can make the same three boxes.)
 2. **Geometry step, Air volume:** choose **A body in the STEP is the air**, then the body that is the air layer in **Which body is the air?**.
@@ -1450,7 +1450,7 @@ Know before you start: the heat flows of the two plates should agree (they diffe
 
 ## Reproducing a benchmark through the interface: external aerodynamics
 
-The benchmarks of the External aerodynamics study (laminar flat plate against Blasius, circular cylinder at Re = 20 and 40 against Dennis and Chang and against the more accurate values of Fornberg; `docs/benchmarks/external_aero.md` has the numbers, every picture and the limits) were run only with the mouse and the keyboard. The steps:
+The benchmarks of the External aerodynamics study (laminar flat plate against Blasius, circular cylinder at Re = 20 and 40 against Dennis and Chang and against the more accurate values of Fornberg; `docs/benchmarks/SimWB_verification_benchmarks.pdf` has the numbers and the limits) were run only with the mouse and the keyboard. The steps:
 
 1. **New study.** Start screen, **New study...** on the **External aerodynamics** card, name, **Create study**. File > **Import 3D model...** and type the path of the STEP file.
 2. **Air volume (Geometry step).** Press **Air box** (over the 3D view) and **Show all** to see it. To set your own box type the six sizes (x from / to, y, z, mm) and press **Apply**; the box must enclose the part with a gap of 2 % of its largest size.
@@ -1463,7 +1463,7 @@ Compare your number with the published one and write down the error. Read the li
 
 ## Benchmark examples: the literature benchmarks, ready to mesh and solve
 
-The examples on the start screen are now the **literature benchmarks** of the benchmark documents (`docs/benchmarks/index.html` is the overview): problems with a published answer, each loaded with
+The examples on the start screen are now the **literature benchmarks** of the benchmark report (`docs/benchmarks/SimWB_verification_benchmarks.pdf`): problems with a published answer, each loaded with
 its model **and its whole setup**, so that you only mesh and solve, and then see your result next to the published value. The older examples (the heated plate, the camera mount, the heatsink duct, the quadcopter, the
 topology bracket) are still there as the first example of their card.
 
@@ -1498,8 +1498,8 @@ The files are `bench_cantilever_slender.step`, `bench_cantilever_stocky.step`, `
 `bench_cavity_ra1e3.step`, `bench_cavity_ra1e5.step`, `bench_flat_plate.step`, `bench_cylinder_re40.step` and `bench_cylinder_re20.step` in the `examples` folder; the assistant can start any of them by name.
 
 **Read the accuracy line.** Every example says how close the benchmark got. Several are not close, and the example says so: the heated cavity at Ra 1e5 reads 8 % high in Nusselt number, the cylinder reads 6 to 8 % high in
-drag, the topology result is about 5 % from the paper's own code. These are the limits of the solver as it is, not mistakes in the example. The pictures, the mesh studies and the sources are in
-`docs/benchmarks/` (`index.html` first; `REFERENCES.md` lists the sources and the details that could not be checked).
+drag, the topology result is about 5 % from the paper's own code. These are the limits of the solver as it is, not mistakes in the example. The results, the limits and the sources are in
+`docs/benchmarks/SimWB_verification_benchmarks.pdf`.
 
 **Your own variants.** Everything the example set can be changed in the usual places (Setup, Mesh). The result card keeps comparing with the published value of the *original* problem, so it is only meaningful while you leave the problem as it was.
 

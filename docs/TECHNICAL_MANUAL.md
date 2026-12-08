@@ -53,7 +53,9 @@ Terminology (same words are used in code and in the user manual):
 | One runner per module | `benchmarks/ui/run_*.py` (`run_example_flow.py` runs one example end to end) |
 | STEP files and their generators | `benchmarks/ui/cad/`, `cad_make.py`, `cad_make_aero.py` |
 | Results (JSON) and action logs | `benchmarks/results/`, `docs/benchmarks/transcripts/` |
-| Report for each module, with every picture captioned | `docs/benchmarks/*.md` |
+| Report for readers (PDF). Link to this one in user documents | `docs/benchmarks/SimWB_verification_benchmarks.pdf` |
+| Source of the PDF (LaTeX); run `make_figures.py`, then build, then copy the PDF up one folder | `docs/benchmarks/report/` |
+| Record for each module, with every picture captioned | `docs/benchmarks/*.md` |
 | Overview page (made from the JSON files) | `docs/benchmarks/index.html`; run `benchmarks/ui/make_index_html.py` |
 | Sources | `docs/benchmarks/REFERENCES.md` |
 | Examples in the application | `simwb/examplesetup.py`, `simwb/benchmark_examples.py`, `examples/bench_*.step` |
@@ -87,6 +89,7 @@ Terminology (same words are used in code and in the user manual):
 3. Write `benchmarks/ui/run_<module>.py`. Run it. Keep the JSON, the action log, and the pictures.
 4. Write `docs/benchmarks/<module>.md` and add the sources to `REFERENCES.md`.
 5. Run `benchmarks/ui/make_index_html.py`.
+6. Add the result to `docs/benchmarks/report/benchmark_report.tex` and `make_figures.py`, and build the PDF again. The report numbers are typed by hand.
 
 **Reference status (checked 2026-11-30).** The DOIs of de Vahl Davis, Dennis and Chang, Tritton, Andreassen et al., and Ferrari and Sigmund match the Crossref registry. The Andreassen compliances are read in the paper. The cavity Nusselt numbers for Ra 10^4 to 10^6 are confirmed in a later paper. The Dennis and Chang drag values are **not** confirmed. Fornberg (1980) gives more accurate values for unbounded flow (2.0001 at Re 20, 1.4980 at Re 40). `REFERENCES.md` has the full list.
 

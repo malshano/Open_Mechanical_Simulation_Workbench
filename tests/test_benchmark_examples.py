@@ -298,7 +298,8 @@ def test_the_user_manual_and_the_beta_notes_name_every_example():
     beta = (ROOT / "docs" / "BETA_0.4.md").read_text(encoding="utf-8")
     for name in _examples():
         assert name in manual, name
-    assert "Version 0.4.0 beta 6" in beta and "Flutter: coming soon" in manual and "docs/benchmarks/index.html" in manual
+    assert "Version 0.4.0 beta 6" in beta and "Flutter: coming soon" in manual and "docs/benchmarks/SimWB_verification_benchmarks.pdf" in manual
+    assert (ROOT / "docs" / "benchmarks" / "SimWB_verification_benchmarks.pdf").is_file()
 
 
 def test_the_heat_benchmarks_are_not_told_that_they_have_no_heat_source(P):

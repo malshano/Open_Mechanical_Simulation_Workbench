@@ -22,11 +22,13 @@ def test_every_picture_has_a_caption_with_its_step():
             assert m and len(m.group(1)) > 40, f"{p.name} has no caption"
 
 
-def test_the_manuals_point_to_the_module_documents():
-    for manual in ("TECHNICAL_MANUAL.md", "USER_MANUAL.md"):
-        text = (ROOT / "docs" / manual).read_text(encoding="utf-8")
-        for module in doc_images.MODULES:
-            assert f"docs/benchmarks/{module}.md" in text, f"{manual} does not point to {module}.md"
+def test_the_manuals_point_to_the_benchmark_records_and_the_report():
+    """The technical manual names the record of each module; the user manual names the report for readers."""
+    technical = (ROOT / "docs" / "TECHNICAL_MANUAL.md").read_text(encoding="utf-8")
+    for module in doc_images.MODULES:
+        assert f"docs/benchmarks/{module}.md" in technical, f"TECHNICAL_MANUAL.md does not point to {module}.md"
+    user = (ROOT / "docs" / "USER_MANUAL.md").read_text(encoding="utf-8")
+    assert "docs/benchmarks/SimWB_verification_benchmarks.pdf" in user
 
 
 def test_no_machine_path_is_left_in_the_records_of_the_benchmarks():
