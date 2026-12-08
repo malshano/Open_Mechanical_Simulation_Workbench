@@ -1219,6 +1219,7 @@ The results, checks and exports are the same as for the built-in optimiser.
 - **One load case.** The shape suits those loads only; the setup warns when only one load is set. Several load cases are not available yet.
 - **Own weight is not included** (it changes with the shape).
 - **Prescribed displacements are refused**: the stiffness objective is defined for forces. Use a force or a pressure.
+- **One frictionless support (or symmetry plane) on several faces** holds each face along its own normal, the same as one condition for each face.
 - **Linear tetrahedra** keep each iteration fast; they read stiffer than the quadratic ones of the Static structural study, especially on thin parts. After the run the solid part is solved again with the quadratic elements and the difference is shown in the results.
 - **Symmetry.** Use a symmetry plane (Setup) to optimise half of a symmetric part: the optimiser treats the plane as a mirror and the shape is smooth across it. A whole symmetric 3D model is not forced to stay symmetric.
 - **Vibration is not optimised.** A stiffer shape at the same mass often has higher natural frequencies, but nothing here controls them: check the result with a Vibration (modal) study.

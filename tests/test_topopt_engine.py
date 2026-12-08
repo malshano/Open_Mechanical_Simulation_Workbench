@@ -496,3 +496,37 @@ def test_a_mass_target_that_is_missed_is_said_with_the_final_mass(monkeypatch):
     assert res["mass_fraction"] < 0.39
     note = next(n for n in res["notes"] if "final mass" in n)
     assert f"{100 * res['mass_fraction']:.1f} %" in note and "40 %" in note
+
+
+def _quarter_block():
+    """A block pulled along x whose faces x = 0, y = 0 and z = 0 (ids 1, 4, 5) are the symmetry planes of a quarter model; face 3 is the loaded end."""
+    L, W, H = 2.0, 0.8, 0.8
+    label = lambda c, n: np.where(c[:, 0] < 1e-9, 1, np.where(c[:, 0] > L - 1e-9, 3, np.where(c[:, 1] < 1e-9, 4, np.where(c[:, 2] < 1e-9, 5, 2))))  # noqa: E731
+    mesh = benchmarks.box_mesh(L, W, H, 10, 4, 4, label)
+    load = {"name": "load", "type": "force", "faces": [3], "params": {"fx_N": 1.0}}
+    return mesh, {1: {"E": 1.0, "nu": 0.3, "rho": 1.0}}, load, L / (W * H)
+
+
+@pytest.mark.parametrize("kind", ["frictionless_support", "symmetry"])
+def test_one_support_on_three_faces_holds_the_edge_nodes_like_three_supports(kind):
+    """The normals were averaged over all the faces of a condition: a node on an edge between two faces was held along the diagonal only."""
+    from simwb.solvers.beso import optimise as tbeso
+    mesh, props, load, exact = _quarter_block()
+    one = build(mesh, props, [{"name": "sym", "type": kind, "faces": [1, 4, 5]}, load])
+    three = build(mesh, props, [{"name": f"s{f}", "type": kind, "faces": [f]} for f in (1, 4, 5)] + [load])
+    assert not one.pen and np.array_equal(one.fixed, three.fixed) and sorted(one.mirror_planes) == sorted(three.mirror_planes)
+    assert len(one.mirror_planes) == (3 if kind == "symmetry" else 0)
+    s = Settings(volume_fraction=0.5, radius=0.6)
+    c = simp.Optimiser.analysis_only(one, s).baseline()["compliance"]
+    assert c == pytest.approx(exact, rel=1e-6)                                      # (uniform tension, the sides free to contract: F^2 L / (E A))
+    tbeso.preflight(one, s)                                                         # (it refused the diagonal normals as a tilted face)
+
+
+def test_two_faces_in_one_symmetry_plane_make_one_mirror():
+    mesh, props, load, _ = _quarter_block()
+    cen = mesh["nodes"][mesh["tris"]].mean(axis=1)
+    mesh["tri_surf"] = np.where((mesh["tri_surf"] == 4) & (cen[:, 0] > 1.0), 6, mesh["tri_surf"])       # (the face y = 0 cut in two)
+    base = [{"name": "wall", "type": "fixed_support", "faces": [1]}, load]
+    for conditions in ([{"name": "m", "type": "symmetry", "faces": [4, 6]}], [{"name": "m4", "type": "symmetry", "faces": [4]}, {"name": "m6", "type": "symmetry", "faces": [6]}]):
+        pb = build(mesh, props, base + conditions)
+        assert pb.mirror_planes == [(1, pytest.approx(0.0, abs=1e-12))] and not pb.pen
