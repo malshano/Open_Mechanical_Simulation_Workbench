@@ -34,5 +34,6 @@ def test_every_picture_has_a_caption():
 
 
 def test_manuals_point_to_the_module_document():
-    for name in ("TECHNICAL_MANUAL.md", "USER_MANUAL.md"):
-        assert "benchmarks/external_aero.md" in (ROOT / "docs" / name).read_text(encoding="utf-8"), name
+    """The technical manual names the record of the module; the user manual names the report for readers."""
+    assert "benchmarks/external_aero.md" in (ROOT / "docs" / "TECHNICAL_MANUAL.md").read_text(encoding="utf-8")
+    assert "benchmarks/SimWB_verification_benchmarks.pdf" in (ROOT / "docs" / "USER_MANUAL.md").read_text(encoding="utf-8")

@@ -10,13 +10,15 @@ Open-source desktop software for engineering simulation. Import a CAD file. Clic
 
 Each study type has a test against a published result. A script operated the application with real mouse clicks and typed values. It did not call the solver directly.
 
+**Full report: [verification benchmarks (PDF)](docs/benchmarks/SimWB_verification_benchmarks.pdf).** The tests compare the solvers with analytical and published numerical results. No result is compared with an experiment.
+
 Error = (result − reference) / reference. A positive error means the result is too high.
 
 | Study | Test | Result | Reference | Error |
 |---|---|---|---|---|
 | Static structural | Cantilever beam, tip deflection | 1.5224 mm | 1.5268 mm, Timoshenko beam theory | −0.28 % |
 | | Cantilever beam, bending stress | 90.31 MPa | 90.33 MPa, beam theory | −0.03 % |
-| | Plate with a hole, stress concentration factor | 2.528 | 2.5065, Peterson / Roark | +0.9 % |
+| | Plate with a hole, stress concentration factor | 2.528 to 2.556 | 2.5065, Peterson / Roark | +0.9 to +2.0 % |
 | Vibration | Clamped bar, first bending mode | 104.6 Hz | 104.4 Hz, Blevins | +0.15 % |
 | Heat conduction | Fin, heat flow | 5.55 W | 5.551 W, Incropera | −0.02 % |
 | | Wall that cools, temperature | largest difference 0.075 K | Heisler series, Incropera | 0.04 % of 180 K |
@@ -24,6 +26,9 @@ Error = (result − reference) / reference. A positive error means the result is
 | Electronics cooling | Heated cavity, Nusselt number, Ra 10³ | 1.122 to 1.134 | 1.118, [de Vahl Davis 1983](https://doi.org/10.1002/fld.1650030305) | +0.4 to +1.4 % |
 | | Ra 10⁴ | 2.146 to 2.246 | 2.243 | −4.3 to +0.1 % |
 | | Ra 10⁵ | 4.852 to 4.909 | 4.519 | **+7.4 to +8.6 %** |
+| | Heated cavity, peak air speed (u L / α), Ra 10³ | 3.23 to 3.31 | 3.697 | **−12.7 to −10.4 %** |
+| | Ra 10⁴ | 18.55 to 18.57 | 19.617 | −5.4 to −5.3 % |
+| | Ra 10⁵ | 70.33 to 72.18 | 68.59 | +2.5 to +5.2 % |
 | External aerodynamics | Flat plate, friction coefficient | 0.002930 and 0.003078 | 0.002985, Blasius / Schlichting | −1.9 % and +3.1 % |
 | | Cylinder, drag coefficient, Re 40 | 1.622 to 1.638 | 1.522, [Dennis and Chang 1970](https://doi.org/10.1017/S0022112070001428) | **+6.5 to +7.6 %** |
 | | | | 1.498, [Fornberg 1980](https://doi.org/10.1017/S0022112080000419) | **+8.3 to +9.3 %** |
@@ -31,11 +36,11 @@ Error = (result − reference) / reference. A positive error means the result is
 
 ### Notes
 
-- Three results are not good. They are the cavity at Ra 10⁵, the cylinder drag, and the topology result. The cause is not known.
+- Four results are not good. They are the cavity Nusselt number at Ra 10⁵, the cavity air speed at Ra 10³, the cylinder drag, and the topology result. The cause is not known.
 - Topology: the paper uses a point load. The application uses a small face. With the same load, the error is about +5 %.
 - The Dennis and Chang values are less accurate than the Fornberg values. Fornberg gives the better reference.
-- Some reference values were checked against the original paper. Some were checked only against other papers. [REFERENCES.md](docs/benchmarks/REFERENCES.md) shows which.
-- Full results, limits, and grades: [validation report](docs/benchmarks/index.html).
+- Some reference values were checked against the original paper. Some were checked only against other papers. Some were not checked.
+- Full results and limits: [verification report (PDF)](docs/benchmarks/SimWB_verification_benchmarks.pdf).
 - Each test is an example in the application. Open the start page and select **Literature benchmarks**.
 
 <table>
@@ -117,7 +122,7 @@ claude mcp add simwb -- C:\path\to\Open_Mechanical_Simulation_Workbench\.venv\Sc
 
 - [User manual](docs/USER_MANUAL.md)
 - [Technical manual](docs/TECHNICAL_MANUAL.md)
-- [Validation report](docs/benchmarks/index.html) and [references](docs/benchmarks/REFERENCES.md)
+- [Verification report (PDF)](docs/benchmarks/SimWB_verification_benchmarks.pdf)
 - [Which document to read](docs/INDEX.md)
 - [Contributing](CONTRIBUTING.md) and [security](SECURITY.md)
 
@@ -135,7 +140,7 @@ simwb/                the Python package
 examples/             example STEP files. The bench_*.step files are the benchmarks.
 benchmarks/           validation scripts and results
 tests/                pytest suite
-docs/                 manuals and validation report
+docs/                 manuals and verification report
 ```
 
 Projects are stored in `projects/`. Use `SIMWB_HOME` to change the folder.

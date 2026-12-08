@@ -1,0 +1,398 @@
+% Open Mechanical Simulation Workbench -- verification benchmark report.
+% Build from this folder (run make_figures.py first):  latexmk -pdf benchmark_report.tex
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=22mm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,allcolors={blue!60!black}]{hyperref}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setlength{\parskip}{3pt}
+
+\title{Verification Benchmarks of the\\Open Mechanical Simulation Workbench}
+\author{Open Mechanical Simulation Workbench project}
+\date{Results recorded 28--30 November 2026 with version 0.4.0b5}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent The solvers of the workbench were compared with analytical solutions, handbook formulas and published
+numerical solutions. Structural, modal and conduction results agree closely for the primary quantities. The largest
+differences are in natural convection, in the drag of a circular cylinder, in topology optimisation and in the higher
+modes of a free-free bar. This is \emph{verification against reference solutions}. No result was compared with an
+experimental measurement, so it is not experimental validation.
+\end{abstract}
+
+\section{Method}
+Each case was set up and run through the graphical interface by a script that sends mouse and keyboard events; the
+solvers were not called directly to set up a study. All geometry was imported from STEP files. The error is
+\begin{equation}
+  e = \frac{x_\text{computed} - x_\text{reference}}{x_\text{reference}} \times 100\,\% ,
+\end{equation}
+so a positive value means that the computed result is too high.
+
+\textbf{Scope of the claim.} Several cases were run on more than one mesh, but no systematic order-of-accuracy or
+grid-convergence-index study was made. The results were recorded with version 0.4.0b5, including fixes made during
+the benchmarking, and were \emph{not} repeated on release 0.4.0.
+
+\section{Summary}
+\begin{table}[H]
+\centering\small
+\caption{Benchmarks, reference types and errors.}
+\begin{tabularx}{\textwidth}{@{}Y l r@{}}
+\toprule
+Quantity & Reference type & Error \\
+\midrule
+Cantilever beam, tip deflection & analytical (Timoshenko) & $-0.5$ to $-0.3\,\%$ \\
+Cantilever beam, bending stress & analytical (beam theory) & $-5.3$ to $+1.5\,\%$ \\
+Plate with a hole, $K_t$ & handbook formula & $+0.9$ to $+2.0\,\%$ \\
+Clamped bar, modes 1--10 & analytical (beam theory) & $-2.9$ to $+0.9\,\%$ \\
+Free-free bar, compared modes & analytical (beam theory) & $-7.2$ to $+0.4\,\%$ \\
+Heat flow through walls and fins & analytical & within $0.03\,\%$ \\
+Transient cooling of a wall, temperature & analytical (series) & within $0.08$\,K \\
+MBB beam compliance, matched load & project port of published code & $-5.1$ to $+4.7\,\%$ \\
+Heated cavity, $Nu$, $Ra=10^3$--$10^4$ & published numerical & $-4.3$ to $+1.4\,\%$ \\
+Heated cavity, $Nu$, $Ra=10^5$ & published numerical & $+7.4$ to $+8.6\,\%$ \\
+Heated cavity, peak speed, $Ra=10^3$--$10^5$ & published numerical & $-12.7$ to $+5.2\,\%$ \\
+Laminar flat plate, friction & Blasius solution & $-1.9$ to $+3.1\,\%$ \\
+Cylinder drag, $Re=20$ and $40$ & published numerical (Fornberg) & $+8.3$ to $+9.7\,\%$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/summary.pdf}
+\caption{Range of the signed error of each quantity over all recorded runs.}
+\end{figure}
+
+\section{Static structural}
+\textbf{Solver:} built-in finite elements, 10-node tetrahedra. \textbf{Material:} $E=210$\,GPa, $\nu=0.3$.
+
+\subsection{Cantilever beam with an end load}
+A slender beam ($200\times10\times10$\,mm, $P=100$\,N) and a short beam ($60\times10\times10$\,mm, $P=300$\,N).
+The references are~\cite{timoshenko,roark}
+\begin{equation}
+  \delta = \frac{PL^3}{3EI} + \frac{PL}{\kappa GA},\quad \kappa=\tfrac56,
+  \qquad \sigma(x)=\frac{6P(L-x)}{bh^2}.
+\end{equation}
+
+\begin{table}[H]
+\centering\small
+\caption{Tip deflection, finest mesh.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Beam & Cells & Computed (mm) & Reference (mm) & Error \\
+\midrule
+Slender, $L/h=20$ & 67,586 & 1.5226 & 1.5268 & $-0.27\,\%$ \\
+Short, $L/h=6$ & 22,521 & 0.1257 & 0.12610 & $-0.32\,\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Bending stress at four stations is within $1.1\,\%$ for the slender beam. For the short beam the errors are
+$-5.3$, $-0.5$, $+1.5$ and $-3.4\,\%$ at $x=3$, 15, 30 and 45\,mm; the larger ones are next to the clamp and the load,
+where beam theory does not apply well. The peak stress at the clamped root rises with refinement (a singularity of the
+model) and is not used for comparison.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/beam.jpg}
+\caption{Slender beam, von Mises stress on the deformed shape.}
+\end{figure}
+
+\subsection{Plate with a central hole in tension}
+Hole diameter to width $d/w=0.2$; a quarter of the plate with symmetry supports. The reference on the net section
+is~\cite{peterson}
+\begin{equation}
+  K_t = 3.000 - 3.140\,(d/w) + 3.667\,(d/w)^2 - 1.527\,(d/w)^3 = 2.506 .
+\end{equation}
+
+\begin{table}[H]
+\centering\small
+\caption{Stress concentration factor against the cell size at the hole.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Hole cell size (mm) & 3 & 0.6 & 0.3 & 0.15 \\
+\midrule
+$t=2$\,mm: $K_t$ & 2.530 & 2.528 & 2.544 & 2.556 \\
+\quad error & $+0.94\,\%$ & $+0.86\,\%$ & $+1.50\,\%$ & $+1.98\,\%$ \\
+$t=1$\,mm: $K_t$ & 2.536 & 2.532 & 2.532 & 2.532 \\
+\quad error & $+1.18\,\%$ & $+1.02\,\%$ & $+1.02\,\%$ & $+1.02\,\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The CalculiX solver gives the same values on the finest meshes. Both use the same stress post-processing, so this
+checks the displacement solution only. This benchmark found a defect in the frictionless support (issue 65), which was
+fixed before the values above were recorded.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{figures/hole.jpg}
+\caption{Quarter plate with a hole, von Mises stress.}
+\end{figure}
+
+\section{Vibration (modal)}
+\textbf{Solver:} built-in finite elements, 10-node tetrahedra, consistent mass. A steel bar,
+$200\times10\times5$\,mm. The bending reference is~\cite{blevins}
+\begin{equation}
+  f_n = \frac{\lambda_n^2}{2\pi L^2}\sqrt{\frac{EI}{\rho A}} ,
+\end{equation}
+with the corresponding formulas for the axial and torsion modes.
+
+\begin{table}[H]
+\centering\small
+\caption{Clamped-free bar, 33,768 cells.}
+\begin{tabular}{@{}rlrrr@{}}
+\toprule
+Mode & Type & Reference (Hz) & Computed (Hz) & Error \\
+\midrule
+1 & bending & 104.44 & 104.6 & $+0.15\,\%$ \\
+2 & bending & 208.88 & 208.8 & $-0.04\,\%$ \\
+3 & bending & 654.51 & 653.8 & $-0.11\,\%$ \\
+4 & bending & 1309 & 1293.4 & $-1.19\,\%$ \\
+5 & bending & 1832.7 & 1822.3 & $-0.56\,\%$ \\
+6 & torsion & 2971.7 & 2987.2 & $+0.52\,\%$ \\
+7 & bending & 3591.3 & 3547.8 & $-1.21\,\%$ \\
+8 & bending & 3665.3 & 3557.8 & $-2.93\,\%$ \\
+9 & bending & 5936.6 & 5816.7 & $-2.02\,\%$ \\
+10 & axial & 6465.2 & 6472.3 & $+0.11\,\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For the free-free bar the first mode is within $0.22\,\%$ and the largest difference is $-7.2\,\%$ (mode 10). One
+computed mode has no beam-theory counterpart and is not compared. Simple beam theory neglects shear deformation and
+rotary inertia, which lowers the true frequencies of the higher bending modes. A free-free model above about 8,000
+cells does not solve (issue 66), so that case could not be refined further.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/modes.pdf}
+\caption{Frequency error by mode.}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{figures/mode1.jpg}
+\caption{First mode of the clamped bar (relative displacement).}
+\end{figure}
+
+\section{Heat conduction}
+\textbf{Solver:} built-in finite elements, linear tetrahedra, steady and transient. References from
+Incropera et al.~\cite{incropera}: plane walls, the straight fin
+$q=\sqrt{hPkA}\,\theta_b\tanh mL$ with $m=\sqrt{hP/kA}$ (adiabatic tip), and for a cooling wall
+\begin{equation}
+  \frac{\theta}{\theta_i}=\sum_{n} C_n e^{-\zeta_n^2 Fo}\cos\!\left(\zeta_n \frac{x}{L}\right),
+  \qquad \zeta_n\tan\zeta_n = Bi .
+\end{equation}
+
+\begin{table}[H]
+\centering\small
+\caption{Steady cases, finest mesh.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Case & Cells & Computed (W) & Reference (W) & Error \\
+\midrule
+Wall, fixed temperatures & 23,605 & 53.44 & 53.44 & $0.000\,\%$ \\
+Wall with convection & 23,546 & 7.200 & 7.200 & $0.000\,\%$ \\
+Fin, adiabatic tip & 7,799 & 5.55 & 5.5514 & $-0.025\,\%$ \\
+Fin, convective tip & 7,723 & 5.62 & 5.6213 & $-0.024\,\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The two wall cases have linear solutions, which linear elements reproduce exactly; they check the boundary conditions
+more than the accuracy. Fin tip temperatures are within 0.03\,K.
+
+\begin{table}[H]
+\centering\small
+\caption{Cooling wall ($Bi=1$, from 200\,$^\circ$C into 20\,$^\circ$C air), 60,431 cells.}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$t$ (s) & Centre ($^\circ$C) & Reference & Surface ($^\circ$C) & Reference \\
+\midrule
+5 & 190.877 & 190.870 & 135.551 & 135.528 \\
+12.5 & 158.441 & 158.418 & 110.384 & 110.390 \\
+25 & 115.220 & 115.210 & 82.085 & 82.095 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The largest difference is 0.023\,K on this mesh and 0.075\,K on the coarse mesh (16,521 cells).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.45\textwidth]{figures/fin.jpg}
+\caption{Fin temperature.}
+\end{figure}
+
+\section{Topology optimisation}
+\textbf{Solver:} built-in SIMP (penalty 3, density filter with projection, optimality criteria) on tetrahedra.
+\textbf{Case:} half MBB beam at 50\,\% mass, after Andreassen et al.~\cite{andreassen}.
+
+The paper applies a point load; the workbench can only load a face. The like-for-like reference is therefore the
+project's own port of the published code with the load spread in the same way. That port reproduces the nine printed
+compliances, but it is not an independent implementation.
+
+\begin{table}[H]
+\centering\small
+\caption{Dimensionless compliance (lower is stiffer).}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Mesh & Computed & Published, & Error & Port, & Error \\
+ & & point load & & matched load & \\
+\midrule
+$150\times50$, 1\,mm & 191.25 & 191.49 & $-0.13\,\%$ & 182.89 & $+4.6\,\%$ \\
+$150\times50$, 0.9\,mm & 191.57 & 191.49 & $+0.04\,\%$ & 182.89 & $+4.7\,\%$ \\
+$60\times20$, 1\,mm & 184.76 & --- & --- & 194.67 & $-5.1\,\%$ \\
+$60\times20$, 0.5\,mm & 180.61 & 189.14 & $-4.5\,\%$ & 173.49 & $+4.1\,\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The close agreement with the published $150\times50$ value is a cancellation of two differences of similar size (the
+load and the optimiser) and must not be read as an accuracy of $0.1\,\%$. The agreement is about $5\,\%$, and its
+cause is not identified. The $300\times100$ case could not be run (filter memory limit).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\textwidth]{figures/topopt.jpg}
+\caption{Optimised shape, $150\times50$ case, shown with its mirrored half.}
+\end{figure}
+
+\section{Natural convection (electronics cooling solver)}
+\textbf{Solver:} OpenFOAM \texttt{chtMultiRegionSimpleFoam}, steady, laminar, air as a perfect gas, no radiation.
+\textbf{Case:} differentially heated square cavity of de Vahl Davis~\cite{devahl}, built as air between two copper
+plates. The reference is two-dimensional and Boussinesq; the model is a thin three-dimensional slab with slip walls.
+
+\begin{table}[H]
+\centering\small
+\caption{Mean Nusselt number and peak speed on the horizontal mid line.}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+$Ra$ & Cells & $Nu$ & Reference & Error $Nu$ & Error speed \\
+\midrule
+$10^3$ & 42,443 & 1.122 & 1.118 & $+0.36\,\%$ & $-12.7\,\%$ \\
+$10^4$ & 67,388 & 2.246 & 2.243 & $+0.13\,\%$ & $-5.3\,\%$ \\
+$10^4$ & 194,634 & 2.146 & 2.243 & $-4.33\,\%$ & $-5.4\,\%$ \\
+$10^5$ & 214,457 & 4.882 & 4.519 & $+8.04\,\%$ & $+5.2\,\%$ \\
+$2\times10^5$ & 214,564 & 6.041 & $\approx 5.52$ & $+9.4\,\%$ & $+6.7\,\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The excess at high $Ra$ persists across meshes and depths and is unexplained. The finer $Ra=10^4$ run may not be fully
+settled. The reference values for $Ra=10^4$ and $10^5$ were confirmed in a secondary source; the value at $10^3$ and
+the speeds were not read from the original paper. The value at $2\times10^5$ is interpolated.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/cavity.pdf}
+\caption{All recorded cavity runs.}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.45\textwidth]{figures/cavity_flow.jpg}
+\caption{Air speed, $Ra=10^4$.}
+\end{figure}
+
+\section{External aerodynamics}
+\textbf{Solver:} OpenFOAM \texttt{simpleFoam}, steady, laminar, tetrahedral mesh.
+
+\subsection{Flat plate}
+Plate $1\times0.5$\,m, 4\,mm thick with wedge ends, $Re_L=1.98\times10^5$. Reference~\cite{blasius,schlichting}:
+$C_f = 1.328/\sqrt{Re_L} = 0.002985$.
+
+\begin{table}[H]
+\centering\small
+\caption{Flat plate friction coefficient.}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Mesh & Cells & $C_f$, friction & Error & $C_f$, total drag & Error \\
+\midrule
+Coarse & 101,975 & 0.002930 & $-1.9\,\%$ & 0.003060 & $+2.5\,\%$ \\
+Medium & 170,174 & 0.003078 & $+3.1\,\%$ & 0.003199 & $+7.2\,\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The error changes sign between the meshes, so the result is not grid-converged. Rebuilding a mesh with the same
+settings changes the value by about 1.5 percentage points. The solver warned of a maximum non-orthogonality of
+$78^\circ$. The total drag includes pressure drag of the wedge ends, which the reference does not contain.
+
+\subsection{Circular cylinder}
+Steady flow at $Re=20$ and $40$. References: Fornberg~\cite{fornberg} (2.0001 and 1.4980), the more accurate, and
+Dennis and Chang~\cite{dennis} (2.045 and 1.522).
+
+\begin{table}[H]
+\centering\small
+\caption{Drag coefficient.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Run & Cells & $C_d$ & vs Fornberg & vs Dennis--Chang \\
+\midrule
+$Re=40$, quick & 586,027 & 1.638 & $+9.3\,\%$ & $+7.6\,\%$ \\
+$Re=40$, medium & 1,155,323 & 1.622 & $+8.3\,\%$ & $+6.5\,\%$ \\
+$Re=40$, larger domain & 587,109 & 1.644 & $+9.7\,\%$ & $+8.0\,\%$ \\
+$Re=20$, quick & 587,666 & 2.188 & $+9.4\,\%$ & $+7.0\,\%$ \\
+$Re=20$, medium & 1,148,428 & 2.188 & $+9.4\,\%$ & $+7.0\,\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This offset is a weakness and is not claimed as a pass. Doubling the cell count or the domain size does not remove it.
+The wake and near field are coarser than the program's own mesh advice, which is a possible but untested cause. The
+Dennis and Chang values were not confirmed against the paper.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/cylinder.jpg}
+\caption{Air speed around the cylinder, $Re=40$.}
+\end{figure}
+
+\section{Not covered}
+The following have no benchmark in this report: turbulence models; rotors (actuator disk, MRF, sliding mesh);
+transient flow; forced-convection cooling; conjugate heat transfer with heat sources; radiation; the vibration
+sine sweep; and any comparison with experiments. Flutter is not available. Results for engineering decisions in these
+areas need independent checking.
+
+\section*{Data availability}
+Input scripts, recorded numbers, action transcripts and screenshots are in the repository:
+\url{https://github.com/malshano/Open_Mechanical_Simulation_Workbench}.
+Some reference values and citation details have not been checked against the original sources.
+
+\begin{thebibliography}{99}\small
+\bibitem{timoshenko} S.~P. Timoshenko, \emph{Strength of Materials, Part I}. Van Nostrand.
+\bibitem{roark} W.~C. Young and R.~G. Budynas, \emph{Roark's Formulas for Stress and Strain}, 7th ed. McGraw-Hill, 2002.
+\bibitem{peterson} W.~D. Pilkey and D.~F. Pilkey, \emph{Peterson's Stress Concentration Factors}, 3rd ed. Wiley, 2008.
+\bibitem{blevins} R.~D. Blevins, \emph{Formulas for Natural Frequency and Mode Shape}. Van Nostrand Reinhold, 1979.
+\bibitem{incropera} F.~P. Incropera, D.~P. DeWitt, T.~L. Bergman and A.~S. Lavine,
+  \emph{Fundamentals of Heat and Mass Transfer}, 7th ed. Wiley, 2011.
+\bibitem{andreassen} E. Andreassen, A. Clausen, M. Schevenels, B.~S. Lazarov and O. Sigmund, Efficient topology
+  optimization in MATLAB using 88 lines of code, \emph{Struct. Multidisc. Optim.} 43 (2011) 1--16.
+  \href{https://doi.org/10.1007/s00158-010-0594-7}{doi:10.1007/s00158-010-0594-7}.
+\bibitem{devahl} G. de Vahl Davis, Natural convection of air in a square cavity: a bench mark numerical solution,
+  \emph{Int. J. Numer. Methods Fluids} 3 (1983) 249--264.
+  \href{https://doi.org/10.1002/fld.1650030305}{doi:10.1002/fld.1650030305}.
+\bibitem{blasius} H. Blasius, Grenzschichten in Fl\"ussigkeiten mit kleiner Reibung,
+  \emph{Z. Math. Phys.} 56 (1908) 1--37.
+\bibitem{schlichting} H. Schlichting and K. Gersten, \emph{Boundary-Layer Theory}, 9th ed. Springer, 2017.
+\bibitem{fornberg} B. Fornberg, A numerical study of steady viscous flow past a circular cylinder,
+  \emph{J. Fluid Mech.} 98 (1980) 819--855.
+  \href{https://doi.org/10.1017/S0022112080000419}{doi:10.1017/S0022112080000419}.
+\bibitem{dennis} S.~C.~R. Dennis and G.-Z. Chang, Numerical solutions for steady flow past a circular cylinder at
+  Reynolds numbers up to 100, \emph{J. Fluid Mech.} 42 (1970) 471--489.
+  \href{https://doi.org/10.1017/S0022112070001428}{doi:10.1017/S0022112070001428}.
+\end{thebibliography}
+
+\end{document}
