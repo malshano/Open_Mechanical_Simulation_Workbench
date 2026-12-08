@@ -26,8 +26,10 @@ The Results cards show the drag force with 3 digits and Cd with 3 decimals; the 
 | circular cylinder, steady Re = 20, 0.59 M / 1.15 M cells | Cd = 2.045 (Dennis and Chang 1970) | 2.188 / 2.188 | +7.0 % / +7.0 % |
 | cylinder Re = 40, air box twice as large (60 d up and down, 40 d to the sides), 0.59 M cells | 1.522 | 1.644 | +8.0 % (the same mesh size in the small box: +7.6 %) |
 | NACA 0012 at low angle of attack | Abbott and von Doenhoff; Ladson | **not run**, see section 4 | |
+| cylinder Re = 40, **after the corrections** (headless run of the example, one run), 0.59 M cells | 1.522 | 1.610 | +5.8 % |
+| cylinder Re = 20, **after the corrections** (headless run of the example, one run), 0.59 M cells | 2.045 | 2.166 | +5.9 % |
 
-The cylinder reads 6.5 to 8 % high in every run. That is an error bar of this setup, not a pass. Section 3 and 5 say what was tested (box size: no effect; mesh: small effect) and what was not.
+The cylinder read 6.5 to 8 % high in every run of the record, and 5.8 to 5.9 % high after the corrections of section 2. That is an error bar of this setup, not a pass. Section 3 and 5 say what was tested (box size: no effect; mesh: small effect) and what was not.
 
 ## 1. Laminar flat plate: Blasius friction
 
@@ -110,7 +112,7 @@ click the two side faces of the box (Ctrl for the second) and choose *Slip wall 
 | 20 | medium | 1,148,428 | 0.212 / 0.64 mm | 2.192 | 2.1875 | 2.045 | +7.0 % | 58 % | 408 s |
 | 40, box twice as large | quick | 587,109 | 0.25 / 0.75 mm | 1.647 | 1.6438 | 1.522 | +8.0 % | 63 % | 236 s |
 
-All runs stopped near 500 iterations by the stopping rule (flagged converged; residuals not below their targets; the residual curves are still falling slowly in the pictures). **The rule of that version did not really test these forces:** its smallest limit was a fixed 1e-4 N for the total force, above the whole drag (about 1.2e-6 and 3.6e-6 N), and 1e-6 N for the friction force. Both limits are now relative; the runs were not repeated, so the effect on Cd is not known. The wall y+ is below 1 everywhere (no wall layers; the first cell is the 0.2 mm surface cell).
+All runs stopped near 500 iterations by the stopping rule (flagged converged; residuals not below their targets; the residual curves are still falling slowly in the pictures). **The rule of that version did not really test these forces:** its smallest limit was a fixed 1e-4 N for the total force, above the whole drag (about 1.2e-6 and 3.6e-6 N), and 1e-6 N for the friction force. Both limits are now relative (see *After the corrections* below). The wall y+ is below 1 everywhere (no wall layers; the first cell is the 0.2 mm surface cell).
 
 **The two resolutions are a genuine pair this time.** (At a first attempt a 5000 MB budget coarsened the bulk of the medium mesh until both meshes were about half a million cells; that pair is not used.) Doubling the cells changes Cd by -1.0 % at Re = 40 and by 0.0 % at Re = 20; that is
 too few points to extrapolate, and the change at Re = 40 is smaller than the 6.5 % offset from the reference.
@@ -119,7 +121,16 @@ too few points to extrapolate, and the change at Re = 40 is smaller than the 6.5
 *wake* cells up to 1.8 mm = 18 % of the length (medium 15 %; target at most 8 %: failed); *distance to the domain walls* upstream 19, sides 0, downstream 19 body lengths (target 8, 8, 15; "sides 0" is the 105 mm slab by construction: failed). The advisor says "the wake carries the drag", and 63 % of this drag is pressure drag: a wake and a near
 field coarser than the program's own targets are a plausible reason for part of the 6 to 8 % excess. The medium meshes are finer in the near field (0.9 mm instead of 1.1 mm) and the wake (1.5 instead of 1.8 mm) but still fail the targets, so the test of this explanation has not been done. The largest non-orthogonality of the quick mesh was 54 degrees; the quality verdict was "good: no poor cells".
 
-**The wake and domain checks above are not reliable** (issue 82). The version of these runs took a stream of 0.1 m/s or less for the downwash of a hovering rotor craft: the wake box of Smart sizing was below the cylinder (along -z), and the advisor measured the wake and the domain distances along z. This is fixed (the direction is now the free stream, -x); the runs were not repeated, so the effect on Cd is not known.
+**The wake and domain checks above are not reliable** (issue 82). The version of these runs took a stream of 0.1 m/s or less for the downwash of a hovering rotor craft: the wake box of Smart sizing was below the cylinder (along -z), and the advisor measured the wake and the domain distances along z. This is fixed (the direction is now the free stream, -x).
+
+**After the corrections.** Measured on 2026-12-08 at commit 057d3a2 (version 0.4.0 plus the two corrections): a **headless** run of each example *Benchmark: circular cylinder* as it sets itself up (quick preset, Smart sizing, 5000 MB budget), **one run each**. This is not the through-window record above: no pictures, no transcript, no medium mesh, no larger box.
+
+| Re | cells | iterations | drag force | Cd | vs Dennis and Chang | vs Fornberg |
+|---|---|---|---|---|---|---|
+| 40 | 587,511 | 611 | 3.565e-6 N | 1.610 | +5.8 % | +7.5 % (1.4980) |
+| 20 | 586,205 | 800 | 1.199e-6 N | 2.166 | +5.9 % | +8.3 % (2.0001) |
+
+Both stopped by the stopping rule (residual targets not reached). The advisor measured upstream 39, sides 0, downstream 19 body lengths; near field 10.5 % and wake 18.2 % of the length (both still failed). The wake box and the stop rule changed together: how much of the change in Cd is due to each was not measured.
 
 Pictures (Re = 40 first, then Re = 20; the larger-box run's pictures are not kept). The line "Mesh: Adding the wall layers" in the output panel of these pictures is a generic message of the mesh step; the cylinder runs had no wall layers (the y+ block says "This run had no wall layers" and the layer summary reads "No layers"):
 
@@ -199,7 +210,7 @@ two-dimensional slice like section 2 at wall-resolving (y+ near 1) cell sizes, w
 
 ## 5. What is unproven, what is loose
 
-- **Cylinder: +6.5 to +8.0 % in every run.** Tested: the air box size (no effect, section 3); the mesh (two cell counts per Reynolds number; -1.0 % and 0.0 %). Not tested: a near-field and wake refinement that passes the advisor's targets (needs several million cells), the end-gap bypass, the stop rule, the far-field condition. Dennis and Chang's value is for unbounded flow; measured values are a few percent higher, and ours is still above those.
+- **Cylinder: +6.5 to +8.0 % in every run of the record, +5.8 and +5.9 % after the corrections (one run each).** Tested: the air box size (no effect, section 3); the mesh (two cell counts per Reynolds number; -1.0 % and 0.0 %). Not tested: a near-field and wake refinement that passes the advisor's targets (needs several million cells), the end-gap bypass, the stop rule, the far-field condition. Dennis and Chang's value is for unbounded flow; measured values are a few percent higher, and ours is still above those.
 - **Plate: friction error -1.9 % (coarse) and +3.1 % (medium)**, scatter between rebuilds of one setting about 1.5 points, sign change between the meshes, 78 degree non-orthogonality on both. The drag-card figure includes the wedge pressure drag (4 % of the total) and is not comparable with Blasius.
 - **The y+ view**: "Show y+ on the walls" changes the colouring of the walls in the 3D view, but at these picture scales the wall is a thin line or a small rod and the colouring cannot be read; the bars in the panel are the readable result. On the cylinder the panel prints y+ rounded to whole numbers (0).
 - **Estimate against the real mesh** (the estimate line and the memory budget): coarse plate estimated 140,000 cells (real 101,975, +37 %), medium plate 240,000 (170,174, +41 %), quick cylinder 1.1 million (586,027, +88 %), medium cylinder at Re 40 (budget-coarsened) 1.2 million (1,155,323, +4 %), Re 20 medium 1.8 million (1,148,428, +57 %). The estimate is an upper range for these meshes, accurate only after the budget coarsened the bulk. The memory use of the runs was not measured against the estimate. The budget did what it says (coarsened far field, near field, wake and growth to fit) and kept the wall sizes.

@@ -245,12 +245,13 @@ def _cylinder(re_, u, cd_ref, acc):
 
 
 _cylinder(40, 0.06064, 1.522,
-          "The benchmark measured Cd 7.6 % above the published value on this mesh (586,000 cells) and 6.5 % on a mesh twice as fine; a bigger air box changes it by less than "
-          "0.5 point. The cylinder reads 6 to 8 % high in every run (this example, run again, gave +7.9 %: the mesh is rebuilt slightly differently each time) and the "
-          "cause is not explained, so this is an error bar of the setup, not a pass. Against the more accurate value of Fornberg (1.4980) the same runs are 8 to 10 % high.")
+          "Measured with this version, one headless run of this example (587,500 cells): Cd 1.610, 5.8 % above the published value, and 7.5 % above the more "
+          "accurate value of Fornberg (1.4980). An earlier version, with another wake box and stop rule, read 7.6 % on this mesh size and 6.5 % on a mesh twice "
+          "as fine. The mesh is rebuilt slightly differently each time. The cause of the excess is not explained: it is an error bar of this setup, not a pass.")
 _cylinder(20, 0.03032, 2.045,
-          "The benchmark measured Cd 7.0 % above the published value on both meshes (587,000 and 1.15 million cells); the cause of the 7 % is not explained. "
-          "Against the more accurate value of Fornberg (2.0001) the result is 9.4 % high.")
+          "Measured with this version, one headless run of this example (586,200 cells): Cd 2.166, 5.9 % above the published value, and 8.3 % above the more "
+          "accurate value of Fornberg (2.0001). An earlier version, with another wake box and stop rule, read 7.0 %. "
+          "The cause of the excess is not explained: it is an error bar of this setup, not a pass.")
 
 
 # ================================================================================================================ after the solve: the result next to the literature value
