@@ -130,3 +130,68 @@ def test_missing_viscous_lines_are_said_not_silently_skipped():
     mon = monitor_outputs(txt, META)
     assert mon["stable"] and mon["viscous_check"].startswith("skipped") and "friction force was not checked" in mon["reason"]
     assert "both" not in mon["reason"] and "total force is below the tolerance" in mon["reason"]   # (no claim about the friction force)
+
+
+# the cylinder of 10 mm at Re 40: a drag of 3.6e-6 N, far below the old fixed floor of 1e-4 N
+SMALL = {"study": "external_aero", "rotors": [], "ref_length": 0.1, "ref_area": 1e-3, "rho": 1.204, "speed": 0.06064}
+
+
+def _log_vec(force_of_it, n=600):
+    """Total = pressure (vectors in newtons, written in exponent form), no friction."""
+    row = lambda v: " ".join(f"{x:.9e}" for x in v)          # noqa: E731
+    return "".join(f"Time = {i}\n\nforces forces write:\n    Sum of forces\n        Total    : ({row(force_of_it(i))})\n"
+                   f"        Pressure : ({row(force_of_it(i))})\n        Viscous  : (0 0 0)\n" for i in range(1, n + 1))
+
+
+def test_a_small_force_that_still_changes_does_not_count_as_settled():
+    """3.6e-6 N, still 70 % above its end value and falling: the fixed floor of 1e-4 N called that settled."""
+    txt = _log_vec(lambda i: (-3.6e-6 * (1 + 2 * math.exp(-i / 600)), 0.0, 0.0))
+    mon = monitor_outputs(txt, SMALL)
+    assert mon["stable"] is False
+    assert mon["tolerance_N"] == pytest.approx(0.002 * abs(mon["force_N"][0]))              # (the share of the load, not a floor)
+    assert mon["dF_window_N"] > mon["tolerance_N"]
+
+
+def test_a_small_force_that_has_settled_stops_the_run_and_the_reason_gives_the_numbers():
+    mon = monitor_outputs(_log_vec(lambda i: (-3.6e-6, 0.0, 0.0)), SMALL)
+    assert mon["stable"] is True and "0.2 % of the total load" in mon["reason"]
+    txt = _log_vec(lambda i: (-3.6e-6 * (1 + 0.5 * math.exp(-i / 200)), 0.0, 0.0))
+    reason = monitor_outputs(txt, dict(SMALL, auto_stop_tol_pct=5))["reason"]
+    assert "total force changed by 0.0000 N" not in reason and "e-0" in reason
+
+
+def test_a_zero_side_force_with_noise_does_not_hold_the_run_back():
+    """A symmetric body: the side force is zero but for noise; the limit is a share of the whole load, so it does not matter."""
+    noise = lambda i: 2e-9 * math.sin(i)                     # noqa: E731
+    assert monitor_outputs(_log_vec(lambda i: (-3.6e-6, noise(i), 0.0)), SMALL)["stable"] is True
+
+
+@pytest.mark.parametrize("meta", [SMALL, META], ids=["with q A", "without q A"])
+def test_a_load_of_exactly_zero_stops(meta):
+    assert monitor_outputs(_log_vec(lambda i: (0.0, 0.0, 0.0)), meta)["stable"] is True
+
+
+def test_a_load_that_is_zero_but_for_noise_stops_at_the_smallest_limit():
+    q_a = 0.5 * 1.204 * 0.06064 ** 2 * 1e-3
+    mon = monitor_outputs(_log_vec(lambda i: (1e-5 * q_a * math.sin(i), 0.0, 0.0)), SMALL)
+    assert mon["stable"] is True and "near zero" in mon["reason"]
+    assert mon["tolerance_N"] == pytest.approx(0.002 * 0.01 * q_a)
+
+
+def test_the_smallest_limit_is_never_above_the_old_floor():
+    """A large body (q A about 540 N): the limit of a load near zero stays 1e-4 N; a load above it is judged by its share as before."""
+    from simwb.solvers.openfoam.runner import force_floor
+
+    big = dict(SMALL, ref_area=1.0, speed=30.0, ref_length=1.0)
+    assert force_floor(big, 0.002) == 1e-4
+    assert monitor_outputs(_log_vec(lambda i: (1.0, 0.0, 0.0)), big)["tolerance_N"] == pytest.approx(0.002)
+    assert monitor_outputs(_log_vec(lambda i: (0.0, 0.0, 0.0)), big)["tolerance_N"] == 1e-4
+
+
+def test_the_speed_of_a_hovering_rotor_gives_the_scale():
+    from simwb.solvers.openfoam.runner import force_floor
+
+    hover = dict(SMALL, speed=0.0)
+    assert force_floor(hover, 0.002) == 0.0
+    assert force_floor(dict(hover, rotors=[{"induced_velocity": 0.06064}]), 0.002) == pytest.approx(force_floor(SMALL, 0.002))
+    assert force_floor(dict(hover, moving_zones=[{"omega": 6.064, "blade_radius": 0.01}]), 0.002) == pytest.approx(force_floor(SMALL, 0.002))

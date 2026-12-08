@@ -44,7 +44,7 @@ Mesh: preset button, *Smart sizing* off, *Wall layers*: 12 layers growing by 1.2
 | coarse | 101,975 | 8.03 of 12 (83 % of planned thickness) | 0.0029299 | -1.86 % | 0.003060 (0.0166 N) | +2.5 % | 2, 9, 25, 90 % | 86 s, 511 iterations |
 | medium | 170,174 | 6.01 of 12 (70 %) | 0.0030782 | +3.11 % | 0.003199 (0.0173 N) | +7.2 % | 3, 11, 23, 79 % | 112 s, 506 iterations |
 
-Both runs stopped by the app's stopping rule ("Stop when forces settle", default 0.2 %); they are flagged converged by it, the residuals are not below their targets. **The friction error changes sign between the meshes**, so it is not converging from one side.
+Both runs stopped by the app's stopping rule ("Stop when forces settle", default 0.2 %); they are flagged converged by it, the residuals are not below their targets. (In that version the smallest limit of the total-force test was a fixed 1e-4 N, about 0.6 % of this drag, not 0.2 %. The limit is now relative; these runs were not repeated.) **The friction error changes sign between the meshes**, so it is not converging from one side.
 Seven runs of the coarse settings (the mesh is rebuilt each time) gave -3.2, -2.2, -1.8, -2.5, -2.7, -1.5 and -1.9 %, four runs of the medium settings +3.0, +3.4, +1.4 and +3.1 %: the scatter of the rebuilt mesh is about 1.5 percentage points, and the
 two meshes differ by much more than that. The medium mesh kept fewer of its 12 layers than the coarse one in the runs where it was recorded (5.9, 8.4 and 6.0 of 12 in three runs); the run with 8.4 layers was the one with +1.4 %. That is a pattern in three runs, not a proof.
 
@@ -110,7 +110,7 @@ click the two side faces of the box (Ctrl for the second) and choose *Slip wall 
 | 20 | medium | 1,148,428 | 0.212 / 0.64 mm | 2.192 | 2.1875 | 2.045 | +7.0 % | 58 % | 408 s |
 | 40, box twice as large | quick | 587,109 | 0.25 / 0.75 mm | 1.647 | 1.6438 | 1.522 | +8.0 % | 63 % | 236 s |
 
-All runs stopped near 500 iterations by the stopping rule (flagged converged; residuals not below their targets; the residual curves are still falling slowly in the pictures). The wall y+ is below 1 everywhere (no wall layers; the first cell is the 0.2 mm surface cell).
+All runs stopped near 500 iterations by the stopping rule (flagged converged; residuals not below their targets; the residual curves are still falling slowly in the pictures). **The rule of that version did not really test these forces:** its smallest limit was a fixed 1e-4 N for the total force, above the whole drag (about 1.2e-6 and 3.6e-6 N), and 1e-6 N for the friction force. Both limits are now relative; the runs were not repeated, so the effect on Cd is not known. The wall y+ is below 1 everywhere (no wall layers; the first cell is the 0.2 mm surface cell).
 
 **The two resolutions are a genuine pair this time.** (At a first attempt a 5000 MB budget coarsened the bulk of the medium mesh until both meshes were about half a million cells; that pair is not used.) Doubling the cells changes Cd by -1.0 % at Re = 40 and by 0.0 % at Re = 20; that is
 too few points to extrapolate, and the change at Re = 40 is smaller than the 6.5 % offset from the reference.

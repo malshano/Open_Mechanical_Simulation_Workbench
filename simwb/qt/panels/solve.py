@@ -135,7 +135,8 @@ class SolvePanel(_Panel):
         self.stoptol = wid(QLineEdit(), "solve.auto_stop_tol")
         self.stoptol.setValidator(QDoubleValidator(0, 10, 3, self.stoptol))
         self.stoptol.setToolTip("A steady run stops early when the average force (and the friction force) stops changing by more than this "
-                                "share of the total load between two 100-iteration windows, from iteration 500 on. Default 0.2. Lower it "
+                                "share of the total load between two 100-iteration windows, from iteration 500 on. A load near zero "
+                                "has a very small fixed limit instead. Default 0.2. Lower it "
                                 "(0.02) to compare small differences. 0 = never stop early: run to Max iterations; the run is then "
                                 "never reported as converged (by design); judge it from the solver residuals.")
         self.stoptol.editingFinished.connect(self._stoptol)
