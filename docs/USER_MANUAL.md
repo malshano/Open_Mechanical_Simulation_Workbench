@@ -1149,6 +1149,7 @@ shows its own stress (the stress jumps there in reality).
 2. In **Setup** put a **Fixed support** (or frictionless support) on the held faces and a **Force** or **Pressure** on the loaded faces. The cells that touch them always stay (one layer: a supported or loaded face is never hollowed out). A part that must not change (a bolt, a pad) is set to **In the design space: keep solid** in its card; a surface on a part that otherwise may change (a mounting pad, a sealing face) gets the condition **Keep solid** on its faces: no force, no support, the material next to it just stays.
 3. Choose **Mass to keep**. **Smallest feature size** 0 means automatic: 4 % of the part's size and never less than four mesh cells. A larger value gives a simpler, sturdier shape; a smaller one needs a finer mesh.
 4. **Mesh** as usual. Medium gives members a few cells wide; a finer mesh gives finer detail, not a different shape.
+   - This study is meshed on one processor core. The same setup gives the same mesh, and so the same shape.
 5. **Solve** (**Find the shape**). Before it starts the step says what it will need (elements, memory) and refuses, with the reason, a run that cannot work: no support, no load, a mesh too large for the free memory, a target below the material that is kept solid. While it runs the shape draws itself in the 3D view every second or so, a chart shows the stiffness kept, the mass and the sharpness, and **Stop and keep this shape** ends the run at any time with the shape found so far. Most runs settle in 50 to 120 iterations.
 6. **Results** says in words what was kept: "A stiff shape for these loads: it keeps 35 % of the mass and, by the optimiser's estimate, 70 % of the stiffness of the solid part". Under it are **Check stress and stiffness** and **Save as STL…**, and a box **Read before you rely on this shape** that names what looks odd: walls the smallest feature size cannot thin, a support that is not joined to the loaded part, pieces that float, the linear-element gap, a single load case. The slider **Show material denser than** decides which material the picture shows (50 % is the usual choice); colours are the density, 0 empty and 1 solid. The sections and cuts of the Results step work on the shape.
 7. **Check stress and stiffness** solves the shape shown (at the slider's threshold) again with the quadratic elements of the Static structural solver, with the same supports and loads: the maximum von Mises stress, the lowest safety factor, the largest movement against the solid part's, and the stiffness kept as the quadratic solver measures it, next to what the optimiser predicted. Pieces that do not carry the load to a support are left out and counted. Tick **also with CalculiX** (when CalculiX is installed) to solve it with a separate program as well and compare. If the slider is moved afterwards the card says the check belongs to another threshold.
@@ -1156,7 +1157,10 @@ shows its own stress (the stress jumps there in reality).
    - Thin members come and go with the threshold: do not rely on a figure that changes much between the rows.
    - A threshold that cannot be checked is listed with the reason. It takes a few times as long as one check, and does not use CalculiX.
 8. **Save as STL…** writes the shape at the threshold as a binary STL in millimetres, for CAD or 3D printing. The faces the optimiser made are smoothed, as in the 3D view. The part's own faces keep their form; the line where a cut meets them is smoothed. Pieces that float are included: look at them first.
+   - Smoothing keeps the volume: each piece is within 0.5 % of the volume of its elements, thin members too.
+   - A thin member that cannot keep its volume is smoothed less.
 9. **Save as STEP…** saves the shape as a STEP file (mm). The file is large: one flat face for each triangle.
+   - After **Save as STL…** or **Save as STEP…**, the status bar gives the volume of the file and its change from the kept material.
 10. **Keep this shape…** adds the shape to the design as a solid shape. See "Keep shapes".
 
 **Second optimiser: beso (slower).** [beso](https://github.com/calculix/beso) is a separate open-source program. It removes whole elements and solves with CalculiX. Use it as a second opinion on a shape.
@@ -1194,7 +1198,7 @@ The results, checks and exports are the same as for the built-in optimiser.
 
 | Number | Meaning |
 |---|---|
-| Mass kept | The share of the part's mass in the shape. It equals your target; the sharp shape at 50 % is close to it. |
+| Mass kept | The share of the part's mass in the shape. A built-in run meets your target within 0.1 % of the part's mass. If not, the headline and the notes give the final mass and the target. The sharp shape at 50 % can differ, more so with much grey material. |
 | Stiffness kept | How stiff the shape is against the solid part under the same loads. 100 % would be as stiff as solid. |
 | Smallest feature | The thinnest member allowed, in mm and in mesh cells. Below four cells the stiffness figure can change by several per cent with the mesh. |
 | Sharpness | The share of the changeable material that is solid or empty (not grey). Grey material is something the optimiser could not decide; the slider decides how to show it. |
@@ -1209,6 +1213,7 @@ The results, checks and exports are the same as for the built-in optimiser.
 - **A second program.** After a run, **Check stress and stiffness** with the CalculiX box ticked solves the shape in CalculiX and in the built-in solver: the largest movement agreed to six digits on the bracket.
 
 **What to keep in mind.**
+- **The shape follows the mesh.** The same setup on one computer and program version gives the same mesh and shape. Another mesh, computer or version can give another shape, most when much material is grey. On a large mesh, repeat runs can differ in the last digits of the density.
 - **It is a concept shape.** It is the stiffest for the one set of loads you gave; the optimiser does not check stress and a sharp corner can still be overstressed. **Check stress and stiffness** gives a first answer; rebuild or smooth the shape in CAD and check that with a **Static structural** study too.
 - **The check can disagree with the prediction.** The optimiser's linear elements and its grey material make its stiffness figure only an estimate; on the bracket the quadratic solver gave 64 to 75 % where the optimiser said 70 %. The largest movement can differ much more than the stiffness, because stiffness is an average over where the load acts.
 - **One load case.** The shape suits those loads only; the setup warns when only one load is set. Several load cases are not available yet.

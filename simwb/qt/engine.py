@@ -205,17 +205,20 @@ class Engine(QObject):
         sub = self._shape(rs)
         v, t = tview.shape_surface(sub, rs, smooth=smooth)
         n = tview.write_stl(path, v, t, name=self.project().data.get("name") or "shape")
-        return {"path": str(path), "triangles": int(n), "threshold": self.topopt_threshold(), "smoothed": bool(smooth)}
+        return {"path": str(path), "triangles": int(n), "threshold": self.topopt_threshold(), "smoothed": bool(smooth),
+                **tview.export_volume(rs, self.topopt_threshold(), v, t)}
 
     def topopt_export_step(self, path: str, smooth: bool = True) -> dict:
         """Write the shape at the threshold as a STEP file (millimetres): a solid with one planar face for each triangle of the smoothed surface."""
         from .. import keepshape
+        from ..topopt import view as tview
         v, t = self.project().topopt_shape_surface(self.topopt_threshold(), smooth)
         try:
             n = keepshape.write_step(path, v, t, name=self.project().data.get("name") or "shape")
         except keepshape.ShapeError as e:
             raise ValueError(str(e)) from None
-        return {"path": str(path), "faces": int(n), "threshold": self.topopt_threshold(), "smoothed": bool(smooth)}
+        return {"path": str(path), "faces": int(n), "threshold": self.topopt_threshold(), "smoothed": bool(smooth),
+                **tview.export_volume(self.project().results(), self.topopt_threshold(), v, t)}
 
     def topopt_keep_shape(self, mode: str = "solid", name: str | None = None) -> dict:
         """Put the shape at the threshold in the design space as a keep shape (for the next run). The surface is not smoothed, so the same elements are inside it."""

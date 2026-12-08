@@ -567,14 +567,15 @@ def export_optimised_shape(pr, a):
     if not 0.0 < thr < 1.0:
         raise ValueError("The threshold must be between 0 and 1 (0.5 is the usual choice)")
     v, t = pr.topopt_shape_surface(thr, bool(a.get("smooth", True)))
+    vol = tview.export_volume(pr.results(), thr, v, t)
     if fmt in ("step", "stp"):
         try:
             n = keepshape.write_step(path, v, t, name=pr.data.get("name") or "shape")
         except keepshape.ShapeError as e:
             raise ValueError(str(e)) from None
-        return {"path": path, "format": "step", "faces": int(n), "threshold": thr}
+        return {"path": path, "format": "step", "faces": int(n), "threshold": thr, **vol}
     if fmt == "stl":
-        return {"path": path, "format": "stl", "triangles": int(tview.write_stl(path, v, t, name=pr.data.get("name") or "shape")), "threshold": thr}
+        return {"path": path, "format": "stl", "triangles": int(tview.write_stl(path, v, t, name=pr.data.get("name") or "shape")), "threshold": thr, **vol}
     raise ValueError("format must be 'step' or 'stl'")
 
 

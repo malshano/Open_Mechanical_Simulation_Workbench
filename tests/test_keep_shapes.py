@@ -323,7 +323,7 @@ def test_the_optimiser_keeps_a_solid_shape_and_empties_an_empty_one(block, tmp_p
     from simwb import materials
     rho = materials.get_solid("aluminium_6061")["rho"]
     assert s["topopt"]["mass_kg_solid"] == pytest.approx(rho * (40e-6 - 3.2e-6), rel=0.03)      # (the part without the empty shape: the share to keep is of this mass)
-    assert 0.35 < s["topopt"]["mass_fraction"] <= 0.41                                          # (it settles on the 40 % asked for; pieces that float and are emptied can leave it a little under in 40 iterations)
+    assert s["topopt"]["mass_fraction"] == pytest.approx(0.4, abs=1e-3)                         # (the 40 % asked for, of the part without the empty shape)
     assert s["topopt"]["linear_vs_quadratic"] is None
 
 

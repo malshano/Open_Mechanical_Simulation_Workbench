@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from simwb.solvers import static_fem
-from simwb.topopt import Optimiser, ProblemError, Settings, benchmarks, build, estimate
+from simwb.topopt import Optimiser, ProblemError, Settings, benchmarks, build, estimate, simp
 
 QUIET = lambda *a: None  # noqa: E731
 
@@ -402,3 +402,97 @@ def test_loose_cells_of_the_kept_skin_are_counted():
     cn = check.connectivity(pb.nodes, pb.tets, dens, 0.5, pb.weight, {}, loads, passive=x < 0.2)
     assert cn["loose_kept"] == apart and cn["floating_share"] == 0.0
     assert check.connectivity(pb.nodes, pb.tets, np.ones(pb.n), 0.5, pb.weight, {}, loads, passive=x < 0.2)["loose_kept"] == 0
+
+
+def _shape_of(keep_of):
+    """A shape cut out of a box of 20 x 10 x 10 mm with 1 mm cells: (result set of the box, mask of the kept elements)."""
+    from simwb.results import ResultSet, boundary_from_tets
+    mesh = benchmarks.box_mesh(20, 10, 10, 20, 10, 10, lambda c, n: np.zeros(len(c), int))
+    nodes, tets = mesh["nodes"] * 1e-3, np.asarray(mesh["tets"], np.int64)
+    c = nodes[tets].mean(axis=1) * 1e3
+    keep = keep_of(c[:, 0], c[:, 1], c[:, 2])
+    tris, cells = boundary_from_tets(tets)
+    rs = ResultSet(nodes, tets, np.zeros(len(tets), int), ["part"], {"Density": ("cell", keep.astype(float), "-")}, tris, cells, np.zeros(len(tris), np.int32), ["part"])
+    return rs, keep
+
+
+def _between(a, lo, hi):
+    return (a > lo) & (a < hi)
+
+
+SHAPES = {
+    "a strut one cell thick": lambda x, y, z: _between(y, 5, 6) & _between(z, 5, 6) & _between(x, 2, 18),
+    "a strut two cells thick": lambda x, y, z: _between(y, 4, 6) & _between(z, 4, 6) & _between(x, 2, 18),
+    "a sloping round strut": lambda x, y, z: np.hypot(y - (2 + 0.3 * x), z - 5) < 1.0,
+    "a wall one cell thick": lambda x, y, z: _between(y, 5, 6) & _between(z, 2, 8) & _between(x, 2, 18),
+    "a thick block": lambda x, y, z: _between(y, 2, 8) & _between(z, 2, 8) & _between(x, 2, 18),
+    "a block with a thin tail": lambda x, y, z: (_between(x, 2, 8) & _between(y, 2, 8) & _between(z, 2, 8)) | (_between(y, 5, 6) & _between(z, 5, 6) & _between(x, 8, 18)),
+    "two struts": lambda x, y, z: (_between(y, 2, 3) & _between(z, 2, 3) & _between(x, 2, 18)) | (_between(y, 6, 8) & _between(z, 6, 8) & _between(x, 2, 18)),
+}
+
+
+@pytest.mark.parametrize("name", list(SHAPES))
+def test_the_smoothed_surface_keeps_the_volume_of_thin_and_thick_shapes_and_stays_closed(name, tmp_path):
+    """Issue #77: Taubin smoothing alone took 72 % of the volume of a strut one cell thick."""
+    from simwb import keepshape
+    from simwb.topopt import view as tview
+    rs, keep = _shape_of(SHAPES[name])
+    sub = tview.subset(rs, keep)
+    kept = float(tview.volumes(rs.nodes, sub.tets).sum())
+    v0, t = tview.shape_surface(sub, rs, smooth=False)
+    v, t1 = tview.shape_surface(sub, rs, smooth=True)
+    assert (t == t1).all() and tview.surface_volume(v0, t) == pytest.approx(kept, rel=1e-9)
+    assert tview.surface_volume(v, t) == pytest.approx(kept, rel=tview.VOLUME_TOL + 1e-9)
+    edges = np.vstack([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+    assert (np.unique(np.sort(edges, axis=1), axis=0, return_counts=True)[1] == 2).all()      # (closed and manifold: two triangles on every edge ...)
+    assert len(np.unique(edges, axis=0)) == len(edges)                                          # (... that run it in opposite directions)
+    area = lambda x: np.linalg.norm(np.cross(x[t[:, 1]] - x[t[:, 0]], x[t[:, 2]] - x[t[:, 0]]), axis=1).sum()      # noqa: E731
+    assert area(v) < 0.995 * area(v0)                                                           # (it is still smoothed)
+    keepshape.write_step(tmp_path / "s.step", v, t, "s")
+    v2, t2 = keepshape.read_surface(tmp_path / "s.step")
+    assert keepshape.volume(v2, t2) == pytest.approx(kept, rel=tview.VOLUME_TOL + 1e-4)
+    info = tview.export_volume(rs, 0.5, v, t)
+    assert info["kept_volume_mm3"] == pytest.approx(kept * 1e9) and abs(info["volume_change_percent"]) <= 100 * tview.VOLUME_TOL + 1e-9
+    assert "mm³" in tview.export_volume_text(info) and "from the kept material" in tview.export_volume_text(info)
+
+
+def test_the_optimiser_gives_the_same_shape_twice_on_one_mesh():
+    """Issue #76: on one mesh two runs agree (the threaded solver can differ in the last digits only)."""
+    mesh, props, bcs = benchmarks.cantilever(L=2.0, W=0.4, H=1.0, h=0.1, load="patch")
+    runs = [Optimiser(build(mesh, props, bcs), Settings(volume_fraction=0.4, radius=0.3, max_iter=30), log=QUIET).run() for _ in range(2)]
+    assert runs[0]["iterations"] == runs[1]["iterations"] and runs[0]["removed_floating_share"] == runs[1]["removed_floating_share"]
+    assert np.allclose(runs[0]["density"], runs[1]["density"], rtol=0.0, atol=1e-6)
+
+
+@pytest.mark.parametrize("max_iter", [10, 11, 14, 24])
+def test_a_run_that_ends_where_the_shape_is_sharpened_still_meets_the_mass_target(max_iter):
+    """Issue #78: the sharpness was raised after the last iteration (10, 14 and 24 here), so the final mass was a few per cent off the target although no iteration
+    saw it. 11: the one iteration after a sharpening."""
+    mesh, props, bcs = benchmarks.cantilever(L=2.0, W=0.4, H=1.0, h=0.2, load="patch")
+    res = Optimiser(build(mesh, props, bcs), Settings(volume_fraction=0.4, radius=0.6, max_iter=max_iter, stage_iters=10), log=QUIET).run()
+    assert res["mass_fraction"] == pytest.approx(0.4, abs=simp.MASS_TOL)
+    assert not any("final mass" in n for n in res["notes"])
+
+
+def test_the_mass_of_emptied_floating_pieces_comes_back(monkeypatch):
+    """Pieces are declared floating by hand (the middle of the beam's lower half), so that the clean-up runs whatever the shape is."""
+    from simwb.topopt import check
+    mesh, props, bcs = benchmarks.cantilever(L=2.0, W=0.4, H=1.0, h=0.2, load="patch")
+    pb = build(mesh, props, bcs)
+    at = {tuple(sorted(t)): bool(0.8 < c[0] < 1.2 and c[2] < 0.5) for t, c in zip(pb.tets, pb.centroid)}
+    monkeypatch.setattr(check, "tet_components", lambda t: np.array([int(at[tuple(sorted(x))]) for x in t]))
+    monkeypatch.setattr(check, "held_pieces", lambda *a: np.array([0]))
+    res = Optimiser(pb, Settings(volume_fraction=0.6, radius=0.6, max_iter=20, stage_iters=10), log=QUIET).run()
+    assert res["removed_floating_share"] > 0.01
+    assert res["mass_fraction"] == pytest.approx(0.6, abs=simp.MASS_TOL)
+    assert any("The mass went to the load path" in n for n in res["notes"])
+
+
+def test_a_mass_target_that_is_missed_is_said_with_the_final_mass(monkeypatch):
+    mesh, props, bcs = _cantilever()
+    opt = Optimiser(build(mesh, props, bcs), Settings(volume_fraction=0.4, radius=0.3, max_iter=3), log=QUIET)
+    monkeypatch.setattr(opt, "oc", lambda xd, dc, dm, beta: np.full_like(xd, 0.3))          # (an update that cannot reach the target)
+    res = opt.run()
+    assert res["mass_fraction"] < 0.39
+    note = next(n for n in res["notes"] if "final mass" in n)
+    assert f"{100 * res['mass_fraction']:.1f} %" in note and "40 %" in note

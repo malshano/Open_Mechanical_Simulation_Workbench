@@ -28,6 +28,8 @@ from .problem import Problem, ProblemError, TooLarge
 
 MAX_PAIRS = 40_000_000
 TARGET_PAIRS = 35_000_000          # a default feature size is shrunk (towards 3 cells) until the filter has no more links than this
+MASS_TOL = 1e-3                    # the final mass meets the target to within this share of the part's mass, or the notes and the headline say what it is
+MASS_STEPS = 20                    # extra iterations at the end, at most, to bring the mass back to the target
 
 
 @dataclass
@@ -329,7 +331,8 @@ class Optimiser:
             since += 1
             last = [h["compliance"] for h in hist[-10:] if h["beta"] == beta]
             stalled = len(last) >= 10 and (max(last) - min(last)) < 4e-3 * float(np.mean(last))
-            if s.projection and beta < s.beta_max and (change < 0.01 or stalled or since >= s.stage_iters):
+            # (never sharpen after the last iteration: the design was brought to the mass target with the old sharpness, and with the new one it weighs something else)
+            if s.projection and beta < s.beta_max and it < s.max_iter and (change < 0.01 or stalled or since >= s.stage_iters):
                 beta, since = beta * 2.0, 0
                 continue
             if (change < s.tol or stalled) and (not s.projection or beta >= s.beta_max):
@@ -364,6 +367,12 @@ class Optimiser:
                     xd, change = step(xd, beta)
                     if change < s.tol or (should_stop is not None and should_stop()):
                         break
+        # a run that ends off the mass target (a step that could not move far enough after the shape was sharpened or pieces were emptied) goes on until it is met
+        if not stopped:
+            for _ in range(MASS_STEPS):
+                if abs(self.mass_of(xd, beta) - self.m_target) <= MASS_TOL * self.m_total or (should_stop is not None and should_stop()):
+                    break
+                xd, _change = step(xd, beta)
         # the shape that goes with the last design variables: one more evaluation, so density and numbers agree
         fin = self.evaluate(xd, beta)
         xb = fin["xb"]
@@ -381,8 +390,12 @@ class Optimiser:
         }
         if not converged and not stopped:
             self.notes.append(f"Iteration limit ({s.max_iter}) reached. The shape may still change: run more iterations.")
+        missed = abs(out["mass_fraction"] - s.volume_fraction) > MASS_TOL
+        if missed:
+            self.notes.append(f"The final mass is {100 * out['mass_fraction']:.1f} % of the part, not the {100 * s.volume_fraction:.0f} % asked for. Run more iterations.")
         if self.removed_share > 0:
-            self.notes.append(f"{self.removed_pieces} floating piece(s) removed ({100 * self.removed_share:.1f} % of the mass). The mass went to the load path.")
+            self.notes.append(f"{self.removed_pieces} floating piece(s) removed ({100 * self.removed_share:.1f} % of the mass)."
+                              + ("" if missed else " The mass went to the load path."))
         if out["grey_fraction"] > 0.25:
             self.notes.append(f"{100 * out['grey_fraction']:.0f} % of the material is grey (not solid, not empty). The threshold changes the shape. Use a larger feature, a finer mesh or more iterations.")
         return out

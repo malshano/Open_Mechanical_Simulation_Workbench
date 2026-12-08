@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
                                QLineEdit, QPushButton, QSlider, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from ... import mirrorview, resample
+from ...topopt.simp import MASS_TOL
 from .. import benchmarkui, colormaps, theme
 from .. import exports
 from ..charts import FieldHist, HBar, LineChart, SignedBar, SpectrumChart, StackBar, XYChart
@@ -1199,7 +1200,7 @@ class ResultsPanel(_Panel):
         sweep.setEnabled(not running)
         stl = wid(QPushButton("Save as STL…"), "results.topopt.stl")
         stl.setObjectName("ghostBorder")
-        stl.setToolTip("Write the shape at the threshold below as a binary STL file (in millimetres) for CAD or 3D printing. The faces the optimiser made are smoothed; "
+        stl.setToolTip("Write the shape at the threshold below as a binary STL file (in millimetres) for CAD or 3D printing. The faces the optimiser made are smoothed and each piece keeps its volume; "
                        "the part's own faces are left exactly as they are.")
         stl.clicked.connect(self._topopt_stl_dialog)
         step = wid(QPushButton("Save as STEP…"), "results.topopt.step")
@@ -1252,8 +1253,9 @@ class ResultsPanel(_Panel):
         path, _ = QFileDialog.getSaveFileName(self, "Save the shape as STL", f"{self.engine.pid}-shape.stl", "STL file (*.stl)")
         if path:
             try:
+                from ...topopt.view import export_volume_text
                 out = self.engine.topopt_export_stl(path)
-                self.win.statusBar().showMessage(f"Saved {out['triangles']:,} triangles to {path}", 9000)
+                self.win.statusBar().showMessage(f"Saved {out['triangles']:,} triangles. {export_volume_text(out)}. File: {path}", 12000)
             except Exception as e:  # noqa: BLE001
                 self._fail(e)
 
@@ -1261,9 +1263,10 @@ class ResultsPanel(_Panel):
         path, _ = QFileDialog.getSaveFileName(self, "Save the shape as STEP", f"{self.engine.pid}-shape.step", "STEP file (*.step *.stp)")
         if path:
             try:
+                from ...topopt.view import export_volume_text
                 self.win.statusBar().showMessage("Writing the STEP file…", 4000)
                 out = self.engine.topopt_export_step(path)
-                self.win.statusBar().showMessage(f"Saved a solid with {out['faces']:,} faces to {path}", 9000)
+                self.win.statusBar().showMessage(f"Saved a solid with {out['faces']:,} faces. {export_volume_text(out)}. File: {path}", 12000)
             except Exception as e:  # noqa: BLE001
                 self._fail(e)
 
@@ -1295,7 +1298,10 @@ class ResultsPanel(_Panel):
                 box.blockSignals(False)
         g = lambda kg: fmt_num(round(kg * 1000, 1)) + " g"          # noqa: E731
         kept, stiff = t.get("mass_fraction") or 0.0, t.get("stiffness_kept") or 0.0
-        lay.addWidget(wid(_note(f"A stiff shape: {100 * kept:.0f} % of the mass ({g(t.get('mass_kg_kept') or 0)} of {g(t.get('mass_kg_solid') or 0)}), "
+        target = t.get("mass_target") or 0.0
+        off = f" (target {100 * target:.0f} %)" if target and abs(kept - target) > MASS_TOL else ""
+        pct = f"{100 * kept:.1f}" if off else f"{100 * kept:.0f}"          # (one decimal when the target is missed: 39.6 must not read as 40)
+        lay.addWidget(wid(_note(f"A stiff shape: {pct} % of the mass{off} ({g(t.get('mass_kg_kept') or 0)} of {g(t.get('mass_kg_solid') or 0)}), "
                                 f"{100 * stiff:.0f} % of the stiffness (estimate). A concept: stress is not checked.",
                                 "warn" if (s.get("warnings") or []) else "ok"),
                           "results.topopt.headline"))
@@ -1331,7 +1337,7 @@ class ResultsPanel(_Panel):
                 lay.addWidget(fix, 0, Qt.AlignLeft)
         ratio = (t.get("radius_mm") or 0) / max(t.get("element_size_mm") or 1e-9, 1e-9)
         end = ("settled" if t.get("converged") else "stopped by you: usable" if t.get("stopped") else "limit reached: may still change")
-        return [("Mass kept", f"{100 * kept:.0f}", "%", "", f"{g(t.get('mass_kg_kept') or 0)} of {g(t.get('mass_kg_solid') or 0)}", "Density"),
+        return [("Mass kept", pct, "%", "warn" if off else "", f"{g(t.get('mass_kg_kept') or 0)} of {g(t.get('mass_kg_solid') or 0)}" + off, "Density"),
                 ("Stiffness kept", f"{100 * stiff:.0f}", "%", "", "of the solid part", "Strain energy density"),
                 ("Smallest feature", fmt_num(round(t.get("radius_mm") or 0, 1)), "mm", "ok" if ratio >= 4 else "warn", f"{ratio:.1f} mesh cells wide" + ("" if ratio >= 4 else ": a finer mesh is more exact"), None),
                 ("Iterations", str(t.get("iterations", "")), "", "ok" if t.get("converged") else "warn", end, None)]

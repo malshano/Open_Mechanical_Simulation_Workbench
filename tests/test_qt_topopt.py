@@ -151,7 +151,7 @@ def test_stop_keeps_the_shape_so_far(topo, monkeypatch):
     assert t["mass_fraction"] == pytest.approx(0.3, abs=1e-6)
 
 
-def test_the_shape_can_be_checked_and_saved_from_the_results(topo, tmp_path):
+def test_the_shape_can_be_checked_and_saved_from_the_results(topo, tmp_path, monkeypatch):
     c = topo
     _mesh(c)
     c.do("step.go", {"step": "solve"})
@@ -172,6 +172,21 @@ def test_the_shape_can_be_checked_and_saved_from_the_results(topo, tmp_path):
     assert all(s in table for s in ("30 %", "50 %", "70 %", "80 %", "Stiffness"))
     out = c.engine.topopt_export_stl(str(tmp_path / "shape.stl"))
     assert out["triangles"] > 100 and (tmp_path / "shape.stl").stat().st_size == 84 + 50 * out["triangles"]
+    assert abs(out["volume_change_percent"]) <= 0.5 and out["volume_mm3"] == pytest.approx(out["kept_volume_mm3"], rel=0.005)
+    # the buttons say the volume of the file, and how far it is from the material kept
+    from simwb.qt.panels import results
+    for button, name in (("results.topopt.stl", "b.stl"), ("results.topopt.step", "b.step")):
+        monkeypatch.setattr(results.QFileDialog, "getSaveFileName", lambda *a, n=name, **k: (str(tmp_path / n), ""))
+        c.widget_do(button, "click")
+        said = c.win.statusBar().currentMessage()
+        assert (tmp_path / name).exists() and "Volume" in said and "mm³" in said and "from the kept material" in said, said
+    # a run that ended off its mass target says so in the headline
+    assert "target" not in _text(c, "results.topopt.headline")
+    pr = c.engine.project()
+    pr.data["solve"]["summary"]["topopt"]["mass_fraction"] = 0.278
+    c.engine.changed.emit()
+    c._settle()
+    assert "27.8 % of the mass (target 30 %)" in _text(c, "results.topopt.headline")
 
 
 def test_the_warnings_sit_under_the_headline_and_the_remedy_button_refines_the_mesh(thin):
