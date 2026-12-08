@@ -1092,7 +1092,8 @@ Static structural and Vibration (modal) studies have a **Solver** setting (Setup
   (free-free modes, added masses, frictionless supports on holes).
 - **calculix** - the open-source CalculiX program (`ccx`), a separate download. Same mesh, materials and loads,
   independent solver code: use it to cross-check the built-in numbers. In this version it supports fixed supports,
-  prescribed displacements, forces, pressures, gravity, and frictionless supports on flat faces normal to x, y or z;
+  prescribed displacements, forces, pressures, gravity, and frictionless supports on flat faces normal to x, y or z
+  (one support can hold faces of different directions, for example the three planes of a quarter model);
   modal studies need a fixed support and no added masses (the Solve step says what to change otherwise).
 
 Install CalculiX from the **Solve** step (button "Install CalculiX", about 150 MB from conda-forge, no admin rights,
@@ -1403,7 +1404,7 @@ steps a person takes; the complete, numbered record of the real run is in `docs/
 10. **Cross-check (optional).** Setup > **Advanced settings** > **Solver** = calculix (installed from the Solve step), **Solve** again: same mesh and loads, other solver.
 
 Know before you start: a clamped end has a stress singularity (the maximum stress rises with refinement there), so compare with a formula at points one part-depth away from a clamp or a load; a free-free modal solve stops
-with "eigen-solution is inaccurate" on fine meshes (issue #66); give one condition per support face when you use CalculiX (issue #68).
+with "eigen-solution is inaccurate" on fine meshes (issue #66).
 
 ## Reproducing a benchmark through the interface: heat conduction and topology optimisation
 

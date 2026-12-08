@@ -800,6 +800,9 @@ Add the entry to `STUDIES`; `Project` operations branch on `self.study`; add a s
   `installer.py` (finds `ccx` via `SIMWB_CCX`, `<workbench>/calculix/env`, or the PATH; installs with a pinned,
   SHA-256-checked micromamba into `<workbench>/calculix/env` from conda-forge, no admin rights; routes
   `GET /api/calculix`, `POST /api/calculix/install`).
+- Frictionless support / symmetry in the deck: the axis is found for each CAD face (`_axis_of`), one node set per axis
+  (`BC<n>X`, `BC<n>Y`, `BC<n>Z`; plain `BC<n>` when all faces have one axis). A node on an edge between two faces is
+  in both sets. One tilted or curved face refuses the whole condition.
 - Selection: study setting `structural_solver` (`built-in` | `calculix`) -> `Project._structural_engine()`; the run is
   in `<project>/calculix_case/job.*`; `solve.backend` records the engine.
 - Not written yet (clear errors, use the built-in solver): frictionless supports on curved or tilted faces (needs a
@@ -1132,7 +1135,7 @@ puts the path into the dialog's own file-name box and presses its Open button wi
 
 **What the benchmarks found in the code** (all filed on the public repository): #65 a frictionless support on several faces that meet at an edge held the edge nodes along one averaged normal, so a quarter plate's stress
 concentration was 15 to 21 % high (fixed in `static_fem.py` with `tests/test_frictionless_faces.py`); #66 the free-free modal solve fails above about 8,000 cells; #67 faces cannot be picked for part sizing once a mesh
-is shown; #68 CalculiX refuses a frictionless support with faces of different axis normals. Also seen, not filed: the maximum stress at a clamped face keeps rising with refinement (a real singularity: compare at points
+is shown; #68 CalculiX refused a frictionless support with faces of different axis normals (fixed). Also seen, not filed: the maximum stress at a clamped face keeps rising with refinement (a real singularity: compare at points
 a part-depth away); the probe point's Z box does not match the clicked z; the View menu entries for the assistant and output panels are greyed while those panels are shown.
 
 **Pitfall found while building the driver.** Waiting with `QTest.qWait` spins the event loop and, in Python, starves the solver / mesher threads of the interpreter lock: a solve of one second ran for minutes.
