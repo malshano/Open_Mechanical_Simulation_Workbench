@@ -1276,9 +1276,9 @@ Materials added for the examples: `steel_textbook_210`, `aluminium_2024_t6`, `un
   (6 free; 3, 1, 0 with one, two, three mirror planes; 0 with a fixed support). Parts joined along an edge or at a
   point have more; the eigen-solver finds the extra ones.
 - The accuracy check stays: a relative residual above 1e-3 refuses the result. Very slender parts (a rod 500 : 1 or
-  thinner) can fail it, free or clamped, as they did before this change; a coarser mesh can help.
+  thinner) can fail it, free or clamped, as they did before this change; another cell size often does not help.
 - Free-free steel bar 200 x 10 x 5 mm, 4,900 to 43,000 cells: residual 1.5e-9 to 5.9e-9; rigid modes below 0.01 Hz;
-  bending modes within 0.3 % of Timoshenko beam theory (the figure depends on the beam model and its shear factor);
+  bending modes within 0.4 % of Timoshenko beam theory (the figure depends on the beam model and its shear factor);
   14 modes change at most 0.35 % with refinement.
 - Tests: `tests/test_modal_free_free.py` (in group 1 of `.github/workflows/tests.yml`).
 

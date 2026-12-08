@@ -478,12 +478,13 @@ def solve(mesh: dict, body_props: dict, bcs: list, n_modes: int = 10, band_hz=No
     n_allowed = 0 if fixed_nodes else rigid_body_modes(p10, t10, free, one_part=True).shape[1]
 
     def unconnected(n_rigid):
+        count = f"{n_rigid} rigid-body mode" + ("" if n_rigid == 1 else "s")
         if fixed_nodes:
-            return ValueError(f"{n_rigid} rigid-body modes: some parts are not connected to the fixed supports "
+            return ValueError(f"{count}: some parts are not connected to the fixed supports "
                               "(check that touching parts share faces, or add supports).")
         has = "a free part has 6" if n_allowed == 6 else \
             f"a connected model has {n_allowed} with these mirror planes"
-        return ValueError(f"{n_rigid} rigid-body modes ({has}): some parts are not connected to each other - check "
+        return ValueError(f"{count} ({has}): some parts are not connected to each other - check "
                           "that touching parts share faces.")
 
     # A free part: take the rigid-body motions out of the eigen-problem. K - sigma M is nearly singular along them, so
@@ -546,7 +547,7 @@ def solve(mesh: dict, body_props: dict, bcs: list, n_modes: int = 10, band_hz=No
                    "support or check the materials.")
         elif size * float(_tri_area(p, tris).sum()) / (2 * float(V.sum())) > 300:
             why = ("the part is very slender or thin (long compared with its thickness), and the numbers lose "
-                   "accuracy there. A coarser mesh along its length can help.")
+                   "accuracy there. Another cell size often does not help.")
         else:
             why = "check the mesh for very small or distorted cells, or try another cell size."
         raise RuntimeError(f"The eigen-solution is inaccurate (relative residual {worst_resid:.1e}): {why}")
