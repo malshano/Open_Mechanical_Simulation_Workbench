@@ -247,7 +247,7 @@ def layer_numbers(st: dict) -> dict | None:
     fl = materials.FLUIDS.get(se.get("fluid") or "air") or materials.FLUIDS["air"]
     try:
         return cases.layer_plan(V, L, fl["mu"] / fl["rho"], se.get("turbulence", "kOmegaSST"), n, float(ly.get("growth", 1.2)),
-                                st.get("moving_zones") or [], ly.get("first"), ly.get("y_plus"))
+                                st.get("moving_zones") or [], ly.get("first"), ly.get("y_plus"), rotors=bool(st.get("rotors")))
     except Exception:  # noqa: BLE001 - the readout is a help: it never stops the panel
         return None
 

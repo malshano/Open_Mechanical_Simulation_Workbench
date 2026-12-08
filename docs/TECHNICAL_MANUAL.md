@@ -381,7 +381,7 @@ An optional mesher for `external_aero` (`mesh.method == "hex"`, set with `set_me
   for the measurements, the criteria and the sources.
 - **Setting**: `mesh.smart` (bool; `set_mesh(smart=...)`, `POST /mesh/settings`, tool `set_mesh`). Off by default. When on, `_mesh_work_inner` calls `meshadvisor.analyse` and `meshadvisor.recipe`
   and sends the recipe to the worker as `mesh["recipe"]`; the recipe is kept in `stats.recipe`. Sharp-edge refinement (`edge_refine`, factor 4) is switched on with it.
-- **analyse**: the length along the flow (the projection of the bounding box on the flow direction; the downwash for a rotor without speed), the lateral extents, the thinnest face (`face_width`),
+- **analyse**: the length along the flow (the projection of the bounding box on the flow direction; the downwash for a study with no speed, or with rotors or rotating zones below `studies.HOVER_SPEED` = 0.1 m/s; `studies.speed_floor` is the one rule for this limit, also for the Reynolds number, the boundary layer and `cases.layer_plan` / `layer_first_thickness`, issue 82), the lateral extents, the thinnest face (`face_width`),
   the domain in body lengths, Reynolds number and boundary layer thickness.
 - **recipe**: wall cell = length / n_s (preset: 40, 60, 90, 130, 190); near-field box (0.3 lengths round the body, 0.5 behind it, cells 3 x the wall cell); wake box (from the rear of the body, 3 to 5 lengths,
   the width of the body + 0.4 lengths each side, cells 4 to 5 x the wall cell); growth 1.3, 1.25, 1.2, 1.2, 1.15; layers for a first-cell y+ of 40 and `layers_that_fit` (at most 5); `extend_boundary: False`.

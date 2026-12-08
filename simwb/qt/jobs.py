@@ -15,6 +15,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from .. import project as P
+from .. import studies
 
 RUN_COST = {"cht_enclosure": (5.1e-6, 1700), "external_aero": (6.2e-6, 500)}   # s per cell per iteration (serial), iterations to auto-stop
 
@@ -108,7 +109,8 @@ def run_time_estimate(st: dict, foam: dict | None) -> str | None:
     np_ = cores_for(st, foam)
     if s.get("analysis") == "transient":
         inl = next((b.get("params", {}).get("velocity") for b in st.get("bcs") or [] if b.get("type") == "velocity_inlet"), None)
-        U = max(float((s.get("speed") or 5) if st["study"] == "external_aero" else (inl or 1)), 0.1)
+        floor = studies.HOVER_SPEED if st["study"] != "external_aero" else studies.speed_floor(bool(st.get("rotors") or st.get("moving_zones")))
+        U = max(float((s.get("speed") or 5) if st["study"] == "external_aero" else (inl or 1)), floor)
         h = (st["mesh"].get("stats") or {}).get("sizes", {}).get("near_wall") or 1e-3
         sl = [z for z in st.get("moving_zones") or [] if z.get("method") == "sliding" and z.get("rpm")]
         w = max([abs(z["rpm"]) * math.pi / 30 for z in sl] + [0])

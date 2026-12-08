@@ -51,8 +51,8 @@ def memory_cap_cells(free_bytes: float | None = None) -> float | None:
     return 0.5 * free_bytes / BYTES_PER_CELL
 
 
-def flow_direction(settings: dict) -> tuple:
-    """(unit vector of the flow, speed m/s). With no speed (a hovering rotor) the flow is the downwash: against the up axis."""
+def flow_direction(settings: dict, rotors: bool = False) -> tuple:
+    """(unit vector of the flow, speed m/s). With no speed, or with rotors that hover, the flow is the downwash: against the up axis."""
     from . import studies
     from .solvers.openfoam import cases
     try:
@@ -60,7 +60,7 @@ def flow_direction(settings: dict) -> tuple:
     except Exception:  # noqa: BLE001 - an unusable setting: the setup says so, here only the direction matters
         U = np.zeros(3)
     V = float(np.linalg.norm(U))
-    if V > 0.1:
+    if V > studies.speed_floor(rotors):
         return U / V, V
     up = np.asarray(studies.AXES.get(settings.get("up_axis", "+z"), (0.0, 0.0, 1.0)), float)
     return -up / (np.linalg.norm(up) or 1.0), V
@@ -69,14 +69,16 @@ def flow_direction(settings: dict) -> tuple:
 def analyse(data: dict, faces: list, info: dict) -> dict:
     """The shape and the flow as the mesh needs them: length along the flow, lateral extents, the thinnest feature, the domain round the body in body
     lengths, the Reynolds number and the boundary layer. Lengths in metres."""
-    from . import materials
+    from . import materials, studies
     from .gmsh_worker import face_width
     from .solvers.openfoam import cases
     s = data.get("settings") or {}
     bb = np.asarray(info["parts_bbox"], float)
     lo, hi = bb[:3], bb[3:]
     ext = hi - lo
-    u, V = flow_direction(s)
+    rotors = bool(data.get("rotors") or data.get("moving_zones"))
+    floor = studies.speed_floor(rotors)
+    u, V = flow_direction(s, rotors)
     ax = int(np.argmax(np.abs(u)))                                   # (the world axis nearest to the flow; the boxes of the recipe follow it)
     sign = 1.0 if u[ax] >= 0 else -1.0
     corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
@@ -90,11 +92,11 @@ def analyse(data: dict, faces: list, info: dict) -> dict:
     feature = float(min(feats)) if feats else float(ext.min())
     fl = materials.get_fluid(s.get("fluid", "air"))
     nu = fl["mu"] / fl["rho"]
-    re = V * length / nu if V > 0.1 else 0.0
-    delta = cases.boundary_layer_thickness(V, length, nu, s.get("turbulence") == "laminar") if V > 0.1 and length > 0 else 0.0
+    re = V * length / nu if V > floor else 0.0
+    delta = cases.boundary_layer_thickness(V, length, nu, s.get("turbulence") == "laminar") if V > floor and length > 0 else 0.0
     out = {"lo": lo.tolist(), "hi": hi.tolist(), "ext": ext.tolist(), "flow": u.tolist(), "speed": V, "axis": ax, "sign": sign, "length": length,
            "span": span, "depth": depth, "lateral_axes": lat, "ref_length": L, "feature": feature, "thin": float(ext.min()), "nu": nu, "reynolds": re,
-           "boundary_layer": delta, "turbulence": s.get("turbulence", "kOmegaSST")}
+           "boundary_layer": delta, "turbulence": s.get("turbulence", "kOmegaSST"), "speed_floor": floor}
     dom = info.get("domain") or {}
     if dom.get("box_min") is not None and length > 0:
         dmin, dmax = np.asarray(dom["box_min"], float), np.asarray(dom["box_max"], float)
@@ -160,10 +162,12 @@ def recipe(an: dict, preset: str = "medium", growth: float | None = None, free_b
              {"name": "Wake", "min": list(wake_lo), "max": list(wake_hi), "size": h_wake}]
     # the layers: the first layer for the wall treatment, the number the thinnest part leaves room for (a layer grows from each side of it)
     from .solvers.openfoam import cases, layermesh
+    from . import studies
     V, nu = an["speed"], an["nu"]
     laminar = an["turbulence"] == "laminar"
     y_plus = None if laminar else WALL_FUNCTION_Y_PLUS
-    first = cases.layer_first_thickness(V, c, nu, (), y_plus) if (V > 0.1 and not laminar) else None
+    floor = an.get("speed_floor", studies.HOVER_SPEED)
+    first = cases.layer_first_thickness(V, c, nu, (), y_plus, rotors=floor >= studies.HOVER_SPEED) if (V > floor and not laminar) else None
     n_layers, fit = 0, None
     if first:
         fit = layermesh.layers_that_fit(first * 1000, 1.2, an["feature"] * 1000)
@@ -290,7 +294,7 @@ def scorecard(an: dict, ms: dict, stats: dict | None = None) -> dict:
         add("layers", "Wall layers", f"{ly.get('layers_max', 0)} layers on {e:.0f} % of the wall" if e is not None else "made", "at least 95 % of the wall",
             band(e, 95, 85, False), "; ".join(ly.get("warnings") or []) if (e or 100) < 95 else "")
         first = (ly.get("first_mm") or 0) / 1000
-        if first and an["speed"] > 0.1 and an["turbulence"] != "laminar":
+        if first and an["reynolds"] > 0 and an["turbulence"] != "laminar":     # (analyse: no Reynolds number for a hovering craft)
             cf = 0.0576 * an["reynolds"] ** -0.2
             yp = 0.5 * first * an["speed"] * math.sqrt(cf / 2) / an["nu"]
             add("yplus", "First layer y+ (estimated)", f"{yp:.0f}", "5 or less, or 30 or more", "ok" if (yp <= 5 or yp >= 30) else "warn",

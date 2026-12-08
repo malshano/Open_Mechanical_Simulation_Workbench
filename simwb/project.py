@@ -3879,7 +3879,8 @@ class Project:
         try:
             fl = materials.get_fluid(se.get("fluid", "air"))
             g = float(ly.get("growth", 1.2))
-            pl = cases.layer_plan(V, L, fl["mu"] / fl["rho"], se.get("turbulence", "kOmegaSST"), n, g, d.get("moving_zones") or [], ly.get("first"), ly.get("y_plus"))
+            pl = cases.layer_plan(V, L, fl["mu"] / fl["rho"], se.get("turbulence", "kOmegaSST"), n, g, d.get("moving_zones") or [], ly.get("first"), ly.get("y_plus"),
+                                  rotors=bool(d.get("rotors")))
             ck = ly["clamp"]
             th = layermesh.wall_thickness(self.faces(), self.study, L, 1.5 * pl["total"] / float(ck["fraction"]))
             return layermesh.clamp_layers(pl["first"], g, n, th, float(ck["fraction"]), float(ck["coverage"]))

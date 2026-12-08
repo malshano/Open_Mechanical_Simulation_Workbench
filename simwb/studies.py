@@ -857,6 +857,14 @@ def validate_params(study_name: str, bc_type: str, params: dict) -> dict:
 AXES = {"+x": (1, 0, 0), "-x": (-1, 0, 0), "+y": (0, 1, 0), "-y": (0, -1, 0), "+z": (0, 0, 1), "-z": (0, 0, -1)}
 
 
+HOVER_SPEED = 0.1        # m/s: a craft with rotors that is slower than this hovers, and the stream through it is the downwash
+
+
+def speed_floor(rotors: bool = False) -> float:
+    """The speed above which the free stream of an external flow counts (its direction, Reynolds number and boundary layer). Without rotors every
+    speed does: nothing else moves the air (issue 82)."""
+    return HOVER_SPEED if rotors else 1e-9
+
 # The symmetry plane is a boundary condition of every study: a mirror. It is created from a flat face or from a plane
 # placed in the 3D view (Setup, "Symmetry planes"): the model is cut there, the side that is not kept is removed and
 # the faces on the plane carry this condition. Its faces are managed by the plane, not selected by hand.

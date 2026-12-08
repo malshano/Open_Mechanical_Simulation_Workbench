@@ -53,10 +53,11 @@ def flow_axis_hint(pr):
     try:
         import numpy as np
 
-        from . import meshadvisor
+        from . import meshadvisor, studies
 
-        u, v = meshadvisor.flow_direction(pr.data.get("settings") or {})
-        return int(np.argmax(np.abs(u))) if v > 0.1 else None
+        rotors = bool(pr.data.get("rotors") or pr.data.get("moving_zones"))
+        u, v = meshadvisor.flow_direction(pr.data.get("settings") or {}, rotors)
+        return int(np.argmax(np.abs(u))) if v > studies.speed_floor(rotors) else None
     except Exception:  # noqa: BLE001 - a hint
         return None
 

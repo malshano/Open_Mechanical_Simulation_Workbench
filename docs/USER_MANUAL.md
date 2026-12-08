@@ -283,6 +283,11 @@ To put a condition on part of a face, draw a **face patch** on it first (section
    - **Smart sizing (recommended)**: sizes the mesh from the length of the body **along the flow** (the old sizing used the largest side, which for a wing is the span, so a thin wing got
      coarse cells round it and none in its wake). It refines a near-field box and the wake behind the body, with a cell growth of 1.2 to 1.3, and never asks for more cells than half of the
      free memory holds (the text says when a preset was coarsened). A line under the switch gives the numbers: wall cells, near field, wake, growth, cells.
+   - **Flow direction** (wake box, wake and domain checks, boundary layer):
+     - The free stream, at any speed above 0.
+     - With rotors or rotating zones below 0.1 m/s (hover): downward, against the up axis.
+     - Before this fix, every flow of 0.1 m/s or less was treated as hover. Generate such a mesh again.
+     - At a low Reynolds number the first layer for y+ 40 can be thicker than the body: then no layer fits. Use the laminar flow model, or set the first layer yourself.
    - **Use the recommended setup**: smart sizing on and the wall layers that fit: the first layer for a y+ of about 40 at its centre (wall functions need 30 or more) and as many layers (at
      most 5) as the thinnest part leaves room for. Then press **Generate mesh**.
    - **Mesh score** (after meshing): the share of the checks that pass, and every check with its value and its target: wall cells (at most 1.5 % of the length), cells across the thinnest part
