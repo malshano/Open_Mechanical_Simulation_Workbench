@@ -1,3 +1,44 @@
+# Version 0.4.1 beta 1
+
+The first test version after 0.4.0. It fixes eight issues of the Mesh step, flow meshing, vibration, CalculiX and topology optimisation.
+
+## What is new since 0.4.0
+- **Mesh step: pick faces after meshing (#67).**
+  - The model replaces the mesh while you pick faces. The mesh comes back when you press **Done**.
+  - **Size them** and **Regenerate mesh** are in the bar under the 3D view. A mesh that is out of date says so there.
+  - Picking and a refinement region move do not run together: starting one ends the other.
+- **Mesh step: flat cut (#83).**
+  - The cut slices the mesh at the plane. Each cell on the cut face keeps its own colour and outline.
+  - **Flat cut** and **Whole cells** are in the Section bar above the 3D view. They are greyed when only some cells are shown.
+  - Moving the cut on a 1 million cell hex-dominant mesh takes about 1.7 s instead of 5 s.
+- **Slow flows (#82).**
+  - Without rotors, the stream keeps its direction at every speed above 0. Below 0.1 m/s the wake box was put under the body.
+  - The first wall layer and the y+ readouts use the real speed.
+  - If the flow is too slow for wall functions, the layer summary, the advisor and the layer result say so, in plain words.
+- **Stop when forces settle.** The smallest limit now scales with the dynamic pressure and the area. A tiny force (a small cylinder at Re 40) no longer counts as settled while it still changes.
+- **Vibration (#66).** A free-free part solves on fine meshes (checked from 4,900 to 42,800 cells). The rigid-body motions are taken out of the eigen-solver.
+- **CalculiX (#68).** One frictionless support can have faces with different axis directions. A tilted or curved face is still refused, and the message names it.
+- **Topology optimisation.**
+  - Save as STL and STEP keep the volume of each piece (#77). The status bar gives the volume of the file.
+  - The same setup gives the same mesh, and so the same shape (#76).
+  - The mass ends on the target (#78). If it does not, the headline says so.
+  - One frictionless support on several faces now holds each face. Before, an edge node was held along a diagonal.
+
+## Changed behaviour
+- Topology studies are meshed on one processor core. Their meshes differ from those of 0.4.0. A saved study keeps its mesh.
+- Meshes and scorecards of no-rotor flows at 0.1 m/s or less change. A saved scorecard of such a study is scored again.
+- Small-force runs can take more iterations to stop. A saved run may now be reported as not converged.
+- Vibration: loose parts on a mirror plane are refused. A part held only by mirror planes gives exactly the number of modes you asked for.
+- The cylinder examples (Re 20 and 40) give about 6 % above Dennis and Chang, one run each without the window. The README and the PDF still show the earlier release.
+
+## Known limits of this change
+- The topology optimiser can still settle in a poorer design for some shapes.
+- CalculiX vibration with only a mirror plane lists the rigid motions as vibration modes.
+- A slender part (about 500 to 1 or thinner) can still be refused by the vibration accuracy check.
+- The hex-dominant mesher adds a wake box only at 1 m/s or more.
+- Whole cells at the lowest end of the cut slider shows very little on a tetrahedral mesh.
+- Commits of this beta have no `Signed-off-by` line.
+
 # Version 0.4.0 beta 14
 
 The fourteenth test version. Transient runs show the time step in Setup, and the saved results are set in steps or frames.
