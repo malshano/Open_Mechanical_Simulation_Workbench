@@ -187,6 +187,44 @@ def test_the_shape_can_be_checked_and_saved_from_the_results(topo, tmp_path, mon
     c.engine.changed.emit()
     c._settle()
     assert "27.8 % of the mass (target 30 %)" in _text(c, "results.topopt.headline")
+    assert "target was missed" in _text(c, "results.topopt.headline")
+    # a sharp shape far from the target, in pieces with no stiffness: the headline says so, with the shown mass, not the density's (found by the UI grader, #78)
+    top = pr.data["solve"]["summary"]["topopt"]
+    top.update(mass_fraction=top["mass_target"], mass_fraction_threshold=0.01, stiffness_kept=0.0)
+    c.engine.changed.emit()
+    c._settle()
+    head = _text(c, "results.topopt.headline")
+    assert "not connected" in head and "target was missed" in head and "1.0 % of the mass (target 30 %)" in head and "A stiff shape" not in head, head
+    top["optimiser"] = "beso"                                                          # (beso ends near the target, not on it: not called a miss)
+    top["mass_fraction_threshold"] = top["mass_target"]
+    top["stiffness_kept"] = 0.5
+    c.engine.changed.emit()
+    c._settle()
+    assert "target was missed" not in _text(c, "results.topopt.headline")
+
+
+def test_the_verdict_on_a_run_against_its_target():
+    from simwb.qt.panels.results import topopt_verdict as v
+    ok = {"mass_fraction": 0.40, "mass_fraction_threshold": 0.39, "mass_target": 0.4, "stiffness_kept": 0.6}
+    assert not v(ok)["missed"] and not v(ok)["disconnected"] and v(ok)["shown"] == 0.40
+    scattered = {"mass_fraction": 0.08, "mass_fraction_threshold": 0.01, "mass_target": 0.08, "stiffness_kept": 0.0, "optimiser": "simp"}
+    r = v(scattered)
+    assert r["missed"] and r["shape_missed"] and r["disconnected"] and r["shown"] == 0.01        # (the mass tile reads the shape that is shown)
+    assert not v(dict(scattered, optimiser="beso"))["missed"]
+    assert v(dict(ok, mass_fraction=0.30))["missed"] and not v(dict(ok, mass_fraction=0.30))["shape_missed"]
+    assert v(dict(ok, connectivity={"loads_joined": False}))["disconnected"]
+
+
+def test_the_published_comparison_is_not_shown_for_another_setup():
+    from simwb import benchmark_examples as B
+
+    class Pr:
+        data = {"benchmark": {"compare": "topopt_mbb", "reference": "r", "accuracy": "a", "expected": [{"value": 191.49}]},
+                "solve": {"status": "done", "summary": {"topopt": {"mass_target": 0.08, "compliance": 95.0, "stiffness_kept": 0.0}}}}
+    with pytest.raises(ValueError, match="not the published one"):
+        B.compare(Pr())
+    Pr.data["solve"]["summary"]["topopt"].update(mass_target=0.5, stiffness_kept=0.6)
+    assert B.compare(Pr())["rows"][0]["measured"] == pytest.approx(190.0)
 
 
 def test_the_warnings_sit_under_the_headline_and_the_remedy_button_refines_the_mesh(thin):

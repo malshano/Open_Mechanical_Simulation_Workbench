@@ -536,3 +536,17 @@ def test_run_says_what_is_missing_and_errors_never_block(ctl):
     before = ctl.log.n
     ctl.win.panels["solve"]._fail(ValueError("a test message"))      # returns at once: no box waits for a click
     assert any("a test message" in r["text"] for r in ctl.log.items if r["i"] > before)     # (and the reason is in the log)
+
+
+def test_a_job_with_an_array_in_its_extra_can_be_sent_as_json():
+    """A topology run holds its density in job.extra: GET /api/ui/state and POST /api/ui/wait failed on it (HTTP 400) while the run went."""
+    import json
+
+    import numpy as np
+    from simwb.jobs import Job
+    j = Job("solve", "p1")
+    j.extra["topopt"] = {"history": [{"iteration": 1, "compliance": np.float64(2.5)}], "density": np.linspace(0, 1, 50000), "iteration": 1}
+    d = j.to_dict(log_tail=0)
+    json.dumps(d)
+    assert d["extra"]["topopt"]["history"][0]["compliance"] == 2.5 and d["extra"]["topopt"]["density"] == {"array_of": 50000}
+    assert isinstance(j.extra["topopt"]["density"], np.ndarray)                          # (the job itself keeps the field)

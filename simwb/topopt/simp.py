@@ -97,8 +97,11 @@ def preflight(pb: Problem, s: Settings) -> dict:
             notes.append(f"The smallest feature size was set to {r * 1e3:.1f} mm ({r / pb.h:.1f} mesh cells), below the {r0 * 1e3:.1f} mm that would suit this mesh best, so that the filter fits in memory "
                          "and the iterations stay quick. A coarser mesh allows a larger one.")
     if r < MIN_CELLS * pb.h:
-        notes.append(f"The smallest feature size ({r * 1e3:.2g} mm) is below {MIN_CELLS:g} element sizes, so it was raised to {MIN_CELLS * pb.h * 1e3:.2g} mm: a member "
-                     "must be several cells wide, or the shape and its stiffness depend on the mesh. Use a finer mesh for finer members.")
+        if r < MIN_CELLS * pb.h * 0.995:                                         # (a rounding gap is not a change: nothing to say)
+            a, b = r * 1e3, MIN_CELLS * pb.h * 1e3
+            nd = 2 if f"{a:.2g}" != f"{b:.2g}" else 3
+            notes.append(f"The smallest feature size was raised from {a:.{nd}g} mm to {b:.{nd}g} mm ({MIN_CELLS:g} element sizes): a member "
+                         "must be several cells wide, or the shape and its stiffness depend on the mesh. Use a finer mesh for finer members.")
         r = MIN_CELLS * pb.h
     elif r < GOOD_CELLS * pb.h:
         notes.append(f"The smallest feature size is {r / pb.h:.1f} element sizes. The stiffness can change by several per cent with the mesh. Use {GOOD_CELLS:g} or more ({GOOD_CELLS * pb.h * 1e3:.2g} mm) for a result that does not.")

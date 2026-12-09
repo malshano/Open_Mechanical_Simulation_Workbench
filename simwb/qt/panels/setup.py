@@ -56,13 +56,20 @@ class SetupPanel(_Panel):
         self.status = wid(_muted(""), "setup.status")         # what the last action did (or why it could not), until the next one
         self.status.setVisible(False)
         self.v.addWidget(self.status)
+        self._status_job = False                               # the line tells about a running job: it goes when the job ends
+        engine.opened.connect(lambda _pid: self.say(""))      # (another study: nothing of the last one is left here)
         self.holder = QVBoxLayout()
         self.holder.setSpacing(10)
         self.v.addLayout(self.holder)
         self.v.addStretch(1)
 
-    def say(self, text: str):
-        """A line at the top of the panel (and in the status bar) saying what happened."""
+    def say(self, text: str, job: bool = False):
+        """A line at the top of the panel (and in the status bar) saying what happened. With job=True it tells about a job that
+        is running: it is taken away when the job ends or another study is opened."""
+        old = self.status.text()
+        self._status_job = bool(text) and job
+        if not text and old and self.win is not None and self.win.statusBar().currentMessage() == old:
+            self.win.statusBar().clearMessage()                   # (the same words, left in the status bar)
         self.status.setText(text)
         self.status.setVisible(bool(text))
         if text and self.win is not None:
@@ -166,6 +173,8 @@ class SetupPanel(_Panel):
         self.patches.after_job()
         hidden = sorted(self.win.hidden_bodies) if self.win is not None else []
         busy = self.engine.project().busy()
+        if self._status_job and not busy:
+            self.say("")
         sig = json.dumps([st["study"], st.get("bcs"), [(b["id"], b["name"], b.get("material"), b.get("material_is_default"), b.get("heat_W"))
                           for b in st["body_list"]], st.get("settings"), st.get("checks"), self.active, theme.effective(), hidden,
                           st.get("symmetry"), st.get("rotors"), st.get("patches"), self.patches.sig(), st.get("keep_shapes"), self.shapes.sig(), (st.get("benchmark") or {}).get("example"), st.get("moving_zones"), (st.get("domain") or {}).get("enclosure_mode"),
@@ -476,7 +485,7 @@ class SetupPanel(_Panel):
                 return {"id": None, "name": "Symmetry plane", "type": "symmetry", "faces": [], "note": "Click a flat face in the 3D view"}
             bc = self.engine.project().add_bc(name, bc_type, faces, {})
             if bc_type == "symmetry":
-                self.say("Rebuilding the geometry with the plane…")
+                self.say("Rebuilding the geometry with the plane…", job=True)
             self.active = bc["id"] if bc.get("id") and not faces else None
             self.last_selection = []
             self.view.set_selection([])

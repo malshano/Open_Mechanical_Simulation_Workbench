@@ -9,6 +9,7 @@ lists from the project state, so it can be checked without a window."""
 from __future__ import annotations
 
 import math
+import re
 
 from .forms import fmt_num
 
@@ -57,7 +58,9 @@ def bc_label(bc: dict, btype: dict) -> str:
     val = bc_value(bc, btype)
     if val:
         return f"{name}: {val}"
-    return name if lab.lower() in name.lower() else f"{name} ({lab})"
+    words = lambda t: {w for w in re.findall(r"[a-z]{4,}", t.lower())}          # noqa: E731
+    sym = bc.get("type") in ("frictionless_support", "symmetry") and "symmetry" in name.lower()      # ("Symmetry x = 0" says what it is)
+    return name if lab.lower() in name.lower() or words(lab) & words(name) or sym else f"{name} ({lab})"      # (the type is said once: not when the name has its words)
 
 
 def marks(st: dict, faces: list, center, size: float, active: str | None = None, draft: dict | None = None):

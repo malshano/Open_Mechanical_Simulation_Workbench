@@ -276,6 +276,9 @@ def test_deck_refuses_tilted_and_curved_faces_in_a_set_of_faces():
     curved = [{"name": "wrap", "type": "frictionless_support", "faces": [1, 2], "params": {}}]
     with pytest.raises(ValueError, match=r"face 2 is curved.*normal to the x, y or z axis only"):
         inputdeck.build(m, PROPS, curved, "static", log=quiet)
+    with pytest.raises(ValueError, match=r"point at it in the 3D view") as e:                     # (plain words; where to find the face)
+        inputdeck.build(m, PROPS, curved, "static", log=quiet)
+    assert "local system" not in str(e.value) and "per node" not in str(e.value)
 
 
 @pytest.mark.skipif(not installer.detect()["available"], reason="CalculiX (ccx) is not installed")

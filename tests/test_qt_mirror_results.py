@@ -336,3 +336,24 @@ def test_a_structural_result_is_mirrored_too_with_the_section_and_the_deformatio
     assert not np.allclose(pos[:n], base[:n])
     switch(ctl, False)
     assert ov(ctl)["triangles"] == full["triangles"] // 2
+
+
+def test_the_mirrored_copy_entry_is_in_a_row_of_its_own_under_the_colour_bar(ctl):
+    """The entry sat on the range text ("0 to 1") of the colour bar at some widths (found by the UI grader)."""
+    from PySide6.QtGui import QImage
+    from simwb.qt.legend import Legend
+    lg = Legend()
+    lg.resize(640, 66)
+    lg.set_scalar("Density", "-", 0.0, 1.0, np.linspace([0, 0, 0.3], [1, 1, 0], 64))
+    assert lg.height() == 66
+    lg.set_extra([{"color": "#ff00ff", "name": "mirrored copy"}])
+    assert lg.height() > 66 + 20                                                       # (room for a row below the ticks)
+    for w in (300, 640):
+        lg.resize(w, lg.height())
+        img = lg.grab().toImage()
+        assert isinstance(img, QImage)
+        magenta = [(x, y) for x in range(img.width()) for y in range(img.height()) if img.pixelColor(x, y).red() > 240 and img.pixelColor(x, y).blue() > 240
+                   and img.pixelColor(x, y).green() < 20]
+        assert magenta and min(y for _x, y in magenta) >= 66 - 8                       # (the swatch is under the title, the bar and the ticks)
+    lg.set_extra([])
+    assert lg.height() == 66

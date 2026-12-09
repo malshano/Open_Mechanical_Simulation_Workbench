@@ -221,6 +221,8 @@ AXIS_COLOURS = {"x": "#e0524f", "y": "#4fae55", "z": "#3d8bfd"}
 
 def _fmt(v: float) -> str:
     a = abs(v)
+    if v == 0:
+        return "0"                                     # (never "-0")
     return f"{v:.2e}" if a and (a >= 1e5 or a < 1e-2) else f"{v:.4g}"
 
 
@@ -238,7 +240,7 @@ class _Plot(QWidget):
         theme.follow(self, lambda o, _m=None: o.update())
 
     def _area(self):
-        return QRectF(50, 8, max(self.width() - 60, 10), max(self.height() - 30, 10))
+        return QRectF(50, 8, max(self.width() - 60, 10), max(self.height() - 38, 10))
 
     def _small(self, p):
         f = QFont(self.font())

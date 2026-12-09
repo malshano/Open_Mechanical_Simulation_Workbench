@@ -134,3 +134,17 @@ def test_escape_during_the_drag_of_the_planes_arrow_puts_the_plane_back(bracket)
     assert h.drag is None and not v._plane_drag and np.allclose(h.point, p0)
     assert seen == [True]                                                         # (the control is told the drag ended where it began)
     assert float(c.widget_do("setup.sym.draft.pos")["value"]) == pytest.approx(float(p0[1]) * 1000, abs=0.01)         # (and its number agrees)
+
+
+def test_the_rebuilding_line_goes_when_the_job_ends_and_when_another_study_opens(bracket):
+    """The line "Rebuilding the geometry with the plane…" is about a running job: it does not stay in the panel (found by the UI grader)."""
+    c = bracket
+    sp = c.win.panels["setup"]
+    c.widget_do("setup.sym.add_y", "click")
+    c.widget_do("setup.sym.draft.set", "click")
+    assert "Rebuilding" in sp.status.text() and sp.status.isVisibleTo(sp)
+    wait(c)
+    assert sp.status.text() == "" and not sp.status.isVisibleTo(sp)                 # (the job ended)
+    sp.say("Rebuilding the geometry with the plane…")                                 # (a line left from another study)
+    c.do("study.new", {"name": "Other", "study": "static_structural"})
+    assert sp.status.text() == ""
