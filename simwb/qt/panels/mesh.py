@@ -68,6 +68,11 @@ class MeshPanel(_Panel):
         super().bind(win)
         win.view.facePicked.connect(self._face_picked)
         win.view.selectionChanged.connect(self._selection_changed)
+        mode.bus.changed.connect(self._mode_changed)
+
+    def _mode_changed(self, simple: bool):
+        if simple:                          # (Simple mode hides Part sizing and the regions: their picking ends with them)
+            self.show_mesh(force=True)
 
     def shown(self):
         self.draw_marks()
@@ -97,11 +102,31 @@ class MeshPanel(_Panel):
             return False
         return self.engine.state()["mesh"].get("status") in ("ready", "stale") or self.sizes.active()
 
+    def end_region_move(self) -> bool:
+        """A region's Move / turn does not run together with picking or a look at faces: end it before one of them starts. A change that is not
+        stored is not dropped: False (and a notice), and the caller does not start."""
+        xf = self.adv.xform
+        if not xf.active:
+            return True
+        if xf.pending():
+            self._fail(ValueError("The refinement region is not stored yet: press Apply or Cancel under the 3D view first"))
+            return False
+        xf.cancel()
+        return True
+
+    @staticmethod
+    def _uncheck(button):
+        if button is not None:
+            button.blockSignals(True)
+            button.setChecked(False)
+            button.blockSignals(False)
+
     def look_at_faces(self, faces: list):
         """Show these faces selected on the model. With a mesh drawn, the model takes its place until 'Show the mesh' (while faces or a part are
         being picked it is shown already)."""
+        if not self.end_region_move():
+            return
         if not (self.picking_faces or self.picking_part) and self.model_covered():
-            self.adv.xform.stop_align(sync=False)
             self.shown_faces = True
             self._view_changed()
         self.view.set_selection(faces)
@@ -133,8 +158,10 @@ class MeshPanel(_Panel):
         if on == self.picking_faces:
             return
         if on:
+            if not self.end_region_move():
+                self._uncheck(getattr(self.adv, "pick_faces_btn", None))
+                return
             self.set_picking_part(False, redraw=False)
-            self.adv.xform.stop_align(sync=False)
             self.shown_faces = False
         self.picking_faces = on
         self.picked = []
@@ -159,8 +186,10 @@ class MeshPanel(_Panel):
         if on == getattr(self, "picking_part", False):
             return
         if on:
+            if not self.end_region_move():
+                self._uncheck(getattr(self.adv, "pick_btn", None))
+                return
             self.set_picking_faces(False, redraw=False)
-            self.adv.xform.stop_align(sync=False)
             self.shown_faces = False
         self.picking_part = on
         if self.view is not None:

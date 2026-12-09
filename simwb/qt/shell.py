@@ -476,8 +476,10 @@ class Shell(QObject):
         if w.step == "mesh" and getattr(w.panels["mesh"], "picking_faces", False):
             mp = w.panels["mesh"]
             n = len(mp.picked)
-            return ("pick", f"{lead}Click the faces to size ({n} picked): a click adds a face, a second click takes it out. Then press Size the selected faces{tail}", 0, "Done",
-                    lambda: mp.set_picking_faces(False), "Stop picking faces (the sizings you added stay)")
+            then = ". Then press Size them" if n else ""
+            return ("pick", f"{lead}Click the faces to size ({n} picked): a click adds a face, a second click takes it out{then}{tail}", 0, "Done",
+                    lambda: mp.set_picking_faces(False), "Stop picking faces (the sizings you added stay)",
+                    ("Size them", mp.adv.add_selected, "A cell size of its own on the picked faces (the same as Size the selected faces)") if n else None)
         if w.step == "results" and v.pick_mode == "point":
             rp = w.panels["results"]
             if rp.line_pick:
@@ -500,7 +502,8 @@ class Shell(QObject):
         bar = self.win.view.banner
         mp = self.win.panels["mesh"]
         if self.win.step == "mesh" and self.facts.get("mesh") == "stale" and not mp.model_wanted() and not mp.sizes.active():
-            bar.set("mesh.stale", STALE_MESH, -2)           # (the picture of the mesh must not pass for current; any other hint comes first)
+            # the picture of the mesh must not pass for current; any other hint comes first. The button is the second one: Esc must not start a mesh
+            bar.set("mesh.stale", STALE_MESH, -2, extra=("Regenerate mesh", mp.gen.click, "Make the mesh again with the settings as they are now"))
         else:
             bar.clear("mesh.stale")
         h = self.hint()
@@ -515,8 +518,8 @@ class Shell(QObject):
 
     def _cached_cb(self, button, text, cb):
         k = (button, text)
-        self._hint_cb = {k: self._hint_cb.get(k) or cb}       # (the same callable while the hint is unchanged: the bar is not redrawn each tick)
-        return self._hint_cb[k]
+        self._hint_cb = {x: f for x, f in self._hint_cb.items() if x[1] == text}   # (the same callables while the hint is unchanged: the bar is not
+        return self._hint_cb.setdefault(k, cb)                                     #  redrawn each tick; a hint can have two buttons)
 
 
 def install(win) -> Shell:

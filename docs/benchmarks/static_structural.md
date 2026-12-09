@@ -227,7 +227,7 @@ Steps (transcript excerpt, including the part sizing on the hole):
 | t = 1 mm | 0.3 mm | 61,336 | 126.6 MPa | 2.532 | 2.506 | +1.02 % |
 | t = 1 mm | 0.15 mm | 63,422 | 126.6 MPa | 2.532 | 2.506 | +1.02 % |
 
-(The first row of each plate is "no refinement": the hole sizing equals the global size, because a part sizing has to exist before the first mesh, see issue #67.)
+(The first row of each plate is "no refinement": the hole sizing equals the global size, because a part sizing has to exist before the first mesh, see issue #67, fixed after these runs.)
 
 **CalculiX cross-check.** The same finest mesh and loads solved with the other solver (Setup > Advanced settings > Solver = calculix, then Solve again, still all in the window):
 t = 2 mm: 127.8 MPa, Kt = 2.556 (+1.98 %); t = 1 mm: 126.6 MPa, Kt = 2.532 (+1.02 %).
@@ -248,7 +248,7 @@ gave 2.53 to 2.55. The solver now works out the normal per CAD face (`simwb/solv
 ## 3. What was found about reaching the features from the window
 
 * Everything needed was reachable: study creation, the file dialog import, adding a material by typing, picking faces, adding supports and loads, the mesh sizes and part sizing, running, the Results cards, the probe.
-* Faces cannot be picked for **part sizing once a mesh exists** (the mesh view takes no face clicks): issue #67.
+* Faces cannot be picked for **part sizing once a mesh exists** (the mesh view takes no face clicks): issue #67. Fixed after these runs: the model is shown while faces are picked.
 * The **Max / Min labels** in the 3D view lie over the root of a cantilever and take the probe click; turn them off in Results > Display (the benchmark does).
 * The deformation is drawn exaggerated; the probe works on the deformed picture, so for a probe at a given place turn the deformation display off (Display tab) first. The Z, Y, X view buttons toggle between the two sides of the model.
 * The probe point's Z box does not show the model's z coordinate that was clicked (it read -10 to +10 mm on a 10 mm tall bar); X and the value were right. Not resolved here.

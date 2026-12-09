@@ -443,6 +443,10 @@ class MeshAdvanced(QWidget):
         if on:
             if self.xform.active and self.xform.index != i:
                 self.xform.stop()
+            dropped = len(self.panel.picked) if self.panel.picking_faces else 0
+            self.panel.show_mesh(force=True)                 # (picking ends: the move has the 3D view and its bar to itself)
+            if dropped and getattr(self.panel.win, "toasts", None) is not None:
+                self.panel.win.toasts.warn(f"Face picking ended: {dropped} picked face(s) got no sizing")
             self.show_regions = True
             self._sig = None
             self.xform.start(i)

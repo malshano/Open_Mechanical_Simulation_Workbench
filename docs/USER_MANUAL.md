@@ -883,14 +883,18 @@ layers** - and **Generate mesh**.
   **＋ Part sizing**, or press **Pick a part in the 3D view** and click the part: all its faces get a cell size, which you then change in
   the list. The faces that have a part sizing are tinted in the 3D view. A whole part has one sizing; change its size instead of adding another.
   To size only some faces of a part, press **Pick faces in the 3D view** and click the faces one by one (a second click takes a face out again; the air volume cannot be picked),
-  then press **＋ Size the selected faces**. The picking stays on: pick the next group and add it, as many sizings as you need, each with its own size. The list names each
+  then press **Size them** under the 3D view (or **＋ Size the selected faces** in the panel). The picking stays on: pick the next group and add it, as many sizings as you need, each with its own size. The list names each
   one by its part and faces; **◎** shows its faces in the 3D view and **✕** removes it. The same faces cannot have two sizings.
 - **Picking faces when a mesh exists** (tetrahedral and hex-dominant):
   - **Pick a part**, **Pick faces** and **Line up with a face…** show the CAD model in place of the mesh. Picked faces are orange. Faces with a sizing are teal.
-  - If the object is too small to click (flow studies), the view zooms to it.
+  - If the object is too small to click (flow and cooling studies), the view zooms to it. **Fit** and the view buttons stay on it.
   - **Done** (or **Cancel**) under the 3D view shows the mesh again. A cut, a colour or **Generate mesh** does the same.
   - After **Pick a part** and **◎**, the model stays in view. Press **Show the mesh** to go back.
-- **Out of date mesh**: after a change of size or setup, the bar under the 3D view says *The setup changed since this mesh was made: regenerate it.* Press **Regenerate mesh**.
+- **Picking and a region's Move / turn** do not run together:
+  - Starting one ends the other.
+  - A region change that is not stored is kept: press **Apply** or **Cancel** before you pick or press **◎**.
+  - **Simple** mode ends the picking.
+- **Out of date mesh**: after a change of size or setup, the bar under the 3D view says *The setup changed since this mesh was made: regenerate it.* Press **Regenerate mesh** there (or in the panel).
 - **Edge refinement** (flow studies, tetrahedral mesh; Expert mode): finer cells along the sharp edges that cross the flow - the leading and trailing edge of a wing, the corner of a box -
   where the flow changes fastest. Edges along the flow are left alone. The cells at the edge are the wall cells divided by the number in **edge cell size = wall cell size /** (2 to 20, default 6) and grow
   back to the wall size away from the edge. **Refine sharp edges** switches it on; **refine edges sharper than** is the angle between the two surfaces at the edge (180° smooth, 90° the corner of a box,

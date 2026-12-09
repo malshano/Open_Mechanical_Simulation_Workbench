@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QHeaderView,
@@ -74,6 +75,7 @@ class MainWindow(QMainWindow):
         self._geo_key = None
         self._fit_key = None
         self._mesh_camera = None                 # (the camera of the mesh view, kept while the model is zoomed to for picking faces)
+        self._parts_focus = False                # (Fit goes to the parts: set while faces are picked on a model with a large air box)
         self.hidden_bodies: set = set()
         self.hidden_parts: set = set()           # parts (by name) of a flow study hidden in the 3D view
 
@@ -834,6 +836,20 @@ class MainWindow(QMainWindow):
         self._mesh_camera = (self.engine.pid, v.camera(), v._autofit)
         v.fit_box(box)
 
+    def _focus_parts(self):
+        """While faces are picked on the model: if the parts are small in their air box (a cooling duct, a flow domain), Fit and the view
+        buttons go to the parts, so that their faces can still be clicked."""
+        v = self.view
+        box, whole = v.model_box(), v.whole_box()
+        if box is None or whole is None:
+            return
+        lo, hi = np.array(box[:3]), np.array(box[3:])
+        size = float(np.linalg.norm(hi - lo))
+        if size < 0.5 * float(np.linalg.norm(np.subtract(whole[3:], whole[:3]))):
+            pad = 0.15 * size                           # (room round them: the near corners of a box are wider than its outline)
+            v.set_focus([*(lo - pad).tolist(), *(hi + pad).tolist()])
+            self._parts_focus = True
+
     def update_view(self):
         if not self.engine.pid:
             return
@@ -841,6 +857,9 @@ class MainWindow(QMainWindow):
         try:
             model = self.step == "mesh" and self.panels["mesh"].model_wanted()        # (faces are picked on the CAD model, not on the mesh)
             covered = model and self.view.overlay_info.get("kind") not in (None, "none")      # (a mesh or the planned sizes are drawn right now)
+            if self._parts_focus and not model:
+                self._parts_focus = False
+                self.view.set_focus(None)
             if self.step == "mesh" and not model and self.panels["mesh"].sizes.active() and self._draw_size_preview():
                 return                                  # (the cell sizes the mesher would use: no mesh needed)
             if self.step == "mesh" and not model and st["mesh"].get("status") in ("ready", "stale"):
@@ -942,6 +961,8 @@ class MainWindow(QMainWindow):
             self.view.show_geometry(True)
             if covered:
                 self._zoom_to_model()
+            if model and self.panels["mesh"].model_covered():
+                self._focus_parts()
             self.panels[self.step].draw_marks()
         except Exception as e:  # noqa: BLE001
             self._draw_failed(e)

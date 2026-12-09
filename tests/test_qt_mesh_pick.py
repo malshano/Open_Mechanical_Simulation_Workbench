@@ -198,10 +198,15 @@ def test_a_flow_study_with_a_hex_mesh_view_zooms_to_the_object_and_goes_back(ctl
     assert near["distance"] < before["distance"] / 3                               # (close to the object, not to the 20 x larger air box)
     a, ra = ray_to(c)
     assert click(c, ra, monkeypatch)["face"] == a and c.win.panels["mesh"].picked == [a]
+    c.win.chk_air.setChecked(True)                                                 # (the air box shown, as in a cooling study)
+    c._settle()
+    c.win.view.set_view("iso")                                                     # (Fit and the view buttons stay with the parts)
+    assert c.state()["view"]["camera"]["distance"] < before["distance"] / 3
     c.widget_do("mesh.part.pick_faces", "set", False)
     c._settle()
     assert overlay(c) and not model_shown(c)
     assert c.state()["view"]["camera"]["position"] == pytest.approx(before["position"])
+    assert c.win.view._focus is None                                               # (the mesh is fitted as a whole again)
 
 
 def test_before_the_first_mesh_nothing_changes(ctl):
@@ -216,3 +221,128 @@ def test_before_the_first_mesh_nothing_changes(ctl):
     mp = ctl.win.panels["mesh"]
     assert mp.picking_faces and model_shown(ctl) and hint(ctl).startswith("Click the faces to size")
     assert ctl.state()["view"]["camera"]["position"] == pytest.approx(before)
+
+
+# ---- a region's Move / turn and picking do not run together
+def second_button(c) -> str:
+    c.do("view.hint")
+    b = c.win.view.banner
+    return b.button2.text() if b.button2.isVisibleTo(b) else ""
+
+
+def main_button(c) -> str:
+    return c.do("view.hint")["result"]["button"]
+
+
+def move_a_region(c):
+    c.widget_do("mesh.regions.toggle", "click")
+    c.widget_do("mesh.region.add_box", "click")
+    c._settle()
+    c.widget_do("mesh.region.0.xform", "set", True)
+    c._settle()
+    xf = c.win.panels["mesh"].adv.xform
+    assert xf.active and c.win.view.handles.on
+    return xf
+
+
+def drag(xf):
+    from simwb import regions as region_tools
+    xf.on_move("ball", region_tools.centre(xf.region()) + np.array([0.01, 0.0, 0.0]), True)
+    assert xf.pending()
+
+
+@pytest.mark.parametrize("button", ["mesh.part.pick_faces", "mesh.part.pick_3d"])
+def test_picking_ends_a_region_move_that_changed_nothing(meshed, button):
+    c = meshed
+    xf = move_a_region(c)
+    c.widget_do(button, "set", True)
+    c._settle()
+    assert not xf.active and not c.win.view.handles.on and model_shown(c)
+    assert hint(c).startswith("Model shown for picking. Click") and main_button(c) in ("Done", "Cancel")
+
+
+def test_picking_and_looking_wait_for_a_region_change_that_is_not_stored(meshed):
+    c = meshed
+    c.widget_do("mesh.part.add", "click")                                          # (a sizing, to look at)
+    c._settle()
+    xf = move_a_region(c)
+    drag(xf)
+    shift = xf.shift.copy()
+    mp = c.win.panels["mesh"]
+    for button in ("mesh.part.pick_faces", "mesh.part.pick_3d"):
+        c.widget_do(button, "set", True)
+        c._settle()
+        assert not mp.model_wanted() and not c.widget_do(button)["value"]["checked"]
+    c.widget_do("mesh.part.0.show", "click")
+    c._settle()
+    assert not mp.model_wanted() and xf.active and np.allclose(xf.shift, shift) and c.win.view.handles.on
+    assert "press Apply or Cancel" in c.win.toasts.items[-1].text
+    assert hint(c).startswith("Not stored") and second_button(c) == "Apply"
+
+
+def test_looking_at_a_sizing_ends_a_region_move(meshed):
+    c = meshed
+    c.widget_do("mesh.part.add", "click")
+    c._settle()
+    xf = move_a_region(c)
+    c.widget_do("mesh.part.0.show", "click")
+    c._settle()
+    assert not xf.active and not c.win.view.handles.on and model_shown(c) and main_button(c) == "Show the mesh"
+
+
+def test_a_region_move_ends_the_picking(meshed, monkeypatch):
+    c = meshed
+    c.widget_do("mesh.part.pick_faces", "set", True)
+    c._settle()
+    a, ra = ray_to(c)
+    click(c, ra, monkeypatch)
+    xf = move_a_region(c)
+    mp = c.win.panels["mesh"]
+    assert xf.active and not mp.picking_faces and not model_shown(c) and overlay(c) == "Cell quality"
+    assert "1 picked face(s) got no sizing" in c.win.toasts.items[-1].text
+    assert second_button(c) == "Apply"
+
+
+# ---- the buttons the bar asks for are in the bar
+def test_the_bar_sizes_the_picked_faces(meshed, monkeypatch):
+    c = meshed
+    c.widget_do("mesh.part.pick_faces", "set", True)
+    c._settle()
+    assert second_button(c) == ""                                                  # (nothing picked yet)
+    (a, ra), (b, rb) = two_rays(c)
+    click(c, ra, monkeypatch)
+    click(c, rb, monkeypatch)
+    assert second_button(c) == "Size them" and "press Size them" in hint(c) and main_button(c) == "Done"
+    c.widget_do("view.banner.button2", "click")
+    c._settle()
+    refs = c.engine.state()["mesh"]["refinements"]
+    assert sorted(refs[0]["faces"]) == sorted([a, b]) and c.win.panels["mesh"].picking_faces and second_button(c) == ""
+
+
+def test_the_out_of_date_note_regenerates_and_esc_does_not(meshed, monkeypatch):
+    c = meshed
+    c.widget_do("mesh.part.add", "click")
+    c._settle()
+    assert hint(c) == STALE_MESH and second_button(c) == "Regenerate mesh" and main_button(c) == ""
+    made = []
+    monkeypatch.setattr(c.engine, "generate_mesh", lambda: made.append(1))
+    c.win.shell.escape()
+    c._settle()
+    assert made == []
+    c.widget_do("view.banner.button2", "click")
+    c._settle()
+    assert made == [1]
+
+
+def test_simple_mode_ends_the_picking(meshed):
+    from simwb.qt import mode
+    c = meshed
+    c.widget_do("mesh.part.pick_faces", "set", True)
+    c._settle()
+    try:
+        mode.set_simple(True)
+        c._settle()
+        mp = c.win.panels["mesh"]
+        assert not mp.model_wanted() and overlay(c) == "Cell quality" and "Size them" not in hint(c)
+    finally:
+        mode.set_simple(False)

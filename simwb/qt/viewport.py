@@ -281,6 +281,10 @@ class Viewport(QWidget):
         v = np.vstack(v)
         return [*v.min(0).tolist(), *v.max(0).tolist()]
 
+    def whole_box(self):
+        """[x0, y0, z0, x1, y1, z1] of the CAD parts and the air box, shown or not, or None."""
+        return None if self._pick_box is None else [*self._pick_box[0].tolist(), *self._pick_box[1].tolist()]
+
     def looks_small(self, box, share: float = 0.25) -> bool:
         """True when a box is, across its diagonal, less than `share` of the height the camera sees: too small to click a face of."""
         cam = self.ren.GetActiveCamera()
