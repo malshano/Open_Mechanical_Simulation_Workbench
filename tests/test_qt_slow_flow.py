@@ -56,7 +56,7 @@ def test_a_slow_turbulent_flow_is_explained_before_and_after_meshing(ctl, tmp_pa
     ctl.engine.message.connect(lambda m, bad: said.append(m))
     ctl.do("mesh.recipe")
     ctl._settle()
-    assert any("no wall layers were set" in m for m in said), said
+    assert any("your wall layers (5) are kept" in m for m in said), said
     ctl.do("mesh.generate")
     wait(ctl)
     ctl._settle()

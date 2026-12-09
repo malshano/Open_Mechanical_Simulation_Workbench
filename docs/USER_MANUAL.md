@@ -925,7 +925,7 @@ layers** - and **Generate mesh**.
   all the layers together (an approximation at sharp corners; it is the preview before the mesh exists).
   - **Flow too slow for wall functions** (wall-function models, automatic first layer):
     - Said when the first layer would be thicker than the boundary layer: in the line under the fields, in the Mesh advisor and in the layer result.
-    - **Use the recommended setup** then sets no layers.
+    - **Use the recommended setup** then adds no layers. Layers that you set yourself are kept.
     - Set the layers to 0, use the laminar model, or set the first layer yourself.
   - **Tolerant layers**: where the cells are small and the wall is sharp (a leading edge), the layer step removes layers that would be badly shaped. With **Tolerant layers** on its limits are looser, so more of
     the layers stay there; they can be less smooth, so look at the mesh quality. Off is the default. After meshing, a line says how many layers were made, on what share of the wall faces, and with which limits; if you
@@ -1505,7 +1505,7 @@ The files are `bench_cantilever_slender.step`, `bench_cantilever_stocky.step`, `
 `bench_wall_convection.step`, `bench_fin_adiabatic_tip.step`, `bench_fin_convective_tip.step`, `bench_plate_cooling.step`, `bench_mbb_beam_150x50.step`, `bench_mbb_beam_60x20.step`, `bench_cavity_ra1e4.step`,
 `bench_cavity_ra1e3.step`, `bench_cavity_ra1e5.step`, `bench_flat_plate.step`, `bench_cylinder_re40.step` and `bench_cylinder_re20.step` in the `examples` folder; the assistant can start any of them by name.
 
-**Read the accuracy line.** Every example says how close the benchmark got. Several are not close, and the example says so: the heated cavity at Ra 1e5 reads 8 % high in Nusselt number, the cylinder reads 6 to 8 % high in
+**Read the accuracy line.** Every example says how close the benchmark got. Several are not close, and the example says so: the heated cavity at Ra 1e5 reads 8 % high in Nusselt number, the cylinder reads about 6 % high in
 drag, the topology result is about 5 % from the paper's own code. These are the limits of the solver as it is, not mistakes in the example. The results, the limits and the sources are in
 `docs/benchmarks/SimWB_verification_benchmarks.pdf`.
 
