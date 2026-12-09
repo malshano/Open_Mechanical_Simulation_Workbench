@@ -529,11 +529,12 @@ class Viewport(QWidget):
         a label the user dragged keeps the place it was dragged to."""
         placed = []                                                   # (x, centre y, width) on the screen
         self._label_state = []
+        dpr = max(float(self.devicePixelRatioF()), 1.0)
         for it, a in zip(items, self.label_actors):
             self.ren.SetWorldPoint(*[float(v) for v in it["point"]], 1.0)
             self.ren.WorldToDisplay()
             x, y, _ = self.ren.GetDisplayPoint()
-            w, h = 11 * len(str(it["text"])) + 14, 32
+            w, h = max(11.0, 8.1 * dpr) * len(str(it["text"])) + 18 * dpr, 32        # (the text is drawn at the screen's scale: a wider character on a 200 % screen)
             sign = -1 if it.get("below") else 1
             key = it.get("key") or str(it["text"])
             if key in self._label_user:
@@ -542,6 +543,12 @@ class Viewport(QWidget):
                 ox, dy = 0, 16 * sign
                 while any(abs(x - px) < (w + pw) / 2 and abs((y + dy + sign * h / 2) - py) < h for px, py, pw in placed) and abs(dy) < 400:
                     dy += 34 * sign
+                try:
+                    vw = float(self.ren.GetSize()[0])
+                except Exception:  # noqa: BLE001
+                    vw = 0.0
+                if vw > w + 8:                                   # (a label at the edge of the view is moved in: it is read whole)
+                    ox = min(max(x + ox, 6 * dpr + w / 2), vw - 6 * dpr - w / 2) - x
             a.SetDisplayOffset(int(ox), int(dy))
             placed.append((x + ox, y + dy + sign * h / 2, w))
             self._label_state.append({"actor": a, "point": [float(v) for v in it["point"]], "w": w, "h": h, "sign": sign, "key": key, "off": (int(ox), int(dy))})

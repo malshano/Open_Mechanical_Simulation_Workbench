@@ -69,6 +69,26 @@ def _tone_sf(sf: float):
     return ("ok", "adequate margin") if sf >= 2 else ("warn", "thin margin") if sf >= 1.2 else ("bad", "below the yield strength")
 
 
+
+SHAPE_TOL = 0.03                    # the sharp shape holds the target mass to within this share of the part (and 15 % of the target)
+STIFF_MIN = 0.01                    # under this share of the stiffness the shape does not carry the load: pieces that do not touch
+
+
+def topopt_verdict(t: dict) -> dict:
+    """What a topology run delivered against what was asked: the mass of the density field, the mass of the sharp shape (the one that is shown
+    and exported), the stiffness, and whether the target was missed or the shape is not connected. The beso optimiser removes whole elements:
+    it ends near the target, not on it, so it is not flagged for that."""
+    kept, stiff = t.get("mass_fraction") or 0.0, t.get("stiffness_kept") or 0.0
+    target = t.get("mass_target") or 0.0
+    sharp = t.get("mass_fraction_threshold")
+    beso = t.get("optimiser") == "beso"
+    density_missed = bool(target) and not beso and abs(kept - target) > MASS_TOL
+    shape_missed = bool(target) and not beso and sharp is not None and abs(sharp - target) > max(SHAPE_TOL, 0.15 * target)
+    conn = t.get("connectivity") or {}
+    disconnected = stiff < STIFF_MIN or (conn.get("loads_joined") is False and not beso)
+    return {"kept": kept, "stiff": stiff, "target": target, "sharp": sharp, "shape_missed": shape_missed,
+            "shown": sharp if shape_missed else kept, "missed": density_missed or shape_missed, "disconnected": disconnected}
+
 class ResultsPanel(_Panel):
     TABS = [("summary", "Summary"), ("display", "Display"), ("flow", "Flow"), ("probe", "Probe"), ("checks", "Checks")]
 
@@ -363,6 +383,17 @@ class ResultsPanel(_Panel):
 
     def _display_changed(self):
         self.changed.emit()
+
+    def _mass_tile(self, kg: float):
+        """The mass of the solved part. With a symmetry plane that is a half or a quarter of the body: the tile says so and gives the whole part."""
+        try:
+            n = 1 + len(mirrorview.image_transforms(self.engine.symmetry_planes()))
+        except Exception:  # noqa: BLE001
+            n = 1
+        g = lambda v: fmt_num(round(v * 1000, 1))                  # noqa: E731
+        if n > 1:
+            return ("Mass (modelled part)", g(kg), "g", "", f"whole part: {g(kg * n)} g", None)
+        return ("Mass", g(kg), "g", "", "", None)
 
     # ---- the whole model from the solved part (simwb/mirrorview.py)
     def _mirror_refresh(self, st):
@@ -1296,15 +1327,25 @@ class ResultsPanel(_Panel):
                 box.blockSignals(True)
                 box.setChecked(False)
                 box.blockSignals(False)
-        g = lambda kg: fmt_num(round(kg * 1000, 1)) + " g"          # noqa: E731
-        kept, stiff = t.get("mass_fraction") or 0.0, t.get("stiffness_kept") or 0.0
-        target = t.get("mass_target") or 0.0
-        missed = target and t.get("optimiser") != "beso" and abs(kept - target) > MASS_TOL    # (beso removes whole elements: it ends near the target, not on it)
-        off = f" (target {100 * target:.0f} %)" if missed else ""
-        pct = f"{100 * kept:.1f}" if off else f"{100 * kept:.0f}"          # (one decimal when the target is missed: 39.6 must not read as 40)
-        lay.addWidget(wid(_note(f"A stiff shape: {pct} % of the mass{off} ({g(t.get('mass_kg_kept') or 0)} of {g(t.get('mass_kg_solid') or 0)}), "
-                                f"{100 * stiff:.0f} % of the stiffness (estimate). A concept: stress is not checked.",
-                                "warn" if (s.get("warnings") or []) else "ok"),
+        g = lambda kg: fmt_num(round(kg * 1000, 2 if kg < 1e-3 else 1)) + " g"          # noqa: E731
+        v = topopt_verdict(t)
+        kept, stiff, target = v["kept"], v["stiff"], v["target"]
+        off = f" (target {100 * target:.0f} %)" if v["missed"] else ""
+        pct = f"{100 * v['shown']:.1f}" if off else f"{100 * v['shown']:.0f}"          # (one decimal when the target is missed: 39.6 must not read as 40)
+        kg_solid = t.get("mass_kg_solid") or 0
+        kg_shown = kg_solid * v["shown"] if v["shape_missed"] else (t.get("mass_kg_kept") or 0)
+        amount = f"{g(kg_shown)} of {g(kg_solid)}"
+        mass = f"{pct} % of the mass{off}, {amount}" if off else f"{pct} % of the mass ({amount})"
+        sentence = (f"{mass}, {100 * stiff:.0f} % of the stiffness (estimate). A concept: stress is not checked.")
+        if v["disconnected"]:
+            text = ("The mass target was missed and the shape is not connected: " if v["missed"] else "The shape is not connected: ") + (
+                    f"{mass}, {100 * stiff:.0f} % of the stiffness. "
+                    "Run again with more iterations or a higher mass target. A concept: stress is not checked.")
+        elif v["missed"]:
+            text = "The mass target was missed: " + sentence
+        else:
+            text = "A stiff shape: " + sentence
+        lay.addWidget(wid(_note(text, "warn" if (s.get("warnings") or []) or v["missed"] or v["disconnected"] else "ok"),
                           "results.topopt.headline"))
         holder = QWidget()                                                       # (wraps: three buttons side by side are wider than the dock)
         row = FlowLayout(holder, 6, 4)
@@ -1338,8 +1379,8 @@ class ResultsPanel(_Panel):
                 lay.addWidget(fix, 0, Qt.AlignLeft)
         ratio = (t.get("radius_mm") or 0) / max(t.get("element_size_mm") or 1e-9, 1e-9)
         end = ("settled" if t.get("converged") else "stopped by you: usable" if t.get("stopped") else "limit reached: may still change")
-        return [("Mass kept", pct, "%", "warn" if off else "", f"{g(t.get('mass_kg_kept') or 0)} of {g(t.get('mass_kg_solid') or 0)}" + off, "Density"),
-                ("Stiffness kept", f"{100 * stiff:.0f}", "%", "", "of the solid part", "Strain energy density"),
+        return [("Mass kept", pct, "%", "warn" if off else "", amount + off, "Density"),
+                ("Stiffness kept", f"{100 * stiff:.0f}", "%", "warn" if v["disconnected"] else "", "of the solid part", "Strain energy density"),
                 ("Smallest feature", fmt_num(round(t.get("radius_mm") or 0, 1)), "mm", "ok" if ratio >= 4 else "warn", f"{ratio:.1f} mesh cells wide" + ("" if ratio >= 4 else ": a finer mesh is more exact"), None),
                 ("Iterations", str(t.get("iterations", "")), "", "ok" if t.get("converged") else "warn", end, None)]
 
@@ -1375,7 +1416,7 @@ class ResultsPanel(_Panel):
             val.setText(f"{self.engine.topopt_threshold() * 100:.0f} %")
             try:
                 sh = self.engine.topopt_shown()
-                shown.setText(f"Shown: {100 * sh['share']:.0f} % of the part's volume ({fmt_num(round(sh['kg'] * 1000, 1))} g). Target: {100 * (t.get('mass_target') or 0):.0f} %. "
+                shown.setText(f"Shown: {100 * sh['share']:.0f} % of the part's volume ({fmt_num(round(sh['kg'] * 1000, 2 if sh['kg'] < 1e-3 else 1))} g). Target: {100 * (t.get('mass_target') or 0):.0f} %. "
                               f"Sharp shape at 50 %: {100 * (t.get('mass_fraction_threshold') or 0):.0f} %.")
             except Exception:  # noqa: BLE001
                 shown.setText("")
@@ -1568,7 +1609,7 @@ class ResultsPanel(_Panel):
                 tone, word = _tone_sf(sf)
                 tiles.append(("Safety factor (yield)", f"{sf:.2f}", "", tone, word, "Safety factor"))
             if s.get("mass_kg") is not None:
-                tiles.append(("Mass", fmt_num(round(s["mass_kg"] * 1000, 1)), "g", "", "", None))
+                tiles.append(self._mass_tile(s["mass_kg"]))
         elif "T_max" in s:
             eb = s.get("energy_balance") or {}
             tr = s.get("transient")
@@ -1597,7 +1638,7 @@ class ResultsPanel(_Panel):
             if band:
                 tiles.append(("Modes in excitation range", str(len(inband)), f"of {len(el)}", "bad" if inband else "ok", "", None))
             if s.get("mass_kg") is not None:
-                tiles.append(("Mass", fmt_num(round(s["mass_kg"] * 1000, 1)), "g", "", "", None))
+                tiles.append(self._mass_tile(s["mass_kg"]))
         elif study == "aeroelastic_flutter":
             cr, fl, mg = s.get("critical"), s.get("flutter"), s.get("margin")
             if cr:

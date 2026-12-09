@@ -39,7 +39,14 @@ class Legend(QWidget):
     def set_extra(self, items: list):
         """Name something else the view draws (the meshed boundary of a rotating zone) beside the colours: shown at the right of the legend's title row."""
         self.extra = list(items)
+        self._fit_height()
         self.update()
+
+    def _fit_height(self):
+        """A colour bar has its title, its bar and its ticks: the other things drawn in the view get a row of their own below them,
+        so they never lie on the title or on the range text."""
+        if self.spec and self.spec["kind"] == "scalar":
+            self.setFixedHeight(66 + (26 if self.extra else 0))
 
     def clear(self):
         self.spec = None
@@ -49,6 +56,7 @@ class Legend(QWidget):
     def set_scalar(self, name: str, unit: str, lo: float, hi: float, table: np.ndarray, log: bool = False):
         self.spec = {"kind": "scalar", "name": name, "unit": unit, "lo": lo, "hi": hi, "table": np.asarray(table), "log": log and lo > 0}
         self.setFixedHeight(66)
+        self._fit_height()
         self.update()
 
     def set_categories(self, name: str, items: list):
@@ -57,20 +65,22 @@ class Legend(QWidget):
         self.update()
 
     def _paint_extra(self, p, th):
-        """The other things the view draws, a swatch and a name each, at the right end of the title row."""
+        """The other things the view draws, a swatch and a name each: at the right end of the title row of a legend of categories,
+        in a row below the ticks of a colour bar."""
         f = QFont(self.font())
         fm = QFontMetrics(f)
         x = self.width() - 14
+        dy = 58 if self.spec and self.spec["kind"] == "scalar" else 0
         p.setFont(f)
         for it in reversed(self.extra):
             w = fm.horizontalAdvance(it["name"])
             x -= w
             p.setPen(QColor(th["ink"]))
-            p.drawText(QPointF(x, 24), it["name"])
+            p.drawText(QPointF(x, 24 + dy), it["name"])
             x -= 21
             p.setBrush(QColor(it["color"]))
             p.setPen(QPen(QColor(th["line_strong"])))
-            p.drawRoundedRect(QRectF(x, 12, 14, 14), 3, 3)
+            p.drawRoundedRect(QRectF(x, 12 + dy, 14, 14), 3, 3)
             x -= 22
 
     def paintEvent(self, _e):  # noqa: N802

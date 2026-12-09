@@ -203,3 +203,11 @@ def test_loads_and_gravity_are_drawn_as_arrows(bracket):
     assert len(v.arrow_actors) == 1
     c.do("step.go", {"step": "mesh"})
     assert len(v.arrow_actors) == 0                                                  # (gone with the step)
+
+
+def test_a_condition_name_is_said_once_in_the_3d_view():
+    from simwb.qt.bcs import bc_label
+    assert bc_label({"name": "Symmetry plane 1", "type": "symmetry"}, {"label": "Symmetry plane (mirror)"}) == "Symmetry plane 1"
+    assert bc_label({"name": "One frictionless support", "type": "frictionless_support"}, {"label": "Frictionless support / pin"}) == "One frictionless support"
+    assert bc_label({"name": "Bolts", "type": "fixed_support"}, {"label": "Fixed support"}) == "Bolts (Fixed support)"
+    assert bc_label({"name": "Symmetry z = 0 (mid-plane)", "type": "frictionless_support"}, {"label": "Frictionless support / pin"}) == "Symmetry z = 0 (mid-plane)"

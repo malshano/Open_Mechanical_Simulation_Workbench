@@ -18,6 +18,18 @@ class Cancelled(Exception):
     pass
 
 
+def _plain(v):
+    """A copy of `v` that is safe to hand out as JSON: lists and dicts are copied, an array (the density a topology run holds for the
+    3D view) is not sent (only its length), so a status call during the run does not fail on it and does not copy the field each time."""
+    if isinstance(v, dict):
+        return {k: _plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    if hasattr(v, "shape") and hasattr(v, "dtype"):            # (a numpy array or scalar)
+        return {"array_of": int(v.size)} if getattr(v, "ndim", 0) else v.item()
+    return copy.deepcopy(v)
+
+
 class Job:
     def __init__(self, kind: str, project: str):
         self.id = uuid.uuid4().hex[:10]
@@ -42,7 +54,7 @@ class Job:
             "id": self.id, "kind": self.kind, "project": self.project, "status": self.status,
             "progress": round(self.progress, 3), "message": self.message, "error": self.error,
             "log": self.log[-log_tail:], "elapsed": round((self.finished or time.time()) - self.started, 1),
-            "extra": copy.deepcopy(self.extra),  # callers may reshape it; the job keeps its history
+            "extra": _plain(self.extra),  # callers may reshape it; the job keeps its history
             **({"result": copy.deepcopy(self.result)} if self.status == "done" and self.kind == "check" else {}),
         }
 

@@ -873,3 +873,15 @@ def test_setup_check_of_a_vibration_study_held_by_a_plane_only(workspace, box_st
     _wait(pr.add_symmetry(axis="y", pos_mm=10))
     said = [c["message"] for c in pr.check() if c["message"].startswith("No fixed support")]
     assert len(said) == 1 and "only the symmetry planes hold the part" in said[0] and "floating" not in said[0]
+
+
+def test_free_free_vibration_is_a_note_not_a_warning(workspace, box_step):
+    """No fixed support is a valid vibration study (free-free modes): an info line. A static study still warns."""
+    P = workspace
+    pr = P.create_project("Free", "vibration_modal")
+    _wait(pr.import_step(box_step))
+    c = [c for c in pr.check() if c["message"].startswith("No fixed support")]
+    assert len(c) == 1 and c[0]["level"] == "info" and c[0]["step"] == "setup"
+    _wait(pr.add_symmetry(axis="y", pos_mm=10))
+    c = [c for c in pr.check() if c["message"].startswith("No fixed support")]
+    assert len(c) == 1 and c[0]["level"] == "info" and "symmetry planes" in c[0]["message"]

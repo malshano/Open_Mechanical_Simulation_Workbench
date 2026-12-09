@@ -378,6 +378,8 @@ def _cmp_plate_cooling(pr, b):
 
 def _cmp_topopt(pr, b):
     s = _summary(pr)["topopt"]
+    if abs((s.get("mass_target") or 0.0) - 0.5) > 1e-6 or (s.get("stiffness_kept") or 0.0) < 0.01:     # (the published run kept 50 % of the mass: another target is another problem)
+        raise ValueError("The setup is not the published one (50 % of the mass): the comparison does not apply.")
     return [_row("Compliance (dimensionless: two times the window's value, which models half the thickness)", 2.0 * s["compliance"], b["expected"][0]["value"], "", "", 2),
             {"label": "Stiffness kept with 50 % of the mass", "measured": s["stiffness_kept"] * 100.0, "literature": None, "unit": "%", "error_pct": None, "digits": 0,
              "note": "the benchmark's own checks gave 62 to 64 %"}]

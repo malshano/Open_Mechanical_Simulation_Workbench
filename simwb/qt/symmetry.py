@@ -178,7 +178,7 @@ class Symmetry:
         except Exception as e:  # noqa: BLE001
             self.panel._fail(e)
             return None
-        self.panel.say(msg if job is not None else "Renamed.")
+        self.panel.say(msg if job is not None else "Renamed.", job=job is not None)
         self.panel.redo()
         return job
 

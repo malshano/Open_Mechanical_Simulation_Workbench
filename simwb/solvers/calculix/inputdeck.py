@@ -9,7 +9,7 @@ Boundary conditions
     fixed_support        all three displacements zero on the face nodes
     displacement         prescribed components
     frictionless_support one displacement zero per face - only flat faces normal to a coordinate axis (a curved face
-                         or a tilted plane needs a rotated local system per node: not written yet, a clear error says
+                         or a tilted plane needs a local axis system at each node: not written yet, a clear error says
                          so). The faces of one condition may face different axes: one node set per axis, so a node on
                          the edge between two of them is held in both directions
     force / pressure     nodal forces (*CLOAD)
@@ -156,9 +156,10 @@ def build(mesh: dict, body_props: dict, bcs: list, mode: str, gravity=None, n_mo
                     flat = bool((n_hat[mk] @ (nn / max(float(np.linalg.norm(nn)), 1e-300)) > 0.9999).all())
                     raise ValueError(f"'{bc['name']}': face {int(fid)} is {'tilted' if flat else 'curved'}. CalculiX "
                                      "frictionless supports are written for flat faces normal to the x, y or z axis "
-                                     "only (a hole or a tilted plane needs a rotated local system per node) - use the "
-                                     "built-in FEM for this support, or " + ("turn the part to align the face with an "
-                                     "axis." if flat else "take that face out of the support."))
+                                     "only (a hole, a curve or a tilted plane does not fit). Use the "
+                                     "built-in solver for this support, or " + ("turn the part to align the face with an "
+                                     "axis." if flat else "take that face out of the support.")
+                                     + f" To find face {int(fid)}, point at it in the 3D view: its number shows.")
                 by_axis.setdefault(ax, []).append(_face_nodes(tr[mk], edge_node)[1])
             for ax, groups in sorted(by_axis.items()):
                 set_name = name if len(by_axis) == 1 else name + "XYZ"[ax]
