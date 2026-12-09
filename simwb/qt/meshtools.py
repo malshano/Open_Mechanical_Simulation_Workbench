@@ -118,6 +118,21 @@ def _hex_notes(st: dict) -> tuple:
     return ("warn" if warn else "ok"), warn, info
 
 
+def plate_y_plus(st: dict, distance: float) -> float | None:
+    """y+ at `distance` (m) from the wall, from a turbulent flat plate as long as the reference length, at the flow speed of the study; None when there
+    is no stream to judge by (no speed, or rotors that hover: studies.speed_floor)."""
+    from .. import materials, studies
+    from ..solvers.openfoam import cases
+    se = st.get("settings") or {}
+    V = float(se.get("speed") or 0)
+    if V <= studies.speed_floor(bool(st.get("rotors") or st.get("moving_zones"))):
+        return None
+    L = float(((st.get("geometry") or {}).get("info") or {}).get("ref_length") or 0.1)
+    fl = materials.FLUIDS.get(se.get("fluid") or "air") or materials.FLUIDS["air"]
+    nu = fl["mu"] / fl["rho"]
+    return distance * V * math.sqrt(cases.FLAT_PLATE_CF * (V * L / nu) ** -0.2 / 2) / nu
+
+
 def mesh_notes(st: dict) -> tuple:
     """(tone 'ok'|'warn', [warnings], [information]) about the mesh of the study, as the web version's mesh verdict."""
     m, study = st["mesh"], st["study"]
@@ -148,33 +163,22 @@ def mesh_notes(st: dict) -> tuple:
             warn.append(f"About {_f(sz['cells_across_gap'], 2)} cells across the air gaps: use at least 6 for final numbers.")
     ly = s.get("layers") or {}
     if study == "external_aero" and ly.get("made") and ly.get("first_mm"):
-        se = st.get("settings") or {}
-        V = max(float(se.get("speed") or 1), 1)
-        L = float(((st.get("geometry") or {}).get("info") or {}).get("ref_length") or 0.1)
-        from .. import materials
-        fl = materials.FLUIDS.get(se.get("fluid") or "air") or materials.FLUIDS["air"]
-        nu = fl["mu"] / fl["rho"]
-        cf = 0.0576 * (V * L / nu) ** -0.2
-        yp = 0.5 * ly["first_mm"] / 1000 * V * math.sqrt(cf / 2) / nu          # (the centre of a layer is half its thickness from the wall)
-        info.append(f"Wall layers: {ly.get('layers_max', 0)} layers, the first {_f(ly['first_mm'])} mm thick: estimated wall y+ ≈ {_f(yp, 2)} "
-                    f"(30–300 for wall functions, about 1 to resolve the wall).")
+        yp = plate_y_plus(st, 0.5 * ly["first_mm"] / 1000)                      # (the centre of a layer is half its thickness from the wall)
+        if not ly.get("layers_max", 1):
+            info.append("Wall layers: none were made.")
+        else:
+            info.append(f"Wall layers: {ly.get('layers_max', 0)} layers, the first {_f(ly['first_mm'])} mm thick"
+                        + (f": estimated wall y+ ≈ {_f(yp, 2)} (30–300 for wall functions, about 1 to resolve the wall)." if yp else "."))
         warn += ly.get("warnings") or []
     elif study == "external_aero" and (ly.get("reason") and int((m.get("layers") or {}).get("n") or 0) > 0):
         info.append("Wall layers: " + ly["reason"])
     if study == "external_aero" and nw and not ly.get("made"):
         # a flat-plate estimate of the y+ of the first cell centre (tetrahedra: about 0.2 h from the wall)
-        se = st.get("settings") or {}
-        V = max(float(se.get("speed") or 1), 1)
-        L = float(((st.get("geometry") or {}).get("info") or {}).get("ref_length") or 0.1)
-        from .. import materials
-        fl = materials.FLUIDS.get(se.get("fluid") or "air") or materials.FLUIDS["air"]
-        nu = fl["mu"] / fl["rho"]
-        Re = V * L / nu
-        cf = 0.0576 * Re ** -0.2
-        yp = 0.2 * nw * V * math.sqrt(cf / 2) / nu
-        info.append(f"Estimated wall y+ ≈ {_f(yp, 2)} (30–300 ideal).")
-        if yp > 500:
-            warn.append("y+ is high: use a finer preset.")
+        yp = plate_y_plus(st, 0.2 * nw)
+        if yp:
+            info.append(f"Estimated wall y+ ≈ {_f(yp, 2)} (30–300 ideal).")
+            if yp > 500:
+                warn.append("y+ is high: use a finer preset.")
     if study not in SOLID_STUDIES and s.get("cells", 0) < 60000:
         warn.append("Coarse for CFD: a first look only.")
     return ("warn" if warn else "ok"), warn, info
@@ -246,8 +250,12 @@ def layer_numbers(st: dict) -> dict | None:
     from ..solvers.openfoam import cases
     fl = materials.FLUIDS.get(se.get("fluid") or "air") or materials.FLUIDS["air"]
     try:
-        return cases.layer_plan(V, L, fl["mu"] / fl["rho"], se.get("turbulence", "kOmegaSST"), n, float(ly.get("growth", 1.2)),
-                                st.get("moving_zones") or [], ly.get("first"), ly.get("y_plus"))
+        out = cases.layer_plan(V, L, fl["mu"] / fl["rho"], se.get("turbulence", "kOmegaSST"), n, float(ly.get("growth", 1.2)),
+                               st.get("moving_zones") or [], ly.get("first"), ly.get("y_plus"), rotors=bool(st.get("rotors")))
+        bb = ((st.get("geometry") or {}).get("info") or {}).get("parts_bbox")
+        size = min(bb[i + 3] - bb[i] for i in range(3)) if bb and not ly.get("clamp") else None      # (a clamp makes a thinner layer)
+        out["problem"] = cases.wall_layer_problem(out["first"], out["delta"], size, out["y_plus"], bool(st.get("moving_zones")))
+        return out
     except Exception:  # noqa: BLE001 - the readout is a help: it never stops the panel
         return None
 
@@ -296,6 +304,12 @@ class AdvisorCard(QWidget):
         lay = rec["layers"]
         if lay.get("n"):
             txt += f" Wall layers: {lay['n']} with the first {mm(lay['first_mm'] / 1000) if lay.get('first_mm') else '–'} mm (y+ about {_f(lay.get('y_plus'), 2)})."
+        elif lay.get("problem"):
+            txt += f" <span style='color:{warn}'>Wall layers: none. {lay['problem']}</span>"
+        elif lay.get("fit") == 0:
+            txt += f" Wall layers: none. Not even one {mm(lay['first_mm'] / 1000)} mm layer fits on the thinnest part."
+        elif a.get("turbulence") == "laminar":
+            txt += " Wall layers: none set by the recipe (laminar flow: set them yourself)."
         if rec["estimate"].get("reduced"):
             txt += f" <span style='color:{warn}'>Coarsened to fit the free memory.</span>"
         self.why.setText(txt if smart else f"<span style='color:{mute}'>Off: the old sizing is used.</span> " + txt)
@@ -365,8 +379,9 @@ class LayerCard(QWidget):
         warn, mute, ok = t["warn_text"], t["muted"], t["ok_text"]
         if made:
             tetra, lc = ly.get("cells_before") or ly["types"]["tetrahedra"], ly.get("layer_cells", 0)
-            txt = (f"<span style='color:{ok}'><b>✓ {ly.get('layers_max', 0)} layers made</b></span> on {_pct(ly.get('extruded_percent'))} % of the wall faces. "
-                   f"The solver runs this mesh: {ly['cells']:,} cells ({tetra:,} tetrahedra + {lc:,} layer cells).")
+            head = (f"<span style='color:{ok}'><b>✓ {ly.get('layers_max', 0)} layers made</b></span> on {_pct(ly.get('extruded_percent'))} % of the wall faces. "
+                    if ly.get("layers_max", 1) else f"<span style='color:{warn}'><b>⚠ No wall layers were made.</b></span> ")
+            txt = head + f"The solver runs this mesh: {ly['cells']:,} cells ({tetra:,} tetrahedra + {lc:,} layer cells)."
             if stale:
                 txt = (f"<span style='color:{warn}'><b>⚠ The layer settings changed</b></span> since these layers were made: press "
                        f"<b>Make the layers again</b> to update what you see here and in the 3D view (the run uses the new settings either way).<br>" + txt)

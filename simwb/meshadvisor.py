@@ -51,8 +51,8 @@ def memory_cap_cells(free_bytes: float | None = None) -> float | None:
     return 0.5 * free_bytes / BYTES_PER_CELL
 
 
-def flow_direction(settings: dict) -> tuple:
-    """(unit vector of the flow, speed m/s). With no speed (a hovering rotor) the flow is the downwash: against the up axis."""
+def flow_direction(settings: dict, rotors: bool = False) -> tuple:
+    """(unit vector of the flow, speed m/s). With no speed, or with rotors that hover, the flow is the downwash: against the up axis."""
     from . import studies
     from .solvers.openfoam import cases
     try:
@@ -60,7 +60,7 @@ def flow_direction(settings: dict) -> tuple:
     except Exception:  # noqa: BLE001 - an unusable setting: the setup says so, here only the direction matters
         U = np.zeros(3)
     V = float(np.linalg.norm(U))
-    if V > 0.1:
+    if V > studies.speed_floor(rotors):
         return U / V, V
     up = np.asarray(studies.AXES.get(settings.get("up_axis", "+z"), (0.0, 0.0, 1.0)), float)
     return -up / (np.linalg.norm(up) or 1.0), V
@@ -69,14 +69,16 @@ def flow_direction(settings: dict) -> tuple:
 def analyse(data: dict, faces: list, info: dict) -> dict:
     """The shape and the flow as the mesh needs them: length along the flow, lateral extents, the thinnest feature, the domain round the body in body
     lengths, the Reynolds number and the boundary layer. Lengths in metres."""
-    from . import materials
+    from . import materials, studies
     from .gmsh_worker import face_width
     from .solvers.openfoam import cases
     s = data.get("settings") or {}
     bb = np.asarray(info["parts_bbox"], float)
     lo, hi = bb[:3], bb[3:]
     ext = hi - lo
-    u, V = flow_direction(s)
+    rotors = bool(data.get("rotors") or data.get("moving_zones"))
+    floor = studies.speed_floor(rotors)
+    u, V = flow_direction(s, rotors)
     ax = int(np.argmax(np.abs(u)))                                   # (the world axis nearest to the flow; the boxes of the recipe follow it)
     sign = 1.0 if u[ax] >= 0 else -1.0
     corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
@@ -90,11 +92,11 @@ def analyse(data: dict, faces: list, info: dict) -> dict:
     feature = float(min(feats)) if feats else float(ext.min())
     fl = materials.get_fluid(s.get("fluid", "air"))
     nu = fl["mu"] / fl["rho"]
-    re = V * length / nu if V > 0.1 else 0.0
-    delta = cases.boundary_layer_thickness(V, length, nu, s.get("turbulence") == "laminar") if V > 0.1 and length > 0 else 0.0
+    re = V * length / nu if V > floor else 0.0
+    delta = cases.boundary_layer_thickness(V, length, nu, s.get("turbulence") == "laminar") if V > floor and length > 0 else 0.0
     out = {"lo": lo.tolist(), "hi": hi.tolist(), "ext": ext.tolist(), "flow": u.tolist(), "speed": V, "axis": ax, "sign": sign, "length": length,
            "span": span, "depth": depth, "lateral_axes": lat, "ref_length": L, "feature": feature, "thin": float(ext.min()), "nu": nu, "reynolds": re,
-           "boundary_layer": delta, "turbulence": s.get("turbulence", "kOmegaSST")}
+           "boundary_layer": delta, "turbulence": s.get("turbulence", "kOmegaSST"), "speed_floor": floor, "zones": bool(data.get("moving_zones"))}
     dom = info.get("domain") or {}
     if dom.get("box_min") is not None and length > 0:
         dmin, dmax = np.asarray(dom["box_min"], float), np.asarray(dom["box_max"], float)
@@ -160,14 +162,17 @@ def recipe(an: dict, preset: str = "medium", growth: float | None = None, free_b
              {"name": "Wake", "min": list(wake_lo), "max": list(wake_hi), "size": h_wake}]
     # the layers: the first layer for the wall treatment, the number the thinnest part leaves room for (a layer grows from each side of it)
     from .solvers.openfoam import cases, layermesh
+    from . import studies
     V, nu = an["speed"], an["nu"]
     laminar = an["turbulence"] == "laminar"
     y_plus = None if laminar else WALL_FUNCTION_Y_PLUS
-    first = cases.layer_first_thickness(V, c, nu, (), y_plus) if (V > 0.1 and not laminar) else None
+    floor = an.get("speed_floor", studies.HOVER_SPEED)
+    first = cases.layer_first_thickness(V, c, nu, (), y_plus, rotors=floor >= studies.HOVER_SPEED) if (V > floor and not laminar) else None
     n_layers, fit = 0, None
+    problem = cases.wall_layer_problem(first, an.get("boundary_layer"), an.get("thin"), y_plus, an.get("zones"))
     if first:
         fit = layermesh.layers_that_fit(first * 1000, 1.2, an["feature"] * 1000)
-        n_layers = max(min(int(fit if fit is not None else 3), 5), 0) if fit != 0 else 0
+        n_layers = max(min(int(fit if fit is not None else 3), 5), 0) if (fit != 0 and not problem) else 0
     rat = [
         f"Cells along the {c * 1000:.0f} mm length of the body on smooth walls: {c / h_surf:.0f} -> {h_surf * 1000:.2f} mm (curvature, thin parts and sharp edges get finer).",
         f"Near field, {NEAR_UP:g} lengths round the body and {NEAR_DOWN:g} behind it: {h_near * 1000:.1f} mm ({t['k_near']:g} wall cells), growing by {g:g} outside it.",
@@ -175,7 +180,9 @@ def recipe(an: dict, preset: str = "medium", growth: float | None = None, free_b
         "the wake carries the drag; it used to sit in cells as big as the far field.",
         f"Growth {g:g} from the walls: published gridding guidelines keep it below 1.25.",
     ]
-    if first:
+    if problem:
+        rat.append(f"Wall layers: none. {problem}")
+    elif first:
         rat.append(f"Wall layers: the first layer {first * 1000:.2f} mm for y+ about {WALL_FUNCTION_Y_PLUS:g} (the wall functions of {an['turbulence']} want 30 or more; 5 to 30 is the "
                    f"buffer layer where they are least accurate); {n_layers} layer(s) fit on the thinnest part ({an['feature'] * 1000:.1f} mm).")
     elif laminar:
@@ -188,7 +195,7 @@ def recipe(an: dict, preset: str = "medium", growth: float | None = None, free_b
     # (the cells are counted with the final sizes)
     cells = zone_cells(an, h_surf, t)
     return {"preset": preset, "h_surf": h_surf, "h_near": h_near, "h_wake": h_wake, "growth": g, "n_curv": 24 if preset not in ("quick", "coarse") else 16,
-            "boxes": boxes, "layers": {"n": n_layers, "growth": 1.2, "y_plus": y_plus, "first_mm": first * 1000 if first else None, "fit": fit},
+            "boxes": boxes, "layers": {"n": n_layers, "growth": 1.2, "y_plus": y_plus, "first_mm": first * 1000 if first else None, "fit": fit, "problem": problem},
             "edge_refinement": 4.0, "extend_boundary": False, "rationale": rat, "estimate": {"cells_zones": cells, "cap": cap, "reduced": bool(reduced)}}
 
 
@@ -288,13 +295,15 @@ def scorecard(an: dict, ms: dict, stats: dict | None = None) -> dict:
     if ly.get("made"):
         e = ly.get("extruded_percent")
         add("layers", "Wall layers", f"{ly.get('layers_max', 0)} layers on {e:.0f} % of the wall" if e is not None else "made", "at least 95 % of the wall",
-            band(e, 95, 85, False), "; ".join(ly.get("warnings") or []) if (e or 100) < 95 else "")
+            band(e, 95, 85, False), "; ".join(ly.get("warnings") or []) if (e is not None and e < 95) else "")
         first = (ly.get("first_mm") or 0) / 1000
-        if first and an["speed"] > 0.1 and an["turbulence"] != "laminar":
-            cf = 0.0576 * an["reynolds"] ** -0.2
+        if first and ly.get("layers_max", 1) and an["reynolds"] > 0 and an["turbulence"] != "laminar":  # (no Reynolds number for a hovering craft)
+            from .solvers.openfoam import cases
+            cf = cases.FLAT_PLATE_CF * an["reynolds"] ** -0.2
             yp = 0.5 * first * an["speed"] * math.sqrt(cf / 2) / an["nu"]
-            add("yplus", "First layer y+ (estimated)", f"{yp:.0f}", "5 or less, or 30 or more", "ok" if (yp <= 5 or yp >= 30) else "warn",
-                "5 to 30 is the buffer layer: the wall functions are least accurate there. Set a target y+ of about 40, or about 1 with many more layers." if 5 < yp < 30 else "")
+            buffer = 5 < round(yp) < 30                                       # (judged as shown: a layer sized for 30 comes out as 29.99)
+            add("yplus", "First layer y+ (estimated)", f"{yp:.0f}", "5 or less, or 30 or more", "warn" if buffer else "ok",
+                "5 to 30 is the buffer layer: the wall functions are least accurate there. Set a target y+ of about 40, or about 1 with many more layers." if buffer else "")
     else:
         add("layers", "Wall layers", "not made" + (f": {ly['reason']}" if ly.get("reason") else ""), "made", "info" if not ly else "warn",
             "Set a number of layers (Mesh step, Wall layers) and generate the mesh with OpenFOAM installed." if not ly.get("reason") else "")

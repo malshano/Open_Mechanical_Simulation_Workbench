@@ -50,13 +50,16 @@ def layers_that_fit(first_mm, growth, feature_mm) -> int | None:
     return n
 
 
-def layer_warnings(extruded_percent, total_mm, first_mm, growth, n_asked, feature_mm, non_orth=None) -> tuple:
-    """([warnings in words], layers_that_fit) for a layer step that is done: what to change when the wall lost layers, and why."""
+def layer_warnings(extruded_percent, total_mm, first_mm, growth, n_asked, feature_mm, non_orth=None, problem=None) -> tuple:
+    """([warnings in words], layers_that_fit) for a layer step that is done: what to change when the wall lost layers, and why. `problem`
+    (cases.wall_layer_problem) says that the flow, not the mesh, is the reason: it replaces the advice about the mesh."""
     warn = []
     fit = layers_that_fit(first_mm, growth, feature_mm)
     lost = extruded_percent is not None and extruded_percent < 98
     thick = bool(feature_mm and total_mm and 2 * total_mm > feature_mm)
-    if lost and thick and fit is not None:
+    if problem:
+        warn.append((f"Only {extruded_percent:.0f}% of the wall got layers. " if lost else "") + problem)
+    elif lost and thick and fit is not None:
         warn.append(f"Only {extruded_percent:.0f}% of the wall got layers. A layer grows from each side of the thinnest part ({feature_mm:.1f} mm) and "
                     f"{n_asked} layers are {total_mm:.2f} mm thick each side, so they run into each other and OpenFOAM removes them there. "
                     + (f"{fit} layer{'s' if fit != 1 else ''} of this growth fit{'s' if fit == 1 else ''}: lower the number of layers, or the growth ratio, "

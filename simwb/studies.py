@@ -484,7 +484,8 @@ STUDIES = {
               help="A steady run stops early once the 100-iteration average of the total force (and moment) and of the "
                    "friction (viscous) force has stopped changing: the change between two successive 100-iteration "
                    "windows must be below this share of the total load (and below 5 times this share of the friction "
-                   "force itself). Checked from iteration 500 on. 0 = never stop early: the run goes to Max iterations "
+                   "force itself). A load near zero has a smallest limit (this share of 1 % of dynamic pressure x "
+                   "reference area, at most 0.0001 N; the pressure is that of the fastest of flow, rotor or blade-tip speed). Checked from iteration 500 on. 0 = never stop early: the run goes to Max iterations "
                    "and is then never reported as converged (by design); judge it from the solver residuals of the "
                    "results. Lower it (0.02) to compare small differences."),
             P("max_hours", "Time limit", "h", 0.0, min=0, max=1000,
@@ -855,6 +856,14 @@ def validate_params(study_name: str, bc_type: str, params: dict) -> dict:
 
 
 AXES = {"+x": (1, 0, 0), "-x": (-1, 0, 0), "+y": (0, 1, 0), "-y": (0, -1, 0), "+z": (0, 0, 1), "-z": (0, 0, -1)}
+
+HOVER_SPEED = 0.1        # m/s: a craft with rotors that is slower than this hovers, and the stream through it is the downwash
+
+
+def speed_floor(rotors: bool = False) -> float:
+    """The speed above which the free stream of an external flow counts (its direction, Reynolds number and boundary layer). Without rotors every
+    speed does: nothing else moves the air (issue 82)."""
+    return HOVER_SPEED if rotors else 1e-9
 
 
 # The symmetry plane is a boundary condition of every study: a mirror. It is created from a flat face or from a plane

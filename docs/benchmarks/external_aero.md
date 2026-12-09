@@ -26,8 +26,10 @@ The Results cards show the drag force with 3 digits and Cd with 3 decimals; the 
 | circular cylinder, steady Re = 20, 0.59 M / 1.15 M cells | Cd = 2.045 (Dennis and Chang 1970) | 2.188 / 2.188 | +7.0 % / +7.0 % |
 | cylinder Re = 40, air box twice as large (60 d up and down, 40 d to the sides), 0.59 M cells | 1.522 | 1.644 | +8.0 % (the same mesh size in the small box: +7.6 %) |
 | NACA 0012 at low angle of attack | Abbott and von Doenhoff; Ladson | **not run**, see section 4 | |
+| cylinder Re = 40, **after the corrections** (headless run of the example, one run), 0.59 M cells | 1.522 | 1.610 | +5.8 % |
+| cylinder Re = 20, **after the corrections** (headless run of the example, one run), 0.59 M cells | 2.045 | 2.166 | +5.9 % |
 
-The cylinder reads 6.5 to 8 % high in every run. That is an error bar of this setup, not a pass. Section 3 and 5 say what was tested (box size: no effect; mesh: small effect) and what was not.
+The cylinder read 6.5 to 8 % high in every run of the record, and 5.8 to 5.9 % high after the corrections of section 2. That is an error bar of this setup, not a pass. Section 3 and 5 say what was tested (box size: no effect; mesh: small effect) and what was not.
 
 ## 1. Laminar flat plate: Blasius friction
 
@@ -44,7 +46,7 @@ Mesh: preset button, *Smart sizing* off, *Wall layers*: 12 layers growing by 1.2
 | coarse | 101,975 | 8.03 of 12 (83 % of planned thickness) | 0.0029299 | -1.86 % | 0.003060 (0.0166 N) | +2.5 % | 2, 9, 25, 90 % | 86 s, 511 iterations |
 | medium | 170,174 | 6.01 of 12 (70 %) | 0.0030782 | +3.11 % | 0.003199 (0.0173 N) | +7.2 % | 3, 11, 23, 79 % | 112 s, 506 iterations |
 
-Both runs stopped by the app's stopping rule ("Stop when forces settle", default 0.2 %); they are flagged converged by it, the residuals are not below their targets. **The friction error changes sign between the meshes**, so it is not converging from one side.
+Both runs stopped by the app's stopping rule ("Stop when forces settle", default 0.2 %); they are flagged converged by it, the residuals are not below their targets. (In that version the smallest limit of the total-force test was a fixed 1e-4 N, about 0.6 % of this drag, not 0.2 %. The limit is now relative; these runs were not repeated.) **The friction error changes sign between the meshes**, so it is not converging from one side.
 Seven runs of the coarse settings (the mesh is rebuilt each time) gave -3.2, -2.2, -1.8, -2.5, -2.7, -1.5 and -1.9 %, four runs of the medium settings +3.0, +3.4, +1.4 and +3.1 %: the scatter of the rebuilt mesh is about 1.5 percentage points, and the
 two meshes differ by much more than that. The medium mesh kept fewer of its 12 layers than the coarse one in the runs where it was recorded (5.9, 8.4 and 6.0 of 12 in three runs); the run with 8.4 layers was the one with +1.4 %. That is a pattern in three runs, not a proof.
 
@@ -96,7 +98,7 @@ Re = U d / nu with d = 10 mm: U = 0.03032 m/s (Re = 20) and 0.06064 m/s (Re = 40
 
 **How "two-dimensional" is made, and what that costs.** The program meshes a body only inside an air box that encloses it with 2 % of its largest size to spare, so an endless cylinder cannot be set up. The slice used: a cylinder 100 mm long (10 d) in an air box 105 mm wide;
 the two side faces of the box and the two end faces of the cylinder get **Slip wall (frictionless)** (so there is no friction on them). The 2.5 mm gap between each cylinder end and the box wall is a small bypass, slip on both sides, that is not part of the idealised 2D flow and may let a little air past the cylinder ends.
-The other box faces are the free stream: 20 d upstream, 40 d downstream, 20 d to each side (blockage 1/40 = 2.5 %). The drag area is d times 100 mm (the card's projected frontal area, 10 cm2).
+The other box faces are the free stream: 40 d upstream, 20 d downstream, 20 d to each side (blockage 1/40 = 2.5 %). The stream goes toward -x, so upstream is at +x (the box is x -200 to 400 mm). The drag area is d times 100 mm (the card's projected frontal area, 10 cm2).
 
 **Steps (from `transcripts/aero_cylinder.txt`).** New External aerodynamics study; import the cylinder; Geometry: type the six box sizes in the boxes of *Air volume*, **Apply**, *Air box* and *Show all*; Setup: *Flow model* laminar, *Flow speed*, *Free-stream turbulence* 0.1;
 click the two side faces of the box (Ctrl for the second) and choose *Slip wall (frictionless)* in the *Add boundary condition* box; hide the air box, *Fit*, click the two end faces of the cylinder and do the same; Mesh: preset, *Smart sizing* on, no wall layers (see section 6),
@@ -110,7 +112,7 @@ click the two side faces of the box (Ctrl for the second) and choose *Slip wall 
 | 20 | medium | 1,148,428 | 0.212 / 0.64 mm | 2.192 | 2.1875 | 2.045 | +7.0 % | 58 % | 408 s |
 | 40, box twice as large | quick | 587,109 | 0.25 / 0.75 mm | 1.647 | 1.6438 | 1.522 | +8.0 % | 63 % | 236 s |
 
-All runs stopped near 500 iterations by the stopping rule (flagged converged; residuals not below their targets; the residual curves are still falling slowly in the pictures). The wall y+ is below 1 everywhere (no wall layers; the first cell is the 0.2 mm surface cell).
+All runs stopped near 500 iterations by the stopping rule (flagged converged; residuals not below their targets; the residual curves are still falling slowly in the pictures). **The rule of that version did not really test these forces:** its smallest limit was a fixed 1e-4 N for the total force, above the whole drag (about 1.2e-6 and 3.6e-6 N), and 1e-6 N for the friction force. Both limits are now relative (see *After the corrections* below). The wall y+ is below 1 everywhere (no wall layers; the first cell is the 0.2 mm surface cell).
 
 **The two resolutions are a genuine pair this time.** (At a first attempt a 5000 MB budget coarsened the bulk of the medium mesh until both meshes were about half a million cells; that pair is not used.) Doubling the cells changes Cd by -1.0 % at Re = 40 and by 0.0 % at Re = 20; that is
 too few points to extrapolate, and the change at Re = 40 is smaller than the 6.5 % offset from the reference.
@@ -118,6 +120,17 @@ too few points to extrapolate, and the change at Re = 40 is smaller than the 6.5
 **Warnings the program gave on the cylinder meshes, and what they could do.** The Mesh advisor scores every one of these meshes 0.60 (5 checks ok, 2 to look at, 3 failed): *wall cells* 0.3 mm = 2.8 % of the body length (medium 0.2 mm = 2.4 %; target at most 1.5 %: warning); *near field* cells up to 1.1 mm = 10.5 % of the length (medium 8.7 %; target at most 5 %: failed);
 *wake* cells up to 1.8 mm = 18 % of the length (medium 15 %; target at most 8 %: failed); *distance to the domain walls* upstream 19, sides 0, downstream 19 body lengths (target 8, 8, 15; "sides 0" is the 105 mm slab by construction: failed). The advisor says "the wake carries the drag", and 63 % of this drag is pressure drag: a wake and a near
 field coarser than the program's own targets are a plausible reason for part of the 6 to 8 % excess. The medium meshes are finer in the near field (0.9 mm instead of 1.1 mm) and the wake (1.5 instead of 1.8 mm) but still fail the targets, so the test of this explanation has not been done. The largest non-orthogonality of the quick mesh was 54 degrees; the quality verdict was "good: no poor cells".
+
+**The wake and domain checks above are not reliable** (issue 82). The version of these runs took a stream of 0.1 m/s or less for the downwash of a hovering rotor craft: the wake box of Smart sizing was below the cylinder (along -z), and the advisor measured the wake and the domain distances along z. This is fixed (the direction is now the free stream, -x).
+
+**After the corrections.** Measured on 2026-12-08 at commit 057d3a2 (version 0.4.0 plus the two corrections): a **headless** run of each example *Benchmark: circular cylinder* as it sets itself up (quick preset, Smart sizing, 5000 MB budget), **one run each**. This is not the through-window record above: no pictures, no transcript, no medium mesh, no larger box.
+
+| Re | cells | iterations | drag force | Cd | vs Dennis and Chang | vs Fornberg |
+|---|---|---|---|---|---|---|
+| 40 | 587,511 | 611 | 3.565e-6 N | 1.610 | +5.8 % | +7.5 % (1.4980) |
+| 20 | 586,205 | 800 | 1.199e-6 N | 2.166 | +5.9 % | +8.3 % (2.0001) |
+
+Both stopped by the stopping rule (residual targets not reached). The advisor measured upstream 39, sides 0, downstream 19 body lengths; near field 10.5 % and wake 18.2 % of the length (both still failed). The wake box and the stop rule changed together: how much of the change in Cd is due to each was not measured.
 
 Pictures (Re = 40 first, then Re = 20; the larger-box run's pictures are not kept). The line "Mesh: Adding the wall layers" in the output panel of these pictures is a generic message of the mesh step; the cylinder runs had no wall layers (the y+ block says "This run had no wall layers" and the layer summary reads "No layers"):
 
@@ -197,7 +210,7 @@ two-dimensional slice like section 2 at wall-resolving (y+ near 1) cell sizes, w
 
 ## 5. What is unproven, what is loose
 
-- **Cylinder: +6.5 to +8.0 % in every run.** Tested: the air box size (no effect, section 3); the mesh (two cell counts per Reynolds number; -1.0 % and 0.0 %). Not tested: a near-field and wake refinement that passes the advisor's targets (needs several million cells), the end-gap bypass, the stop rule, the far-field condition. Dennis and Chang's value is for unbounded flow; measured values are a few percent higher, and ours is still above those.
+- **Cylinder: +6.5 to +8.0 % in every run of the record, +5.8 and +5.9 % after the corrections (one run each).** Tested: the air box size (no effect, section 3); the mesh (two cell counts per Reynolds number; -1.0 % and 0.0 %). Not tested: a near-field and wake refinement that passes the advisor's targets (needs several million cells), the end-gap bypass, the stop rule, the far-field condition. Dennis and Chang's value is for unbounded flow; measured values are a few percent higher, and ours is still above those.
 - **Plate: friction error -1.9 % (coarse) and +3.1 % (medium)**, scatter between rebuilds of one setting about 1.5 points, sign change between the meshes, 78 degree non-orthogonality on both. The drag-card figure includes the wedge pressure drag (4 % of the total) and is not comparable with Blasius.
 - **The y+ view**: "Show y+ on the walls" changes the colouring of the walls in the 3D view, but at these picture scales the wall is a thin line or a small rod and the colouring cannot be read; the bars in the panel are the readable result. On the cylinder the panel prints y+ rounded to whole numbers (0).
 - **Estimate against the real mesh** (the estimate line and the memory budget): coarse plate estimated 140,000 cells (real 101,975, +37 %), medium plate 240,000 (170,174, +41 %), quick cylinder 1.1 million (586,027, +88 %), medium cylinder at Re 40 (budget-coarsened) 1.2 million (1,155,323, +4 %), Re 20 medium 1.8 million (1,148,428, +57 %). The estimate is an upper range for these meshes, accurate only after the budget coarsened the bulk. The memory use of the runs was not measured against the estimate. The budget did what it says (coarsened far field, near field, wake and growth to fit) and kept the wall sizes.

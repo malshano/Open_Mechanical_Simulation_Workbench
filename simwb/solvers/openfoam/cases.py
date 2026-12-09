@@ -288,18 +288,38 @@ def _enclosed_cells(tets, barrier_tris, guess):
     return frac[lab] > 0.5
 
 
-def layer_first_thickness(V, L, nu, zones=(), y_plus=30.0) -> float:
+FLAT_PLATE_CF = 0.058    # turbulent flat plate, Cf = 0.058 Re^-0.2: the one constant of the layer sizing and of every y+ estimate
+
+
+def wall_layer_problem(first, delta, size, y_plus, zones=False) -> str | None:
+    """Why the automatic first layer of a wall-function model is of no use on this body, or None. A wall function reads the first cell inside the
+    boundary layer: a first layer thicker than the whole boundary layer `delta` is of no use (a slow flow or a small body). `size`: the smallest
+    overall dimension of the body; when the layer is as thick as that, none is made (measured on a 10 mm bar: 15 mm and more gave no layers, 7 mm
+    still gave some). `y_plus`: None for the laminar model or a first layer set by the user, and then nothing is said. Not judged with rotating
+    zones, whose blades size the layer. Lengths in metres."""
+    if zones or not y_plus or not first or not delta or first <= delta:
+        return None
+    mm = lambda v: f"{v * 1000:.0f}" if v >= 0.1 else f"{v * 1000:.3g}"  # noqa: E731
+    head = f"Flow too slow for wall functions: y+ {y_plus:g} needs a {mm(first)} mm first layer"
+    fix = "Set layers to 0, use the laminar model, or set the first layer."
+    if size and first >= size:
+        return f"{head}; the body is {mm(size)} mm. No layers will be made. {fix}"
+    return f"{head}; the boundary layer is only {mm(delta)} mm. {fix}"
+
+
+def layer_first_thickness(V, L, nu, zones=(), y_plus=30.0, rotors=False) -> float:
     """First wall-layer thickness for a y+ of about `y_plus` (30: the k-omega SST / k-epsilon wall functions) at the CENTRE of the first cell, which is
     where OpenFOAM measures it: half the thickness from the wall. (This used to size the layer so that y+ was reached at its outer face, and the cells
     came out at half the y+ asked for: a mean y+ of 15.8 on a wing run set up for 30, in the buffer layer where wall functions are least accurate.)
     From a turbulent flat plate (Cf = 0.058 Re^-0.2): the body at the flight speed over its length, and each rotating zone at 75 % of its
     tip speed over a chord of 15 % of its radius. The thinnest wins. (Layers sized relative to the local wall cell
-    came out 0.08 mm on thin blades: time steps of 1e-7 s.)"""
+    came out 0.08 mm on thin blades: time steps of 1e-7 s.)
+    `rotors`: the craft has rotor disks (`zones` count too). Then a body slower than studies.HOVER_SPEED hovers and does not size the layer."""
     out = []
-    for U, Lc in [(V, L)] + [(abs(z["rpm"]) * 2 * math.pi / 60 * 0.75 * z["radius"], 0.15 * z["radius"])
-                             for z in zones]:
-        if U > 0.1 and Lc > 0:
-            cf = 0.058 * (U * Lc / nu) ** -0.2
+    for U, Lc, floor in [(V, L, studies.speed_floor(rotors or bool(zones)))] + [
+            (abs(z["rpm"]) * 2 * math.pi / 60 * 0.75 * z["radius"], 0.15 * z["radius"], studies.HOVER_SPEED) for z in zones]:
+        if U > floor and Lc > 0:
+            cf = FLAT_PLATE_CF * (U * Lc / nu) ** -0.2
             out.append(2.0 * y_plus * nu / (U * math.sqrt(cf / 2)))
     return min(out) if out else 0.01 * L
 
@@ -320,7 +340,7 @@ def boundary_layer_thickness(V, L, nu, laminar: bool) -> float:
     return 5.0 * L / math.sqrt(re) if laminar else 0.37 * L * re ** -0.2
 
 
-def layer_plan(V, L, nu, model: str, n: int, growth: float, zones=(), first=None, y_plus=None) -> dict:
+def layer_plan(V, L, nu, model: str, n: int, growth: float, zones=(), first=None, y_plus=None, rotors=False) -> dict:
     """First layer thickness (m) and what it resolves, for n wall layers growing by `growth`.
 
     Wall-function models (k-omega SST, k-epsilon ...): the first cell centre at y+ ~ 30 (`layer_first_thickness`).
@@ -330,7 +350,7 @@ def layer_plan(V, L, nu, model: str, n: int, growth: float, zones=(), first=None
     A `first` given by the user is kept and only reported. `y_plus` is the user's target for the first cell centre (default 30; about 1 resolves the
     viscous sublayer and needs many more layers, see cells_across_delta). Returns {first, n, growth, delta, cells_across_delta, total, laminar, y_plus}."""
     laminar = model == "laminar"
-    delta = boundary_layer_thickness(V, L, nu, laminar) if V > 0.1 else 0.0
+    delta = boundary_layer_thickness(V, L, nu, laminar) if V > studies.speed_floor(rotors or bool(zones)) else 0.0
     n = max(int(n), 1)
     g = max(float(growth), 1.0001)
     series = (g ** n - 1.0) / (g - 1.0)                    # sum of the layer thicknesses / the first one
@@ -339,7 +359,7 @@ def layer_plan(V, L, nu, model: str, n: int, growth: float, zones=(), first=None
     elif laminar and delta > 0:
         t1 = max(1.3 * delta / series, delta / 200.0)
     else:
-        t1 = layer_first_thickness(V, L, nu, zones, float(y_plus) if y_plus else 30.0)
+        t1 = layer_first_thickness(V, L, nu, zones, float(y_plus) if y_plus else 30.0, rotors)
     total = t1 * series
     across = 0.0
     if delta > 0 and t1 > 0:                               # layers inside delta: solve t1 (g^k - 1)/(g - 1) = delta
@@ -956,7 +976,7 @@ relaxationFactors
         g = float(lay.get("growth", 1.2))
         # automatic first layer: y+ ~ 30 for the wall-function models, a resolved boundary layer when laminar
         first = layer_plan(V, L, nu, s.get("turbulence", "kOmegaSST"), n_lay, g, project.get("moving_zones") or [],
-                           lay.get("first"), lay.get("y_plus"))["first"]
+                           lay.get("first"), lay.get("y_plus"), rotors=bool(rotors))["first"]
         if lay.get("clamp"):
             # (#33) all the layers together fit inside a share (half) of the local thickness of the body on most of the wall: fewer layers, or a thinner one
             from . import layermesh

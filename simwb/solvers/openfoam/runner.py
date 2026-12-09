@@ -356,12 +356,29 @@ def monitor_outputs(text: str, meta: dict, window: int = 300) -> dict:
     return _monitor_steady(text, meta, window)
 
 
+# the force stop rule: the smallest limit, so that a load of zero can settle (see force_floor)
+FORCE_FLOOR_N = 1e-4         # N: the floor is never above this
+ZERO_LOAD_SHARE = 0.01       # ... and never above the tolerance of a load of 1 % of the reference force q A
+
+
+def force_floor(meta: dict, frac: float) -> float:
+    """The smallest limit (N) of the force stop rule. The rule is a share (`frac`) of the load; a load near zero would never meet it, so the limit is
+    not taken below that share of 1 % of q A (q = 1/2 rho U^2: the free stream, or the faster air of rotor disks or blade tips; A = the reference
+    area), and never above 1e-4 N. (A fixed floor of 1e-4 N was 28 times the drag of a 10 mm cylinder at 0.06 m/s: the rule stopped a run whatever
+    the force did.) 0 when the case does not give q A."""
+    U = max([abs(float(meta.get("speed") or 0.0))]
+            + [abs(float(r.get("induced_velocity") or 0.0)) for r in meta.get("rotors") or []]
+            + [abs(float(z.get("omega") or 0.0)) * float(z.get("blade_radius") or 0.0) for z in meta.get("moving_zones") or []])
+    A = float(meta.get("ref_area") or 0.0) or float(meta.get("ref_length") or 0.0) ** 2
+    return min(FORCE_FLOOR_N, frac * ZERO_LOAD_SHARE * 0.5 * float(meta.get("rho") or 0.0) * U * U * A)
+
+
 def _monitor_steady(text: str, meta: dict, window: int = 300) -> dict:
     """Engineering convergence: have the quantities the user cares about stopped changing?
 
     CHT : hottest solid temperature changes < 0.1 % of its rise (min 0.01 K) over the last `window` iterations
     aero: after >= 500 iterations, the 100-iteration mean force and moment change by < auto_stop_tol_pct (default 0.2 %, 0 = off) of the total load
-          (frame force + rotor drag; moments scaled by the reference length) over the last 200 iterations"""
+          (frame force + rotor drag; moments scaled by the reference length) over the last 200 iterations; the smallest limit is `force_floor`"""
     times = [float(t) for t in RE_TIME.findall(text)]
     it = times[-1] if times else 0
     out = {"iteration": it, "stable": False}
@@ -443,14 +460,16 @@ def _monitor_steady(text: str, meta: dict, window: int = 300) -> dict:
             H = float(np.linalg.norm(sum((np.array(r.get("H_N", [0, 0, 0]), float) for r in meta.get("rotors", [])),
                                          np.zeros(3))))
             frac = float(meta.get("auto_stop_tol_pct", 0.2)) / 100.0   # the setting "Stop when forces settle" (0 = never)
-            tol = max(frac * (float(np.linalg.norm(f1)) + H), 1e-4) if frac > 0 else 0.0
+            share = frac * (float(np.linalg.norm(f1)) + H)
+            floor = force_floor(meta, frac)
+            tol = max(share, floor) if frac > 0 else 0.0
             out.update(dF_window_N=dF, force_N=f1.tolist(), tolerance_N=tol)
             ok_m, txt_m = True, ""
             if len(ms) > win:
                 m1 = np.mean(ms[-win // 2:], axis=0)
                 dM = float(np.linalg.norm(m1 - np.mean(ms[-win:-win // 2], axis=0)))
-                ok_m = dM < tol * float(meta.get("ref_length") or 1.0)
-                txt_m = f", moment by {dM:.5f} N·m"
+                ok_m = dM <= tol * float(meta.get("ref_length") or 1.0)           # (<=: a load of exactly zero with no q A has a limit of 0)
+                txt_m = f", moment by {dM:.3g} N·m"
                 out["dM_window_Nm"] = dM
             # the friction (viscous) force must settle too, against its OWN size: a total that is steady can hide a
             # friction force that is still drifting (a plate: friction is the answer, a small part of the total).
@@ -462,18 +481,20 @@ def _monitor_steady(text: str, meta: dict, window: int = 300) -> dict:
                 v1 = np.mean(vs[-win // 2:], axis=0)
                 dV = float(np.linalg.norm(v1 - np.mean(vs[-win:-win // 2], axis=0)))
                 tol_v = max(5 * frac * float(np.linalg.norm(v1)), 0.01 * tol)
-                ok_v = dV < tol_v
-                txt_v = f" and friction force by {dV:.5f} N (limit {tol_v:.5f} N)"
+                ok_v = dV <= tol_v
+                txt_v = f" and friction force by {dV:.3g} N (limit {tol_v:.3g} N)"
                 out.update(dV_window_N=dV, tolerance_viscous_N=tol_v)
             elif frac > 0 and len(fs) > win:       # (no Viscous lines, or not one per force block: say that the friction was not checked)
                 txt_v = ""
                 out["viscous_check"] = "skipped: the log has no matching Viscous lines"
-            if frac > 0 and dF < tol and ok_m and ok_v:
+            if frac > 0 and dF <= tol and ok_m and ok_v:
                 out["stable"] = True
                 checked = "viscous_check" not in out
-                out["reason"] = (f"total force changed by {dF:.4f} N{txt_m}{txt_v} between the last two 100-iteration windows; "
+                limit = (f"{frac * 100:g} % of the total load" if share >= floor else
+                         f"{tol:.3g} N, the smallest limit: the total load is near zero")
+                out["reason"] = (f"total force changed by {dF:.3g} N{txt_m}{txt_v} between the last two 100-iteration windows; "
                                  + (f"both" if checked else "the total force is")
-                                 + f" below the tolerance ({frac * 100:g} % of the total load)"
+                                 + f" below the tolerance ({limit})"
                                  + ("" if checked else "; the friction force was not checked (the solver log has no matching Viscous lines)"))
     return out
 
