@@ -66,6 +66,21 @@ def flow_direction(settings: dict, rotors: bool = False) -> tuple:
     return -up / (np.linalg.norm(up) or 1.0), V
 
 
+def flow_length(data: dict, info: dict) -> float:
+    """The length of the body along the flow, in metres: the chord of a wing, the length of a body. THE length of every flow-sized quantity of the mesh: the
+    advisor, the scorecard, the layer readouts of the Mesh step and the layer step of the run all call this, so they cannot disagree. (The largest side
+    of the body, `ref_length`, is the span of a wing: 20 times the chord that sets its boundary layer.) Without the bounding box of the parts: `ref_length`."""
+    bb = info.get("parts_bbox")
+    if bb is None:
+        return float(info.get("ref_length") or 0.0)
+    bb = np.asarray(bb, float)
+    lo, hi = bb[:3], bb[3:]
+    u, _V = flow_direction(data.get("settings") or {}, bool(data.get("rotors") or data.get("moving_zones")))
+    corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+    proj = corners @ u
+    return float(proj.max() - proj.min())
+
+
 def analyse(data: dict, faces: list, info: dict) -> dict:
     """The shape and the flow as the mesh needs them: length along the flow, lateral extents, the thinnest feature, the domain round the body in body
     lengths, the Reynolds number and the boundary layer. Lengths in metres."""
@@ -81,9 +96,7 @@ def analyse(data: dict, faces: list, info: dict) -> dict:
     u, V = flow_direction(s, rotors)
     ax = int(np.argmax(np.abs(u)))                                   # (the world axis nearest to the flow; the boxes of the recipe follow it)
     sign = 1.0 if u[ax] >= 0 else -1.0
-    corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
-    proj = corners @ u
-    length = float(proj.max() - proj.min())                          # (the extent along the flow: the chord of a wing, the length of a body)
+    length = flow_length(data, info)                                 # (the extent along the flow: the chord of a wing, the length of a body)
     lat = [i for i in range(3) if i != ax]
     lat_ext = [float(ext[i]) for i in lat]
     span, depth = max(lat_ext), min(lat_ext)
@@ -138,6 +151,34 @@ def wake_box(an: dict, length: float, side: float) -> tuple:
     return lo.tolist(), hi.tolist()
 
 
+def none_text(problem: str) -> str:
+    """The sentence for a recipe without layers because the flow is too slow for wall functions. Each thing is said once: "No layers will be made" is in the
+    problem already, and a recipe that sets 0 layers does not tell the user to set 0 layers."""
+    from .solvers.openfoam import cases
+    text = problem[: -len(cases.LAYER_PROBLEM_FIX)].rstrip() + " To get layers, use the laminar model or set the first layer." if problem.endswith(cases.LAYER_PROBLEM_FIX) else problem
+    return text if "No layers will be made" in text else f"The recipe sets no wall layers. {text}"
+
+
+def own_layers(rec: dict, u: dict) -> None:
+    """Say what the layers of the user are in a recipe (changes `rec`): u {n, first_mm, y_plus, first_set, own, problem} are the layers the run will use. The
+    slow-flow warning of the recipe is for its own layers (y+ 40), so it goes when the user's layers are not those: the user's problem, if any, takes its
+    place, or "Your layers are kept". Nothing changes when the layers are the recipe's own."""
+    lay = rec["layers"]
+    if lay["n"] > 0 and u["n"] == lay["n"] and not u["first_set"] and u["y_plus"] == lay["y_plus"]:
+        return
+    first = f"{u['first_mm']:.3g} mm"
+    if u["problem"]:
+        text = u["problem"]
+    elif u["own"]:
+        text = f"Your layers are kept: {u['n']}, " + (f"first {first}." if u["first_set"] else f"y+ {u['y_plus']:g} (first {first}).")
+    else:
+        text = f"Your layers: {u['n']}, first {first}" + (f" (y+ about {u['y_plus']:g})." if u.get("y_plus") else ".")
+    rec["rationale"] = [r for r in rec["rationale"] if not r.startswith("Wall layers:") and not r.startswith("The recipe sets no wall layers")
+                        and not r.startswith("Flow too slow")]
+    rec["rationale"].insert(min(4, len(rec["rationale"])), text)
+    lay["user"] = {**u, "text": text}
+
+
 def recipe(an: dict, preset: str = "medium", growth: float | None = None, free_bytes: float | None = None, wake: dict | None = None) -> dict:
     """The smart sizing for a body in a flow, at a resolution preset: {preset, h_surf, h_near, h_wake, growth, n_curv, boxes[{name, min, max, size}],
     layers{n, growth, y_plus, first_mm, fit}, edge_refinement, extend_boundary, rationale[], estimate{cells_zones, cap, reduced}}. All sizes in metres.
@@ -181,7 +222,7 @@ def recipe(an: dict, preset: str = "medium", growth: float | None = None, free_b
         f"Growth {g:g} from the walls: published gridding guidelines keep it below 1.25.",
     ]
     if problem:
-        rat.append(f"Wall layers: none. {problem}")
+        rat.append(none_text(problem))
     elif first:
         rat.append(f"Wall layers: the first layer {first * 1000:.2f} mm for y+ about {WALL_FUNCTION_Y_PLUS:g} (the wall functions of {an['turbulence']} want 30 or more; 5 to 30 is the "
                    f"buffer layer where they are least accurate); {n_layers} layer(s) fit on the thinnest part ({an['feature'] * 1000:.1f} mm).")
@@ -286,7 +327,8 @@ def scorecard(an: dict, ms: dict, stats: dict | None = None) -> dict:
     if d:
         up, dn, sd = d["upstream"], d["downstream"], d["side"]
         lev = "ok" if (up >= 8 and sd >= 8 and dn >= 15) else "warn" if (up >= 4 and sd >= 4 and dn >= 8) else "bad"
-        add("domain", "Distance to the domain walls (in body lengths)", f"upstream {up:.0f}, sides {sd:.0f}, downstream {dn:.0f}", "at least 8, 8 and 15", lev,
+        bl = lambda x: f"{x:.0f}" if x >= 10 else f"{x:.1f}"   # noqa: E731 - (a gap of 0.25 lengths is not "0")
+        add("domain", "Distance to the domain walls (in body lengths)", f"upstream {bl(up)}, sides {bl(sd)}, downstream {bl(dn)}", "at least 8, 8 and 15", lev,
             "The walls of the domain are too near the body: the flow feels them. Enlarge the air volume." if lev != "ok" else "")
         big = max(d["size"])
         if big > 60:
@@ -302,7 +344,7 @@ def scorecard(an: dict, ms: dict, stats: dict | None = None) -> dict:
             cf = cases.FLAT_PLATE_CF * an["reynolds"] ** -0.2
             yp = 0.5 * first * an["speed"] * math.sqrt(cf / 2) / an["nu"]
             buffer = 5 < round(yp) < 30                                       # (judged as shown: a layer sized for 30 comes out as 29.99)
-            add("yplus", "First layer y+ (estimated)", f"{yp:.0f}", "5 or less, or 30 or more", "warn" if buffer else "ok",
+            add("yplus", "First layer y+ (estimated)", f"{float(f'{yp:.2g}'):g}", "5 or less, or 30 or more", "warn" if buffer else "ok",
                 "5 to 30 is the buffer layer: the wall functions are least accurate there. Set a target y+ of about 40, or about 1 with many more layers." if buffer else "")
     else:
         add("layers", "Wall layers", "not made" + (f": {ly['reason']}" if ly.get("reason") else ""), "made", "info" if not ly else "warn",

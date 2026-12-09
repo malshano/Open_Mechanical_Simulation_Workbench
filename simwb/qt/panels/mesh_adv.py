@@ -571,8 +571,10 @@ class MeshAdvanced(QWidget):
             txt = (f"{ln['n']} layers, growing by {fmt_num(round(ln['growth'], 3))}: the first is {fmt_num(round(ln['first'] * M, 4))} mm"
                    f"{aim}, all together {fmt_num(round(ln['total'] * M, 3))} mm.")
             if ln.get("delta"):
-                txt += (f" The boundary layer is about {fmt_num(round(ln['delta'] * M, 2))} mm thick: {fmt_num(round(ln['cells_across_delta'], 1))} "
-                        f"of the layers lie inside it" + (" (a laminar boundary layer needs about ten)." if ln.get("laminar") else "."))
+                ac = ln["cells_across_delta"]
+                inside = "less than 1 layer lies" if ac < 1 else f"{round(ac)} of the layers lie" if round(ac) > 1 else "1 layer lies"
+                txt += (f" The boundary layer is about {fmt_num(round(ln['delta'] * M, 2))} mm thick: {inside} inside it"
+                        + (" (a laminar boundary layer needs about ten)." if ln.get("laminar") else "."))
         elif int(ly.get("n") or 0) > 0:
             txt = "Set a flow speed above 0 in the Setup step to see the thickness of the layers."
         else:

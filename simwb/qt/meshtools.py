@@ -119,15 +119,20 @@ def _hex_notes(st: dict) -> tuple:
 
 
 def plate_y_plus(st: dict, distance: float) -> float | None:
-    """y+ at `distance` (m) from the wall, from a turbulent flat plate as long as the reference length, at the flow speed of the study; None when there
+    """y+ at `distance` (m) from the wall, from a turbulent flat plate as long as the body along the flow, at the flow speed of the study; None when there
     is no stream to judge by (no speed, or rotors that hover: studies.speed_floor)."""
-    from .. import materials, studies
+    from .. import materials, meshadvisor, studies
     from ..solvers.openfoam import cases
     se = st.get("settings") or {}
     V = float(se.get("speed") or 0)
     if V <= studies.speed_floor(bool(st.get("rotors") or st.get("moving_zones"))):
         return None
-    L = float(((st.get("geometry") or {}).get("info") or {}).get("ref_length") or 0.1)
+    info = (st.get("geometry") or {}).get("info") or {}
+    try:
+        L = meshadvisor.flow_length(st, info)               # (as long as the body along the flow: the length of the advisor's scorecard)
+    except Exception:  # noqa: BLE001
+        L = 0.0
+    L = L or float(info.get("ref_length") or 0.1)
     fl = materials.FLUIDS.get(se.get("fluid") or "air") or materials.FLUIDS["air"]
     nu = fl["mu"] / fl["rho"]
     return distance * V * math.sqrt(cases.FLAT_PLATE_CF * (V * L / nu) ** -0.2 / 2) / nu
@@ -243,11 +248,14 @@ def layer_numbers(st: dict) -> dict | None:
         return None
     se = st.get("settings") or {}
     V = float(se.get("speed") or 0)
-    L = float(((st.get("geometry") or {}).get("info") or {}).get("ref_length") or 0)
+    from .. import materials, meshadvisor
+    from ..solvers.openfoam import cases
+    try:
+        L = meshadvisor.flow_length(st, (st.get("geometry") or {}).get("info") or {})        # (the length along the flow: the advisor's and the run's)
+    except Exception:  # noqa: BLE001 - the readout is a help
+        return None
     if V <= 0 or L <= 0:
         return None
-    from .. import materials
-    from ..solvers.openfoam import cases
     fl = materials.FLUIDS.get(se.get("fluid") or "air") or materials.FLUIDS["air"]
     try:
         out = cases.layer_plan(V, L, fl["mu"] / fl["rho"], se.get("turbulence", "kOmegaSST"), n, float(ly.get("growth", 1.2)),
@@ -279,7 +287,7 @@ class AdvisorCard(QWidget):
         self.why.setTextFormat(Qt.RichText)
         self.apply = wid(QPushButton("Use the recommended setup"), "mesh.advisor.apply")
         self.apply.setObjectName("ghostBorder")
-        self.apply.setToolTip("Switch smart sizing on and set the wall layers that fit the thinnest part (then generate the mesh)")
+        self.apply.setToolTip("Switch smart sizing on and set the wall layers that fit the thinnest part. It does not make the mesh")
         self.apply.clicked.connect(self.applyRequested)
         self.score = wid(QLabel(""), "mesh.advisor.score")
         self.score.setWordWrap(True)
@@ -291,6 +299,7 @@ class AdvisorCard(QWidget):
             v.addWidget(w)
 
     def set_data(self, adv: dict, t: dict, smart: bool, mesh_ready: bool) -> None:
+        from .. import meshadvisor
         mute, ok, warn, bad = t["muted"], t["ok_text"], t["warn_text"], t["bad_text"]
         self.smart.blockSignals(True)
         self.smart.setChecked(smart)
@@ -302,10 +311,13 @@ class AdvisorCard(QWidget):
                f"The recipe: wall cells {mm(rec['h_surf'])} mm, near field {mm(rec['h_near'])} mm, wake {mm(rec['h_wake'])} mm, growth {_f(rec['growth'], 2)}"
                f" (about {rec['estimate']['cells_zones'] / 1000:,.0f}k cells in these zones).")
         lay = rec["layers"]
-        if lay.get("n"):
+        if lay.get("user"):                                           # (the layers the run will use, not the recipe's own)
+            u = lay["user"]
+            txt += f" <span style='color:{warn}'>{u['text']}</span>" if u.get("problem") else f" {u['text']}"
+        elif lay.get("n"):
             txt += f" Wall layers: {lay['n']} with the first {mm(lay['first_mm'] / 1000) if lay.get('first_mm') else '–'} mm (y+ about {_f(lay.get('y_plus'), 2)})."
         elif lay.get("problem"):
-            txt += f" <span style='color:{warn}'>Wall layers: none. {lay['problem']}</span>"
+            txt += f" <span style='color:{warn}'>{meshadvisor.none_text(lay['problem'])}</span>"
         elif lay.get("fit") == 0:
             txt += f" Wall layers: none. Not even one {mm(lay['first_mm'] / 1000)} mm layer fits on the thinnest part."
         elif a.get("turbulence") == "laminar":

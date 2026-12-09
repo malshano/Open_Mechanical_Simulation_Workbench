@@ -51,7 +51,7 @@ def test_a_slow_turbulent_flow_is_explained_before_and_after_meshing(ctl, tmp_pa
     before = _text(ctl, "mesh.layers.summary")
     assert WORDS in before and "181 mm" in before and "more run into each other" not in before
     card = _text(ctl, "mesh.advisor.why")
-    assert WORDS in card and "Wall layers: none" in card
+    assert WORDS in card and "y+ 30 needs" in card and card.count("No layers will be made") == 1 and "Wall layers: none" not in card
     said = []
     ctl.engine.message.connect(lambda m, bad: said.append(m))
     ctl.do("mesh.recipe")
@@ -64,3 +64,20 @@ def test_a_slow_turbulent_flow_is_explained_before_and_after_meshing(ctl, tmp_pa
     notes = _text(ctl, "mesh.layers.notes")
     assert WORDS in notes and "finer mesh" not in notes
     assert WORDS in _text(ctl, "mesh.advisor.table")
+
+
+def test_hand_set_layers_are_kept_and_the_advisor_says_so(ctl, tmp_path):  # noqa: F811
+    _bar_step(tmp_path / "bar.step")
+    ctl.do("study.new", {"name": "Bar", "study": "external_aero"})
+    ctl.do("geometry.import", {"path": str(tmp_path / "bar.step")})
+    wait(ctl)
+    ctl.engine.project().set_settings(speed=0.05, turbulence="kOmegaSST")
+    ctl.engine.project().set_mesh(preset="quick", layers={"n": 3, "growth": 1.2, "first_mm": 0.2})
+    ctl.do("step.go", {"step": "mesh"})
+    ctl.do("app.mode", {"mode": "expert"})
+    ctl.do("mesh.recipe")
+    ctl._settle()
+    card = _text(ctl, "mesh.advisor.why")
+    assert "Your layers are kept: 3, first 0.2 mm." in card and WORDS not in card and "No layers will be made" not in card
+    assert WORDS not in ctl.widget_do("mesh.advisor.why")["tooltip"]
+    assert WORDS not in _text(ctl, "mesh.layers.summary")
