@@ -280,7 +280,7 @@ class Shell(QObject):
                     "air": p.hide_air if f.get("study") == "cht_enclosure" else None}
         if w.step == "mesh" and f.get("mesh") in ("ready", "stale"):
             p = w.panels["mesh"]
-            return {"kind": "mesh", "btns": p.cut_btns, "slider": p.slider, "air": None, "styles": p.style_btns, "style": p.cut_style, "style_why": p.style_usable()}
+            return {"kind": "mesh", "btns": p.cut_btns, "slider": p.slider, "air": None, "styles": p.style_btns, "style": p.cut_style, "style_why": p.style_reason(), "locked": p.cut_lock()}
         return None
 
     def section_state(self) -> dict:
@@ -290,7 +290,7 @@ class Shell(QObject):
             return {"visible": False}
         axis = next((k for k, b in t["btns"].items() if k and b.isChecked()), "")
         return {"visible": True, "kind": t["kind"], "axis": axis, "position": t["slider"].value() / 1000, "value": s.value.text(),
-                **({"style": t["style"]} if t.get("styles") else {}),
+                **({"style": t["style"]} if t.get("styles") else {}), **({"locked": t["locked"]} if t.get("locked") else {}),
                 "playing": self._play.isActive(), "hide_air": None if t["air"] is None else t["air"].isChecked()}
 
     def _sync_section(self):
@@ -303,16 +303,22 @@ class Shell(QObject):
             return
         if not s.isVisibleTo(self.win.view):
             s.setVisible(True)
+        lock = t.get("locked", "")
+        if t["kind"] == "mesh":
+            self.win.panels["mesh"].apply_cut_lock()
+        if lock and self._play.isActive():
+            self._stop_play()
+        s.set_locked(lock)
         axis = next((k for k, b in t["btns"].items() if k and b.isChecked()), "")
         if next((k for k, b in s.btns.items() if b.isChecked()), "") != axis:
             s.set_axis(axis)
-        elif s.slider.isEnabled() != bool(axis):
+        elif s.slider.isEnabled() != (bool(axis) and not lock):
             s.set_axis(axis)
         if not s.slider.isSliderDown() and s.slider.value() != t["slider"].value():
             s.set_pos(t["slider"].value())
         if not axis and self._play.isActive():
             self._stop_play()
-        s.set_styles(t["style"] if t.get("styles") else None, t.get("style_why", ""))
+        s.set_styles(t["style"] if t.get("styles") else None, *t.get("style_why", ("", "")))
         s.hide_air.setVisible(t["air"] is not None)
         if t["air"] is not None and s.hide_air.isChecked() != t["air"].isChecked():
             s.hide_air.blockSignals(True)
@@ -467,14 +473,15 @@ class Shell(QObject):
                     return ("pick", "Not stored: Apply / Cancel" + (f" · overlaps {', '.join(ov)}: Apply will be refused" if ov else ""), 0, "Cancel", rot.cancel_draft,
                             "Put the zone back where it is stored", ("Apply", rot.apply_draft, "Store the zone where it is drawn now"))
                 return ("pick", ZONE_HINT, 0, None, None, None)
-        lead, tail = "", ""                                     # (Mesh step: the model stands in for the mesh while faces are picked on it)
+        lead, stale = "", False                                 # (Mesh step: the model stands in for the mesh while faces are picked on it)
         if w.step == "mesh" and (self.facts.get("mesh") in ("ready", "stale") or w.panels["mesh"].sizes.active()):
             lead = "Model shown for picking. "
-            tail = ". The mesh is out of date: regenerate it" if self.facts.get("mesh") == "stale" else ""
+            stale = self.facts.get("mesh") == "stale"
+        regen = ("Regenerate mesh", w.panels["mesh"].gen.click, "End the picking and make the mesh again with the settings as they are now") if stale else None
         if w.step == "mesh" and w.panels["mesh"].shown_faces:
             mp = w.panels["mesh"]
-            return ("pick", "Model shown: the faces of the sizing are orange" + tail, 0, "Show the mesh",
-                    lambda: mp.show_mesh(force=True), "Go back to the mesh")
+            return ("pick", "Model shown: the faces of the sizing are orange" + (". The mesh is out of date" if stale else ""), 0, "Show the mesh",
+                    lambda: mp.show_mesh(force=True), "Go back to the mesh", regen)
         if w.step == "mesh" and w.panels["mesh"].adv.xform.active:
             xf = w.panels["mesh"].adv.xform
             if xf.aligning:
@@ -489,10 +496,10 @@ class Shell(QObject):
         if w.step == "mesh" and getattr(w.panels["mesh"], "picking_faces", False):
             mp = w.panels["mesh"]
             n = len(mp.picked)
-            then = ". Then press Size them" if n else ""
-            return ("pick", f"{lead}Click the faces to size ({n} picked): a click adds a face, a second click takes it out{then}{tail}", 0, "Done",
+            then = ". Then press Size picked faces" if n else ". The mesh is out of date" if stale else ""      # (one extra button: the sizing first, then the mesh)
+            return ("pick", f"{lead}Click the faces to size ({n} picked): a click adds a face, a second click takes it out{then}", 0, "Done",
                     lambda: mp.set_picking_faces(False), "Stop picking faces (the sizings you added stay)",
-                    ("Size them", mp.adv.add_selected, "A cell size of its own on the picked faces (the same as Size the selected faces)") if n else None)
+                    ("Size picked faces", mp.adv.add_selected, "A cell size of its own on the picked faces") if n else regen)
         if w.step == "results" and v.pick_mode == "point":
             rp = w.panels["results"]
             if rp.line_pick:
@@ -574,6 +581,8 @@ def register(ctl):
         if not win.view.secbar.isVisibleTo(win.view):
             raise ValueError("The section bar is on the Mesh step (once the mesh is made) and the Results step (once the simulation has run)")
         s = win.view.secbar
+        if s.locked() and (axis is not None or position is not None):
+            raise ValueError(f"{s.locked()}: picking is on, so the section is greyed. End the picking first (Done under the 3D view, or mesh.part.pick_faces off), then change the section")
         if axis is not None:
             key = "" if str(axis).lower() in ("", "off", "none") else str(axis).lower()
             if key not in s.btns:

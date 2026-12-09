@@ -37,14 +37,26 @@ def cell_centres(nodes: np.ndarray, tets: np.ndarray, split: np.ndarray, axis: i
     return np.where(split, x[t[:, 3]], x[t].mean(1))
 
 
+def first_row(nodes, tets, split, axis: int) -> float:
+    """The plane that takes in the first full row of whole cells: the lowest cell centre plus the thickness of the cells there (the cells that
+    lie lowest along the axis; the middle of their extents). A plane at the lowest centre itself keeps one cell: a speck."""
+    nodes, tets = np.asarray(nodes), np.asarray(tets)
+    c = cell_centres(nodes, tets, split, axis)
+    low = np.argpartition(c, min(len(c) - 1, 63))[:64]
+    x = nodes[:, axis]
+    thick = float(np.median(np.ptp(x[tets[low]], axis=1)))
+    c0 = float(c.min())
+    return min(c0 + thick, 0.5 * (c0 + float(x.max())))
+
+
 def inside(nodes, tets, split, axis: int, pos: float, style: str) -> float:
     """pos moved in to the first cut that shows something: the low end of the slider gives the first cells, as the high end gives the last
-    (nothing lies on the low side of the plane at the very end of the mesh). Flat: just past the end face. Whole cells: the first cell centre."""
+    (nothing lies on the low side of the plane at the very end of the mesh). Flat: just past the end face. Whole cells: the first full row of cells."""
     x = np.asarray(nodes)[:, axis]
     if not len(x):
         return pos
     lo, hi = float(x.min()), float(x.max())
-    first = float(cell_centres(nodes, tets, split, axis).min()) if style == "whole" else lo + 1e-6 * (hi - lo)
+    first = first_row(nodes, tets, split, axis) if style == "whole" else lo + 1e-6 * (hi - lo)
     return max(pos, first)
 
 

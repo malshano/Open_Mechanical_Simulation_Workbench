@@ -2,6 +2,8 @@
 cylinders) and wall layers (flow studies). Built on the engine's set_mesh; every field is in mm, the engine works in metres."""
 from __future__ import annotations
 
+import re
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QDoubleValidator
 from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
@@ -124,7 +126,7 @@ class MeshAdvanced(QWidget):
         names = {b["id"]: b["name"] for b in st["body_list"]}
         for i, r in enumerate(refs):
             row = QHBoxLayout()
-            lab = QLabel(f"<b>{self._title(r)}</b> · {len(r['faces'])} face(s)")
+            lab = QLabel(f"<b>{self._title(r)}</b>" + ("" if self._lists_faces(r) else f" · {len(r['faces'])} face(s)"))
             lab.setWordWrap(True)
             lab.setToolTip("Faces " + ", ".join(str(f) for f in r["faces"][:30]) + (" ..." if len(r["faces"]) > 30 else ""))
             row.addWidget(lab, 1)
@@ -180,7 +182,7 @@ class MeshAdvanced(QWidget):
         self.picked_info.setWordWrap(True)
         s.body.addWidget(self.picked_info)
         row = QHBoxLayout()
-        self.add_sel_btn = wid(QPushButton(f"＋ Size the {len(picked)} selected face(s)" if picked else "＋ Size the selected faces"), "mesh.part.add_selected")
+        self.add_sel_btn = wid(QPushButton(f"＋ Size picked faces ({len(picked)})" if picked else "＋ Size picked faces"), "mesh.part.add_selected")
         self.add_sel_btn.setObjectName("ghostBorder")
         self.add_sel_btn.setEnabled(bool(picked))
         self.add_sel_btn.setToolTip("A cell size of its own on the faces picked in the 3D view" if picked else "Pick faces in the 3D view first")
@@ -258,10 +260,15 @@ class MeshAdvanced(QWidget):
             return r["part"]
         return "Faces " + ", ".join(str(f) for f in r["faces"][:4]) + (" ..." if len(r["faces"]) > 4 else "")
 
+    def _lists_faces(self, r: dict) -> bool:
+        """True when the name of a sizing already lists all its faces ("Faces 4, 7"): the count beside it would say the same twice."""
+        t = self._title(r)
+        return "..." not in t and re.search(r"faces \d", t, re.I) is not None
+
     def _picked_text(self, picked: list) -> str:
         if self.panel.picking_faces:
             if not picked:
-                return "Click the faces to size: each click adds a face, a second click takes it out again. Click Size the selected faces when you have them all."
+                return "Click the faces to size: each click adds a face, a second click takes it out again. Press Size picked faces when you have them all."
             return f"{len(picked)} face(s) picked: " + ", ".join(str(f) for f in picked[:12]) + (" ..." if len(picked) > 12 else "") + ". Click more, or add the sizing."
         if picked:
             return f"{len(picked)} face(s) selected in the 3D view: " + ", ".join(str(f) for f in picked[:12]) + (" ..." if len(picked) > 12 else "") + "."

@@ -891,12 +891,14 @@ layers** - and **Generate mesh**.
   **＋ Part sizing**, or press **Pick a part in the 3D view** and click the part: all its faces get a cell size, which you then change in
   the list. The faces that have a part sizing are tinted in the 3D view. A whole part has one sizing; change its size instead of adding another.
   To size only some faces of a part, press **Pick faces in the 3D view** and click the faces one by one (a second click takes a face out again; the air volume cannot be picked),
-  then press **Size them** under the 3D view (or **＋ Size the selected faces** in the panel). The picking stays on: pick the next group and add it, as many sizings as you need, each with its own size. The list names each
+  then press **Size picked faces** under the 3D view (or **＋ Size picked faces** in the panel). The picking stays on: pick the next group and add it, as many sizings as you need, each with its own size. The list names each
   one by its part and faces; **◎** shows its faces in the 3D view and **✕** removes it. The same faces cannot have two sizings.
 - **Picking faces when a mesh exists** (tetrahedral and hex-dominant):
   - **Pick a part**, **Pick faces** and **Line up with a face…** show the CAD model in place of the mesh. Picked faces are orange. Faces with a sizing are teal.
   - If the object is too small to click (flow and cooling studies), the view zooms to it. **Fit** and the view buttons stay on it.
-  - **Done** (or **Cancel**) under the 3D view shows the mesh again. A cut, a colour or **Generate mesh** does the same.
+  - **Done** (or **Cancel**) under the 3D view shows the mesh again. A colour or **Generate mesh** does the same.
+  - The cut controls (**Section** bar and the panel) are grey while you pick ("Not used while you pick faces"). They keep their state and work again when the picking ends. The assistant's `mesh.view` and `view.section` say that picking is on and change nothing.
+  - When the mesh is out of date, **Regenerate mesh** is in the bar under the 3D view. It ends the picking and makes the mesh.
   - After **Pick a part** and **◎**, the model stays in view. Press **Show the mesh** to go back.
 - **Picking and a region's Move / turn** do not run together:
   - Starting one ends the other.
@@ -1010,7 +1012,8 @@ layers** - and **Generate mesh**.
     - The outside of the mesh is clipped at the same plane.
   - **Whole cells**: keeps every whole cell whose centre is below the plane. Use it to see true cell shapes. Cells stick out past the plane.
   - The same two buttons are in the **Section** bar above the 3D view. They are grey (with the reason in the tip) when no cut is open, and while **Show cells below** or a click on a histogram bar or budget band shows only some cells: those are drawn whole, with no cut.
-  - The two ends of the slider both show cells: the low end shows the first layer of cells, the high end the last.
+  - The two ends of the slider both show cells: the low end shows the first full row of cells, the high end the last.
+  - When the two buttons are grey, a short line beside them gives the reason.
   - The assistant's action is `mesh.view` (`cut`, `position`, `style`: `flat` or `whole`).
 - **Export** (end of the Mesh step, once there is a mesh): **Mesh report (HTML)** and **Mesh report (PDF)** write the same report: the verdict and remarks, the statistics, the settings the mesh was made
   with, the cell budget as a table with bars, the findings, a histogram of each metric (cell size, aspect ratio, size jump, volume, quality) in the colours of the 3D view, four cuts through the mesh (across
