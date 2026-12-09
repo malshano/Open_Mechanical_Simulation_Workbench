@@ -63,7 +63,7 @@ def _colorbar(p, x, y, w, h, metric, rng, unit, label):
 def render_section(pr, axis: str, frac: float = 0.5, metric: str = "size", size=(560, 380), zoom: float | None = None, at_body: bool = True):
     """A cut through the stored mesh across `axis` at `frac` (0..1 of the mesh along it) coloured by `metric` (quality, size, aspect, growth, volume), looked at
     from the side of the cut, as a QImage with a colour bar (at_body: in a flow domain the cut goes through the middle of the body, not of the air). zoom: show the box of that many body sizes round the body (None: the whole mesh; a flow domain
-    many body lengths wide is shown round the body by default). The cells of the cut are drawn as the crinkle section the 3D view shows."""
+    many body lengths wide is shown round the body by default). The cut face is the flat one the 3D view shows: the cells clipped at the plane, with their outlines."""
     from PySide6.QtCore import QPointF, Qt
     from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPolygonF
 
@@ -75,20 +75,18 @@ def render_section(pr, axis: str, frac: float = 0.5, metric: str = "size", size=
     info0 = pr.data["geometry"].get("info") or {}
     if at_body and info0.get("parts_bbox") and (hi - lo) > 3 * (info0["parts_bbox"][3 + ax] - info0["parts_bbox"][ax]):
         frac = min(max((0.5 * (info0["parts_bbox"][ax] + info0["parts_bbox"][3 + ax]) - lo) / (hi - lo), 0.0), 1.0)      # (a domain many body lengths wide: the cut goes through the body, not the middle of the air)
-    d = pr.mesh_view(axis, lo + (hi - lo) * frac, False, None, metric)
+    at = lo + (hi - lo) * frac
+    d = pr.mesh_view(axis, at, False, None, metric)
     img = QImage(size[0], size[1], QImage.Format_RGB32)
     img.fill(QColor("#ffffff"))
     if not d.get("n_tris"):
         return img
     pos, idx, val = _decode(d)
-    tri = pos[idx]
     u, v = [a for a in range(3) if a != ax]
-    nrm = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
-    top = np.abs(nrm[:, ax]) > 0.5 * np.linalg.norm(nrm, axis=1)                   # (the faces of the cut, not the steps between them)
-    tri, val = tri[top], val[top]
-    depth = tri[:, :, ax].mean(1)
-    order = np.argsort(depth)
-    tri, val = tri[order], val[order]
+    tri, val = pos[idx[:d["n_cut_tris"]]], val[:d["n_cut_tris"]]                   # (the cut face comes first)
+    lines = np.frombuffer(base64.b64decode(d["edge_lines"]), np.float32).reshape(-1, 2, 3).astype(np.float64)
+    near = max(1e-6 * float(np.ptp(pos, axis=0).max()), 3e-7 * abs(at))            # (the points are single precision)
+    lines = lines[np.abs(lines[:, :, ax] - at).max(1) <= near]                     # (the outlines on the cut face only)
     info = pr.data["geometry"].get("info") or {}
     bb = np.asarray(info.get("parts_bbox") or [*pos.min(0), *pos.max(0)], float)
     body = float(max(bb[3:] - bb[:3])) or 1.0
@@ -106,15 +104,21 @@ def render_section(pr, axis: str, frac: float = 0.5, metric: str = "size", size=
     p = QPainter(img)
     p.setRenderHint(QPainter.Antialiasing, False)
     p.setClipRect(int(ox), int(oy - rv * s), int(ru * s) + 1, int(rv * s) + 1)
-    p.setPen(Qt.NoPen)
     metric_key = d.get("metric", metric)
+
+    def at_px(q):
+        return QPointF(ox + (q[u] - wlo[u]) * s, oy - (q[v] - wlo[v]) * s)
+
     for t, x in zip(tri, val):
         if not np.isfinite(x):
             continue
-        poly = QPolygonF([QPointF(ox + (q[u] - wlo[u]) * s, oy - (q[v] - wlo[v]) * s) for q in t])
-        p.setBrush(QColor.fromRgbF(*bin_color(metric_key, x, rng)))
-        p.setPen(QPen(QColor(0, 0, 0, 70), 0.5))
-        p.drawPolygon(poly)
+        colour = QColor.fromRgbF(*bin_color(metric_key, x, rng))
+        p.setBrush(colour)
+        p.setPen(QPen(colour, 0))                     # (no seams between the triangles of one cell; their sides are not outlines)
+        p.drawPolygon(QPolygonF([at_px(q) for q in t]))
+    p.setPen(QPen(QColor(0, 0, 0, 70), 0.5))
+    for a, b in lines:
+        p.drawLine(at_px(a), at_px(b))
     p.setClipping(False)
     p.setPen(QPen(QColor("#9aa4b2"), 1))
     p.setBrush(Qt.NoBrush)
@@ -257,7 +261,7 @@ def build(pr, with_images: bool = True) -> dict:
         h.append("<table>" + "".join("<tr>" + "".join(f"<td width='50%' style='border:0'>{c}</td>" for c in cells[i:i + 2]) + "</tr>" for i in range(0, len(cells), 2)) + "</table>")
     if with_images:
         h.append("<h2>Cuts through the mesh</h2><p class='sub'>Through the middle of the mesh across each axis, coloured by cell size (small cells blue, large red; logarithmic), and by quality "
-                 "(red is poor). A flow domain is shown round the body.</p>")
+                 "(red is poor). The cells are cut at the plane. A flow domain is shown round the body.</p>")
         cuts = []
         for ax, met in CUTS:
             try:

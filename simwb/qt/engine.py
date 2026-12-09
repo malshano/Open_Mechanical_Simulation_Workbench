@@ -138,7 +138,7 @@ class Engine(QObject):
         self.changed.emit()
 
     # ------------------------------------------------------------------ what the views draw
-    def mesh_payload(self, axis: str | None, frac: float, color: str, poor: float | None = None, band=None):
+    def mesh_payload(self, axis: str | None, frac: float, color: str, poor: float | None = None, band=None, cut_style: str = "flat"):
         pr = self.project()
         if band is not None:                  # only the cells of this metric in a range (a clicked histogram bar or budget band)
             return pr.mesh_view(None, None, False, None, color, band)
@@ -148,7 +148,7 @@ class Engine(QObject):
             m = pr.load_mesh()
             ax = "xyz".index(axis)
             lo, hi = float(m["nodes"][:, ax].min()), float(m["nodes"][:, ax].max())
-            return pr.mesh_view(axis, lo + (hi - lo) * frac, False, None, color)
+            return pr.mesh_view(axis, lo + (hi - lo) * frac, False, None, color, None, cut_style)
         return pr.mesh_view(None, None, False, None, color)
 
     def result_fields(self) -> list:

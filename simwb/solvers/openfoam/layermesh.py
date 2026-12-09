@@ -165,7 +165,7 @@ def layer_numbers(pm: dict, is_prism: np.ndarray, max_layers: int = 60) -> np.nd
 def display_arrays(case: Path, s2p: dict, patches: list, faces: list, fluid_id: int):
     """(arrays, polyMesh) of the layered mesh, like hexmesh.display_arrays: nodes, tets (display tetrahedra), tet_vol, tris (the boundary triangles),
     tri_surf (the CAD face of each), tri_owner (a display tetrahedron of the cell it belongs to), quality (per display tetrahedron) and
-    tet_layer (the number of the layer of its cell: 0 = not a layer)."""
+    tet_layer (the number of the layer of its cell: 0 = not a layer), n_points (the nodes from this number on are the centres of the split cells)."""
     pm = read_polymesh(Path(case) / "constant" / "polyMesh")
     P = np.asarray(pm["points"], np.float64)
     own, nei = np.asarray(pm["owner"], np.int64), np.asarray(pm["neighbour"], np.int64)
@@ -257,7 +257,7 @@ def display_arrays(case: Path, s2p: dict, patches: list, faces: list, fluid_id: 
     arrays = {"nodes": pts, "tets": tets.astype(np.int32), "tet_vol": np.full(len(tets), fluid_id, np.int64),
               "tris": tris_b.astype(np.int32), "tri_surf": tsurf, "tri_owner": towner.astype(np.int64),
               "quality": qcell[tet_cell].astype(np.float32), "tet_layer": layer[tet_cell].astype(np.int8),
-              "zone_tris": np.zeros((0, 3), np.int32), "zone_tri_zone": np.zeros(0, np.int32)}
+              "zone_tris": np.zeros((0, 3), np.int32), "zone_tri_zone": np.zeros(0, np.int32), "n_points": np.array(len(P), np.int64)}
     return arrays, pm
 
 

@@ -872,7 +872,7 @@ class MainWindow(QMainWindow):
                     self.view.show_surface(p, name=p.get("label") or "Cell size", unit=p.get("unit") or "-", edges=True, vrange=p.get("range"), deform=0)
                     self._fit_once((self.engine.pid, "mesh", "band"))
                     return
-                p = self.engine.mesh_payload(axis, frac, color, poor)
+                p = self.engine.mesh_payload(axis, frac, color, poor, cut_style=self.panels["mesh"].cut_style)
                 self.view.show_geometry(False)
                 if poor is not None:                # only the cells below the threshold, on the model
                     self.view.show_surface(p, name="Cell quality (poorest cells)", unit="-", edges=True, fixed_quality=True, vrange=(0, poor), deform=0)

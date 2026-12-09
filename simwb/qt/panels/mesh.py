@@ -305,6 +305,7 @@ class MeshPanel(_Panel):
         self.color = "quality"
         self.axis = ""
         self.frac = 0.5
+        self.cut_style = "flat"                             # ("flat": cells cut at the plane; "whole": whole cells)
         self.poor_on = False
         self.poor_thr = 0.1
         self.method_h = _h("Mesh type")
@@ -370,6 +371,13 @@ class MeshPanel(_Panel):
         self.slider.setToolTip("Where the cut is, from one end of the mesh to the other")
         self.slider.valueChanged.connect(lambda x: self._set(frac=x / 1000))
         self.v.addWidget(self.slider)
+        self.style_box, self.style_grp, self.style_btns = _seg([("flat", "Flat cut"), ("whole", "Whole cells")], "flat", prefix="mesh.cut_style")
+        for k, tip in (("flat", "Cut the cells at the plane: a flat cut face with the outline and colour of each cell"),
+                       ("whole", "Keep whole cells whose centre is on one side of the plane: true cell shapes, with an uneven face")):
+            self.style_btns[k].setToolTip(tip)
+            self.style_btns[k].clicked.connect(lambda _=False, k=k: self._set(cut_style=k))
+        self.style_box.setEnabled(False)
+        self.v.addWidget(self.style_box)
         self.cut_hint = _muted("A cut shows the cells inside (colour by Cell size).")
         self.v.addWidget(self.cut_hint)
         self.hist_h = _h("Cell quality")
@@ -463,6 +471,7 @@ class MeshPanel(_Panel):
         if kw.get("color") == "layers" and not self.axis and "axis" not in kw:
             self._default_cut()                 # (the layers lie on the walls: they are seen in a cut through the object, so open one)
         self.slider.setEnabled(bool(self.axis))
+        self.style_box.setEnabled(bool(self.axis))
         if "color" in kw:
             self._hists(self.hist_h.isVisibleTo(self) or self.mv.isVisibleTo(self))      # (the cells of a band belong to the metric they were chosen in)
         self.changed.emit()
@@ -782,6 +791,7 @@ class MeshPanel(_Panel):
         self.poor_zoom.setEnabled(bool(s) and self.poor_on)
         self.poor_zoom.setToolTip("Look at the poorest cell" if self.poor_on else "Switch on 'Show cells below' first")
         self.slider.setEnabled(bool(self.axis))
+        self.style_box.setEnabled(bool(self.axis))
         if not (self.poor_on and s):
             self.poor_info.setText("")          # (when they are shown, the window writes how many cells are below the threshold)
         self.draw_marks()

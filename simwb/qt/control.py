@@ -654,9 +654,11 @@ class Control(QObject):
         R("mesh.layers", "Make the wall layers again on the mesh that is there (flow study, tetrahedral mesh, OpenFOAM installed); a job (use wait).", {},
           lambda: (self._click("mesh.layers.make"), {"started": True})[1])
         R("mesh.view", "How the mesh is shown: colour by quality | size | region | aspect | growth | volume | layers (the mesh with its wall layers, "
-                       "opened in a cut through the object); cut through it along x, y, z or off.",
-          {"color": (S, "quality|size|region|aspect|growth|volume|layers", False), "cut": (S, "x|y|z|off", False), "position": (N, "cut position 0..1", False)},
-          lambda color=None, cut=None, position=None: self._mesh_view(color, cut, position))
+                       "opened in a cut through the object); cut through it along x, y, z or off; style flat (cells cut at the plane, the default) "
+                       "or whole (whole cells).",
+          {"color": (S, "quality|size|region|aspect|growth|volume|layers", False), "cut": (S, "x|y|z|off", False), "position": (N, "cut position 0..1", False),
+           "style": (S, "flat|whole (needs a cut)", False)},
+          lambda color=None, cut=None, position=None, style=None: self._mesh_view(color, cut, position, style))
         # ---- solve and results
         def mesh_poor(on=True, threshold=None):
             if threshold is not None:
@@ -1223,14 +1225,17 @@ class Control(QObject):
         self._set(need, f"setup.material.{body_id}", material)
         return {"body_id": body_id, "material": need.currentText()}
 
-    def _mesh_view(self, color, cut, position):
+    def _mesh_view(self, color, cut, position, style=None):
         if color:
             self._click(f"mesh.color.{color}")
         if cut is not None:
             self._click(f"mesh.cut.{'off' if cut in ('', 'off') else cut}")
+        if style:
+            self._click(f"mesh.cut_style.{style}")
         if position is not None:
             self._set(self._w("mesh.cut_position"), "mesh.cut_position", int(float(position) * 1000))
-        return {"color": self.win.panels["mesh"].color, "cut": self.win.panels["mesh"].axis or "off", "position": self.win.panels["mesh"].frac}
+        pn = self.win.panels["mesh"]
+        return {"color": pn.color, "cut": pn.axis or "off", "position": pn.frac, "style": pn.cut_style}
 
     def _results(self, field=None, colormap=None, reverse=None, bands=None, deform=None, edges=None, animate=None, scale=None, range=None,
                  minmax=None, section=None, section_pos=None, contours=None, contour_lines=None, contour_levels=None, contour_labels=None,

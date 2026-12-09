@@ -268,7 +268,10 @@ To put a condition on part of a face, draw a **face patch** on it first (section
 
 1. Choose a preset: **quick, coarse, medium, fine, very fine**. Start with coarse for a first look.
 2. Click **Generate mesh**. The progress is shown in the status bar. The result is cell count and a quality summary (cells below quality 0.1 are "poor").
-3. Look inside with **Section**. The **mesh metrics** view shows only the cells below a quality you choose, on the CAD, and zooms to the worst.
+3. Look inside with a cut: **Cut through the mesh** (or **Section** above the 3D view), X, Y or Z, then move the slider.
+   - **Flat cut** (default): the cells are cut at the plane. The cut face is flat. Each cell shows its outline and colour.
+   - **Whole cells**: keeps whole cells whose centre is on one side. True cell shapes; the face is uneven.
+   - Section 15.5 gives the details. The **mesh metrics** view shows only the cells below a quality you choose, on the CAD, and zooms to the worst.
 4. Local control:
    - **Face sizing**: cell size on chosen faces.
    - **Part sizing**: cell size on a whole part's surface, growing outwards.
@@ -989,9 +992,19 @@ layers** - and **Generate mesh**.
   through it shows them; the aspect ratio is the one checkMesh reports, 1 for a cube, and the size is the edge of the cube of the cell's volume). Under the buttons,
   the **cell budget** shows, for each band of cell sizes, the share of the cells and of the volume, with remarks when a size jump or a
   fine region uses too many cells.
+- **Cut through the mesh** (**Off**, **X**, **Y**, **Z** and the slider; the same controls as **Section** above the 3D view). The side below the
+  plane is kept. Two ways to cut, under the slider:
+  - **Flat cut** (default): the mesh is cut exactly at the position.
+    - Cells that cross the plane are clipped there. Their outlines show on the flat face.
+    - Each polygon has the colour of its own cell, for every colouring (quality, size, region, aspect ratio, size jump, volume, wall layers, rotating zones).
+    - Tetrahedral, wall-layer and hex-dominant meshes (including polyhedra) are all cut this way. The polygon is the section of the cell: it can be small where the plane only clips a corner.
+    - The outside of the mesh is clipped at the same plane.
+  - **Whole cells**: keeps every whole cell whose centre is below the plane. Use it to see true cell shapes. Cells stick out past the plane.
+  - **Show cells below** and a click on a histogram bar or budget band show those cells only, on the whole mesh (no cut).
+  - The assistant's action is `mesh.view` (`cut`, `position`, `style`: `flat` or `whole`).
 - **Export** (end of the Mesh step, once there is a mesh): **Mesh report (HTML)** and **Mesh report (PDF)** write the same report: the verdict and remarks, the statistics, the settings the mesh was made
   with, the cell budget as a table with bars, the findings, a histogram of each metric (cell size, aspect ratio, size jump, volume, quality) in the colours of the 3D view, four cuts through the mesh (across
-  X, Y and Z coloured by cell size, across Y by quality; in a flow domain the cuts go through the body and show the air close to it) and the wall layers made. The HTML page is one file with the
+  X, Y and Z coloured by cell size, across Y by quality; flat cuts with the cell outlines; in a flow domain the cuts go through the body and show the air close to it) and the wall layers made. The HTML page is one file with the
   pictures inside; the PDF is made by the application itself (A4). A file chooser asks where to save it; the assistant's action is `mesh.export`.
 - **Planned cell sizes** (under *Generate mesh*, tetrahedral meshes; no mesh is needed): **Show the planned cell sizes** draws the cell size the mesher will use, on
   the model and, with a cut open, through the air round it, on a logarithmic colour bar in mm. It shows the wall size, the thin parts, the near-field and wake boxes,

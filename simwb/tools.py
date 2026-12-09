@@ -828,7 +828,8 @@ TOOLS = [
                      "the share of cells and of the volume: where the cells - and the memory - are spent) and plain "
                      "findings (abrupt size jumps, slivers, too many fine cells). Use it after generate_mesh to "
                      "judge whether a mesh is accurate for its cell count. In the viewer the same metrics colour the "
-                     "mesh: GET /mesh/view?metric=size|aspect|growth|volume|quality|region|layers.",
+                     "mesh: GET /mesh/view?metric=size|aspect|growth|volume|quality|region|layers (with clip_axis and clip_pos in metres "
+                     "the mesh is cut flat there; cut_style=whole keeps whole cells).",
      {"type": "object", "properties": {}}, mesh_metrics),
     ("generate_mesh", "Generate the mesh (waits until done). Returns cell count and quality.",
      {"type": "object", "properties": {"timeout_s": NUM}}, generate_mesh),
