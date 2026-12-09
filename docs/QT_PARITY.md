@@ -90,7 +90,7 @@ plus the toolbar and application bar. Status: ✅ done in the Qt app · 🟡 par
 | Wall layers and y+ after the solve: per wall the layers made (of planned), first and total thickness, y+ statistics and a bar of the shares in the y+ bands, a verdict, Show y+ on the walls (widgets `results.walls.*`, tool `wall_layers`, `GET /wall_layers`) | ✅ new in the Qt app (layers per wall for tetrahedral meshes; hex-dominant: y+ only) | results |
 | Mesh report: HTML and PDF with statistics, settings, cell budget, findings, histograms, cuts (Export buttons `mesh.export.html` / `mesh.export.pdf`, action `mesh.export`) | ✅ new in the Qt app | meshing |
 | Histogram of the metric (size, aspect ratio, size jump, volume) in the panel, bars in the legend colours, a dashed line at the value the findings warn about; click a bar or a cell-budget band to show only those cells (control `mesh.highlight`, widgets `mesh.hist`, `mesh.band.info`, `mesh.band.clear`) | ✅ new in the Qt app | meshing |
-| Cut through the mesh | ✅ | - |
+| Cut through the mesh: flat cut (default) or whole cells (`mesh.cut_style.*`, action `mesh.view` `style`) | ✅ | - |
 | Cell quality histogram; show cells below a threshold; zoom to worst | ✅ (histogram, verdict, show cells below a threshold, zoom to the worst) | solve-mesh |
 | Mesh-sensitivity check, three-level (GCI) check; mesh verdict | ✅ (verdict in words as the web version; the check and GCI with their table in the Mesh step) | solve-mesh / results |
 

@@ -371,9 +371,10 @@ class ResultSet:
                 "per": "vertex", "n_tris": int(len(tris)), "min": float(fin.min()) if len(fin) else 0.0,
                 "max": float(fin.max()) if len(fin) else 0.0, "unit": unit}
 
-    def clip_tris(self, axis: int, pos: float, keep_below=True, hide_regions=()):
-        """Crinkle clip: all tets whose centroid is on one side of the plane, as (outer face triangles, owning cell)."""
-        cen = self.nodes[self.tets].mean(1)[:, axis]
+    def clip_tris(self, axis: int, pos: float, keep_below=True, hide_regions=(), centres=None):
+        """Crinkle clip: all tets whose centroid is on one side of the plane, as (outer face triangles, owning cell). centres: per tet, the
+        coordinate along the axis to go by instead (the centre of the cell a tet is a piece of, so that whole cells stay)."""
+        cen = self.nodes[self.tets].mean(1)[:, axis] if centres is None else np.asarray(centres)
         sel = np.where(cen <= pos if keep_below else cen >= pos)[0]
         if hide_regions:
             hid = [self.regions.index(r) for r in hide_regions if r in self.regions]

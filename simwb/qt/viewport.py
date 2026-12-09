@@ -1089,7 +1089,8 @@ class Viewport(QWidget):
                      animate: bool = False, solid=None, contours=None, opacity: float = 1.0, outline: bool = False, smooth_shading: bool = False):
         """A surface payload {positions, indices, values, per, [categories, present, scale, disp, disp_kind]} coloured by
         its values. vrange: (lo, hi) or None for the payload's own; fixed_quality: the red-is-bad scale of cell quality. solid: (r, g, b) draws it
-        in that colour instead (the object, when a flow tool shows its own field); no colour bar then. contours: {'on', 'n', 'levels'}: lines of
+        in that colour instead (the object, when a flow tool shows its own field); no colour bar then. A payload with 'edge_lines' (a mesh cut flat)
+        brings its own cell outlines: with edges they are drawn in place of the edges of the triangles. contours: {'on', 'n', 'levels'}: lines of
         equal value, n evenly spaced between the lowest and highest value and any extra levels. opacity: 0.1..1 (see-through surfaces);
         outline: with a deformation drawn, the thin outline of the part before it deformed. smooth_shading: shade it as a smooth surface (vertex normals,
         kept sharp at edges over 50 degrees) instead of flat facets: for surfaces that were smoothed, such as vortex surfaces."""
@@ -1182,7 +1183,8 @@ class Viewport(QWidget):
             nf.Update()
             drawn = nf.GetOutput()
         act = self._actor(drawn, mapper=m, color=solid)
-        act.GetProperty().SetEdgeVisibility(1 if edges else 0)
+        lines = _b64(p["edge_lines"], np.float32).reshape(-1, 3) if "edge_lines" in p else None
+        act.GetProperty().SetEdgeVisibility(1 if edges and lines is None else 0)
         act.GetProperty().SetLineWidth(1.0)
         op = min(max(float(opacity if opacity is not None else 1.0), 0.05), 1.0)
         act.GetProperty().SetOpacity(op)
@@ -1216,6 +1218,10 @@ class Viewport(QWidget):
         act.GetProperty().SetInterpolationToPhong() if drawn is not pd else act.GetProperty().SetInterpolationToFlat()
         self.ren.AddActor(act)
         self.overlay_actors.append(act)
+        if p.get("cut_style"):
+            self.overlay_info.update({"cut_style": p["cut_style"], "cut_cells": p.get("n_cut_cells")})
+        if edges and lines is not None and len(lines):
+            self._add_edge_lines(lines)
         self._anim_poly = pd
         self.overlay_info["contours"] = 0
         if contours and contours.get("on") and solid is None and not cats:
@@ -1232,6 +1238,30 @@ class Viewport(QWidget):
             self._timer.start(30)
         self.render()
         return info
+
+    def _add_edge_lines(self, pts: np.ndarray):
+        """The outlines a payload brings with it: pairs of points, drawn like the edges of a surface and just in front of it."""
+        pd = vtkPolyData()
+        p = vtkPoints()
+        p.SetData(numpy_to_vtk(np.ascontiguousarray(pts, np.float64), deep=True))
+        pd.SetPoints(p)
+        n = len(pts) // 2
+        ca = vtkCellArray()
+        ca.ImportLegacyFormat(numpy_to_vtkIdTypeArray(np.c_[np.full(n, 2), np.arange(2 * n).reshape(n, 2)].astype(np.int64).ravel(), deep=True))
+        pd.SetLines(ca)
+        m = vtkPolyDataMapper()
+        m.SetInputData(pd)
+        m.SetResolveCoincidentTopologyToPolygonOffset()
+        m.SetRelativeCoincidentTopologyLineOffsetParameters(-1, -1)
+        a = vtkActor()
+        a.SetMapper(m)
+        a.GetProperty().SetColor(0.07, 0.08, 0.11)              # (the edge colour of _actor)
+        a.GetProperty().SetLineWidth(1.0)
+        a.GetProperty().SetLighting(False)
+        a.PickableOff()
+        self.ren.AddActor(a)
+        self.overlay_actors.append(a)
+        self.overlay_info["edge_lines"] = n
 
     def _scalar_bar(self, lut, name, unit, log=False):
         bar = vtkScalarBarActor()

@@ -359,10 +359,25 @@ An optional mesher for `external_aero` (`mesh.method == "hex"`, set with `set_me
 - `Project.hex_cell_data()` reads `polyMesh_hex` once per mesh file (kept on the project) and returns the per-cell metrics and the cell of every display tetrahedron (`display_mesh` is deterministic, so it matches the stored `tets`; a mismatch asks for a new mesh). The display tetrahedra split every cell, so a metric of the tetrahedra would not be the cell's: `mesh_view(metric=...)` and `mesh_metrics()` use the cell values mapped to the tetrahedra.
 - `mesh_view(..., band=(low, high))` (REST `band_from`/`band_to`) draws the outside of the set of cells whose metric lies in the range (`n_cells_in_band` counts real cells). The Qt panel asks for it when a histogram bar (`MetricHist.binClicked`) or a cell-budget band is clicked; control action `mesh.highlight`.
 
+### The cut of the Mesh step (`simwb/meshslice.py`)
+
+- `mesh_view(clip_axis, clip_pos, ..., cut_style="flat")` (REST `cut_style`, control `mesh.view` `style`, widgets `mesh.cut_style.flat` / `.whole`). `flat` is the default.
+- **Display tetrahedra.** In a hex-dominant mesh and in the prisms of a layered mesh a cell is stored as tetrahedra round its centre (4th node = centre, the other three on a face of the cell). `split_mask` says which (a layered mesh stores `n_points`; older files are inferred).
+- **Flat** (`meshslice.flat_cut`): marching tetrahedra on the tetrahedra that cross the plane, plus the outer surface clipped at the plane (`tris`/`tri_owner` of the mesh, or its boundary). The side `x < pos` is kept; a node on the plane counts as above it, so a face in the plane is drawn once, with the cell below.
+- Each triangle keeps the tetrahedron it came from, so every colouring is that of its own cell (no interpolation).
+- **Outlines** are not the triangle edges: they are where the plane meets the faces of the cells (only face 3 of a display tetrahedron is a face of its cell) and the edges of the clipped outer surface. The payload has `edge_lines` (float32 point pairs), `n_cut_tris` (the cut face comes first) and `n_cut_cells`. The viewport draws the lines and turns the triangle edges off; `render_section` uses the same payload.
+- On the outer surface of a hex-dominant mesh the diagonals of the stored surface triangles still show, as in the view without a cut.
+- Concave cells of a snapped mesh can have a display tetrahedron that is inside out: its piece of the section lies over a neighbour's (a few 1e-5 of the area on a quick box mesh).
+- **Whole** (`ResultSet.clip_tris` with `meshslice.cell_centres`): the tetrahedra whose CELL centre is below the plane, so split cells stay whole.
+- The Results step's section is not changed (it still keeps whole cells).
+- `meshslice.inside` moves a position at the very low end of the mesh in to the first cut that shows cells (flat: just past the end face; whole: the first cell centre), so the two ends of the slider behave alike.
+- The choice is also in the Section bar (`SectionBar.styleChosen`, `viewbar.section.flat` / `.whole`; `shell.sync_section` follows the panel; `view.section` returns `style` in the Mesh step). `MeshPanel.style_usable()` gives the reason when it has no effect (no cut, or a cells-below / histogram view).
+- Tested in `tests/test_mesh_cut.py`.
+
 ### Mesh report and the slice renderer (`simwb/meshreport.py`, `simwb/qt/panels/mesh_report.py`)
 
 - `meshreport.build(pr)` makes the page (statistics and verdict from `meshtools.stats_rows` / `mesh_notes`, `mesh_metrics()` for the budget, findings and histograms); `write_html` embeds the pictures as data URIs; `write_pdf` prints the same page with `QTextDocument` to a `QPdfWriter` (A4, resolution 96 so the page sizes are the page's pixels; no extra package). It needs a Qt application, the desktop app has one.
-- `render_section(pr, axis, frac, metric)` is the slice renderer (formerly a scratch script): it takes `Project.mesh_view` triangles, keeps the faces of the cut, sorts them by depth and paints them with `QPainter` (no OpenGL), with a colour bar; in a flow domain many body lengths wide it cuts through the body and shows 3 body sizes round it. `render_histogram` draws a metric's histogram in the legend colours. Both work for tetrahedral and hex-dominant meshes. Tested in `tests/test_meshreport.py`. Fonts need a platform that has them (Qt's offscreen platform on Windows draws boxes for text; the app and the `windows` platform are fine).
+- `render_section(pr, axis, frac, metric)` is the slice renderer (formerly a scratch script): it takes the cut face of `Project.mesh_view` (flat cut) and paints its triangles and cell outlines with `QPainter` (no OpenGL), with a colour bar; in a flow domain many body lengths wide it cuts through the body and shows 3 body sizes round it. `render_histogram` draws a metric's histogram in the legend colours. Both work for tetrahedral and hex-dominant meshes. Tested in `tests/test_meshreport.py`. Fonts need a platform that has them (Qt's offscreen platform on Windows draws boxes for text; the app and the `windows` platform are fine).
 
 ### Wall-layer view after a solve (`simwb/wallview.py`, `simwb/qt/panels/results_walls.py`)
 

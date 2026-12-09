@@ -16,10 +16,10 @@ from pathlib import Path
 import numpy as np
 
 from . import materials, regions as region_tools, studies, zones as zone_tools
-from . import axisfit, cad_edit, examplesetup, keepshape, orient, software, timeplan
+from . import axisfit, cad_edit, examplesetup, keepshape, meshslice, orient, software, timeplan
 from . import symmetry as sym
 from .jobs import Cancelled, Job, JobManager, run_gmsh_task
-from .results import ResultSet, boundary_from_tets
+from .results import ResultSet, _b64, boundary_from_tets
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE = Path(os.environ.get("SIMWB_HOME", ROOT / "projects"))
@@ -4500,16 +4500,18 @@ class Project:
                 out.append(None)
         return (*out, repr(self.data.get("moving_zones")), self.data["geometry"].get("updated"))
 
-    def mesh_view(self, clip_axis=None, clip_pos=None, hide_fluid=False, poor=None, metric="quality", band=None):
+    def mesh_view(self, clip_axis=None, clip_pos=None, hide_fluid=False, poor=None, metric="quality", band=None, cut_style="flat"):
         """The picture of the mesh (see _mesh_view_build). The last few are kept while the mesh and the setup stay as they are, so drawing the same
         view again (another step and back, the theme, a click on the tree) costs nothing; the mesh job draws the first one before it ends."""
-        key = (self._mesh_stamp(str(metric).lower() == "layers"), clip_axis, None if clip_pos is None else round(float(clip_pos), 9), bool(hide_fluid),
+        if cut_style not in ("flat", "whole"):
+            raise ValueError("cut_style must be 'flat' (cells cut at the plane) or 'whole' (whole cells)")
+        key = (self._mesh_stamp(str(metric).lower() == "layers"), cut_style, clip_axis, None if clip_pos is None else round(float(clip_pos), 9), bool(hide_fluid),
                None if poor is None else float(poor), str(metric).lower(), None if band is None else (float(band[0]), float(band[1])))
         cache = self.__dict__.setdefault("_view_cache", {})
         hit = cache.get(key)
         if hit is not None:
             return dict(hit)
-        d = self._mesh_view_build(clip_axis, clip_pos, hide_fluid, poor, metric, band)
+        d = self._mesh_view_build(clip_axis, clip_pos, hide_fluid, poor, metric, band, cut_style)
         if len(cache) >= 6:
             cache.pop(next(iter(cache)))
         cache[key] = d
@@ -4526,11 +4528,13 @@ class Project:
         except Exception:  # noqa: BLE001 - a help only
             pass
 
-    def _mesh_view_build(self, clip_axis=None, clip_pos=None, hide_fluid=False, poor=None, metric="quality", band=None):
-        """Surface (or crinkle-clipped) mesh triangles coloured by a cell metric, for inspection: quality (default),
+    def _mesh_view_build(self, clip_axis=None, clip_pos=None, hide_fluid=False, poor=None, metric="quality", band=None, cut_style="flat"):
+        """Surface (or cut open) mesh triangles coloured by a cell metric, for inspection: quality (default),
         size, aspect, growth (size jump to the neighbours), volume (for a hex-dominant mesh from its real cells), or region (each body, the
         surface of the object and the far-field of a flow study: how the domain was put together). poor: only the cells below this quality (all
-        their faces; the worst 20000), with the box round the worst one. band: (low, high) only the cells of the metric whose value lies in that
+        their faces; the worst 20000), with the box round the worst one. cut_style, with a clip_axis: "flat" (default) clips the cells at the plane
+        (meshslice.flat_cut: 'n_cut_tris' triangles of the cut face first, 'edge_lines' the cell outlines), "whole" keeps whole cells whose centre
+        is on the low side. band: (low, high) only the cells of the metric whose value lies in that
         range, drawn as the outside of that set of cells (what a click on a histogram bar or a budget band shows)."""
         from . import meshviz
 
@@ -4539,7 +4543,7 @@ class Project:
             if poor is not None or band is not None:
                 raise ValueError("'poor' and 'band' select cells by a metric; use them with the quality, size, aspect, growth or volume metric")
             m = self.load_layered()
-            d = self._mesh_view(m, m["quality"], "-", clip_axis, clip_pos, hide_fluid, None, layers=True)
+            d = self._mesh_view(m, m["quality"], "-", clip_axis, clip_pos, hide_fluid, None, layers=True, cut_style=cut_style)
             d.update({"metric": "layers", "label": "Wall layers"})
             return d
         if metric == "zones":
@@ -4547,7 +4551,7 @@ class Project:
                 raise ValueError("'poor' and 'band' select cells by a metric; use them with the quality, size, aspect, growth or volume metric")
             m = self.load_mesh()
             lab = self.zone_cell_labels(m)
-            d = self._mesh_view(m, m["quality"], "-", clip_axis, clip_pos, hide_fluid, None, zone_labels=lab)
+            d = self._mesh_view(m, m["quality"], "-", clip_axis, clip_pos, hide_fluid, None, zone_labels=lab, cut_style=cut_style)
             d.update({"metric": "zones", "label": "Rotating zones"})
             return d
         if metric != "region" and metric not in meshviz.METRICS:
@@ -4567,7 +4571,7 @@ class Project:
                 cell_vals = hc["metrics"][metric]
                 vals = cell_vals[hc["tet_cell"]]
             else:
-                vals = meshviz.cell_metrics(m["nodes"], m["tets"], (metric,))[metric] if metric != "quality" else m["quality"]
+                vals = self._tet_values(m, metric) if metric != "quality" else m["quality"]
         else:
             vals = m["quality"]
         if band is not None:
@@ -4580,11 +4584,23 @@ class Project:
                 d["scale"] = "log"
             return d
         d = self._mesh_view(m, vals, unit, clip_axis, clip_pos, hide_fluid, poor, region=(metric == "region"),
-                            log=(metric == "size"))
+                            log=(metric == "size"), cut_style=cut_style)
         if poor is None and metric != "region" and d.get("n_tris", 1):
             d.update({"metric": metric, "label": label, "higher_is_worse": worse,
                       "range": meshviz.display_range(metric, vals if cell_vals is None else cell_vals)})
         return d
+
+    def _tet_values(self, m, metric):
+        """A metric of the cells of a tetrahedral mesh, kept until the mesh file changes: measuring them again at every move of a cut is slow."""
+        from . import meshviz
+
+        key = (self._mesh_stamp(False)[:1], len(m["tets"]))
+        hit = self.__dict__.get("_tet_vals")
+        if not hit or hit[0] != key:
+            hit = self._tet_vals = (key, {})
+        if metric not in hit[1]:
+            hit[1][metric] = meshviz.cell_metrics(m["nodes"], m["tets"], (metric,))[metric]
+        return hit[1][metric]
 
     def _band_view(self, m, vals, unit, lo, hi):
         """The outside of the set of cells whose metric lies in [lo, hi): the cells themselves, not the mesh around them."""
@@ -4676,7 +4692,8 @@ class Project:
             lab[inside] = k + 1
         return lab
 
-    def _mesh_view(self, m, vals, unit, clip_axis, clip_pos, hide_fluid, poor, region=False, log=False, layers=False, zone_labels=None):
+    def _mesh_view(self, m, vals, unit, clip_axis, clip_pos, hide_fluid, poor, region=False, log=False, layers=False, zone_labels=None,
+                   cut_style="flat"):
         if poor is not None:
             q = m["quality"]
             sel = np.where(q < float(poor))[0]
@@ -4702,13 +4719,13 @@ class Project:
                        np.zeros(0), [])
         rs.surf_group = np.zeros(len(rs.surf_tris), np.int32)
 
-        def paint(tris, cells):
+        def paint(tris, cells, key=None):             # (key: the mesh triangle each triangle of a cut surface is a part of)
             if zone_labels is not None:
                 return self._zone_payload(rs, tris, cells, zone_labels)
             if layers:
                 return self._layer_payload(rs, m, tris, cells)
             if region:
-                return self._region_payload(rs, m, tris, cells, bodies, tr)
+                return self._region_payload(rs, m, tris, cells, bodies, tr, key)
             d = rs._tri_payload(tris, cells, "Quality")
             if log:
                 d["scale"] = "log"  # (sizes span a factor of 50 or more: equal steps of the ratio, not of the size)
@@ -4731,14 +4748,36 @@ class Project:
                 e = np.unique(e, axis=0)
                 d["zone_lines"] = m["nodes"][e].astype(np.float32).ravel().tolist()
             return d
-        tris, cells = rs.clip_tris("xyz".index(clip_axis), float(clip_pos), hide_regions=hide)
-        return paint(tris, cells)
+        ax, split = "xyz".index(clip_axis), meshslice.split_mask(m)
+        clip_pos = meshslice.inside(m["nodes"], m["tets"], split, ax, float(clip_pos), cut_style)
+        if cut_style == "whole":
+            tris, cells = rs.clip_tris(ax, float(clip_pos), hide_regions=hide, centres=meshslice.cell_centres(m["nodes"], m["tets"], split, ax))
+            d = paint(tris, cells)
+            d["cut_style"] = "whole"
+            return d
+        sub = np.arange(len(m["tets"]))
+        if hide:
+            sub = np.where(~np.isin(tr, [regions.index(h) for h in hide]))[0]
+            btris, bcells = boundary_from_tets(m["tets"][sub])
+        elif "tri_owner" in m:                  # (a hex-dominant or layered mesh stores its outer surface)
+            btris, bcells = m["tris"], m["tri_owner"]
+        else:
+            btris, bcells = self._boundary(m)
+        s = meshslice.flat_cut(m["nodes"], m["tets"][sub], btris, bcells, split[sub], ax, float(clip_pos))
+        n_cut, cells = s["n_cut"], sub[s["cells"]]
+        key = np.full((len(s["tris"]), 3), -1, np.int64)
+        key[n_cut:] = np.asarray(btris, np.int64)[s["src"][n_cut:]]
+        rs.nodes = s["points"]                  # (the triangles also use the points made on the plane)
+        d = paint(s["tris"], cells, key)
+        d.update({"cut_style": "flat", "n_cut_tris": n_cut, "n_cut_cells": int(len(np.unique(meshslice.cell_ids(m["tets"], split)[cells[:n_cut]]))),
+                  "edge_lines": _b64(s["points"][s["lines"]].astype(np.float32))})
+        return d
 
     def _boundary(self, m):
         """(triangles, owning cell) of the outside of the stored mesh, kept until the mesh file changes: finding it is the slowest part of drawing."""
         key = self._mesh_stamp(False)[:1]
         hit = self.__dict__.get("_bound")
-        if hit and hit[0] == key and hit[2] is m["tets"].shape:
+        if hit and hit[0] == key and hit[2] == m["tets"].shape:
             return hit[1]
         b = boundary_from_tets(m["tets"])
         self._bound = (key, b, m["tets"].shape)
@@ -4781,7 +4820,7 @@ class Project:
         d["present"] = [int(i) for i in np.unique(fv)] if len(fv) else []
         return d
 
-    def _region_payload(self, rs, m, tris, cells, bodies, tr):
+    def _region_payload(self, rs, m, tris, cells, bodies, tr, key=None):
         """The triangles coloured by what they belong to: a category per body and, in an external flow study, the surface
         of the object (the wall left where it was cut out of the air) and the far-field planes. 'categories' name and
         colour them, 'present' lists the ones drawn."""
@@ -4795,7 +4834,7 @@ class Project:
                 T = np.sort(np.asarray(T, np.int64), axis=1).astype(np.uint64)
                 with np.errstate(over="ignore"):
                     return T[:, 0] * np.uint64(73856093) ^ T[:, 1] * np.uint64(19349663) ^ T[:, 2] * np.uint64(83492791)
-            h = digest(tris)
+            h = digest(tris if key is None else key)
             for label, col, want in (("Object surface", "#f08a24", "body"), ("Far-field", "#7d8799", "farfield")):
                 sel = np.isin(m["tri_surf"], [i for i, k in kind.items() if k == want])
                 if sel.any():
