@@ -235,9 +235,10 @@ class MeshAdvanced(QWidget):
                 body = next((b for b in self.engine.state()["body_list"] if b["id"] == bid), None)
                 kind, key, name = "body", bid, (body["name"] if body else f"Part {bid}")
             faces = self._faces_of(kind, key)
+            self.panel.shown_faces = self.panel.model_covered()       # (the part stays on the model, in orange, until 'Show the mesh')
             self.panel.set_picking_part(False)
+            self.panel.view.set_selection(faces)                      # (first: also orange when the sizing is refused as there already)
             self._add_sizing(faces, name)
-            self.panel.view.set_selection(faces)
         except Exception as e:  # noqa: BLE001
             self.panel._fail(e)
 
@@ -284,6 +285,8 @@ class MeshAdvanced(QWidget):
             self.panel._fail(e)
 
     def clear_picked(self):
+        if self.panel.shown_faces:
+            self.panel.show_mesh(force=True)
         self.panel.picked = []
         self.panel.view.set_selection([])
         self._sig = None
@@ -292,7 +295,7 @@ class MeshAdvanced(QWidget):
     def _part_show(self, i):
         refs = self._refs()
         if 0 <= i < len(refs):
-            self.panel.view.set_selection(refs[i]["faces"])
+            self.panel.look_at_faces(refs[i]["faces"])
 
     def _part_add(self):
         try:
@@ -326,6 +329,8 @@ class MeshAdvanced(QWidget):
             self.panel._fail(e)
 
     def _part_delete(self, i):
+        if self.panel.shown_faces:
+            self.panel.show_mesh(force=True)
         refs = self._refs()
         del refs[i]
         self._save_refs(refs)
@@ -438,6 +443,10 @@ class MeshAdvanced(QWidget):
         if on:
             if self.xform.active and self.xform.index != i:
                 self.xform.stop()
+            dropped = len(self.panel.picked) if self.panel.picking_faces else 0
+            self.panel.show_mesh(force=True)                 # (picking ends: the move has the 3D view and its bar to itself)
+            if dropped and getattr(self.panel.win, "toasts", None) is not None:
+                self.panel.win.toasts.warn(f"Face picking ended: {dropped} picked face(s) got no sizing")
             self.show_regions = True
             self._sig = None
             self.xform.start(i)

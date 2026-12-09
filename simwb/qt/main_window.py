@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QHeaderView,
@@ -73,6 +74,8 @@ class MainWindow(QMainWindow):
         self._at_home = True
         self._geo_key = None
         self._fit_key = None
+        self._mesh_camera = None                 # (the camera of the mesh view, kept while the model is zoomed to for picking faces)
+        self._parts_focus = False                # (Fit goes to the parts: set while faces are picked on a model with a large air box)
         self.hidden_bodies: set = set()
         self.hidden_parts: set = set()           # parts (by name) of a flow study hidden in the 3D view
 
@@ -545,6 +548,11 @@ class MainWindow(QMainWindow):
         self.logdock.load(pid)
         self.statusBar().clearMessage()
         self._geo_key = None
+        mp = self.panels["mesh"]                 # (faces picked or looked at belong to the study that was open)
+        mp.shown_faces = False
+        mp.set_picking_part(False, redraw=False)
+        mp.set_picking_faces(False, redraw=False)
+        self._mesh_camera = None
         self.assistant.set_project(pid)
         self.shell.sync_jobs()
         self._gate()
@@ -808,18 +816,53 @@ class MainWindow(QMainWindow):
     def _fit_once(self, key, look=None):
         """Fit the camera to what is drawn the first time a view (study, step) is shown, not on every change. look: a view
         direction name (+x, +y, +z) to turn to, for a cut that should be seen straight on."""
+        saved, self._mesh_camera = self._mesh_camera, None
         if key != self._fit_key:
             self._fit_key = key
             self.view.set_view(look) if look else self.view.fit()
+        elif saved and saved[0] == self.engine.pid and self.step == "mesh":       # (back from the model: the mesh as it was looked at)
+            c = saved[1]
+            self.view.set_camera(c["position"], c["focal_point"], c["view_up"])
+            self.view._autofit = saved[2]
+
+    def _zoom_to_model(self):
+        """The model took the place of the mesh so that faces can be picked. The camera stays, unless the parts would be too small to click (the mesh
+        of a flow study fills the whole air box): then it zooms to them, and the camera of the mesh is kept for the way back."""
+        v = self.view
+        v.set_focus(None)
+        box = v.model_box()
+        if box is None or not v.looks_small(box):
+            return
+        self._mesh_camera = (self.engine.pid, v.camera(), v._autofit)
+        v.fit_box(box)
+
+    def _focus_parts(self):
+        """While faces are picked on the model: if the parts are small in their air box (a cooling duct, a flow domain), Fit and the view
+        buttons go to the parts, so that their faces can still be clicked."""
+        v = self.view
+        box, whole = v.model_box(), v.whole_box()
+        if box is None or whole is None:
+            return
+        lo, hi = np.array(box[:3]), np.array(box[3:])
+        size = float(np.linalg.norm(hi - lo))
+        if size < 0.5 * float(np.linalg.norm(np.subtract(whole[3:], whole[:3]))):
+            pad = 0.15 * size                           # (room round them: the near corners of a box are wider than its outline)
+            v.set_focus([*(lo - pad).tolist(), *(hi + pad).tolist()])
+            self._parts_focus = True
 
     def update_view(self):
         if not self.engine.pid:
             return
         st = self.engine.state()
         try:
-            if self.step == "mesh" and self.panels["mesh"].sizes.active() and self._draw_size_preview():
+            model = self.step == "mesh" and self.panels["mesh"].model_wanted()        # (faces are picked on the CAD model, not on the mesh)
+            covered = model and self.view.overlay_info.get("kind") not in (None, "none")      # (a mesh or the planned sizes are drawn right now)
+            if self._parts_focus and not model:
+                self._parts_focus = False
+                self.view.set_focus(None)
+            if self.step == "mesh" and not model and self.panels["mesh"].sizes.active() and self._draw_size_preview():
                 return                                  # (the cell sizes the mesher would use: no mesh needed)
-            if self.step == "mesh" and st["mesh"].get("status") in ("ready", "stale"):
+            if self.step == "mesh" and not model and st["mesh"].get("status") in ("ready", "stale"):
                 axis, frac, color, poor = self.panels["mesh"].request()
                 band = self.panels["mesh"].mv.request() if poor is None else None
                 if band is not None:                # only the cells of a clicked histogram bar or budget band, on the model
@@ -913,8 +956,13 @@ class MainWindow(QMainWindow):
                 self.chk_air.setChecked(on)
                 self.chk_air.blockSignals(False)
                 self.view.show_geometry(True)       # (shown first: the camera is fitted to what is visible)
-                self.view.set_view("iso")
+                if not covered:
+                    self.view.set_view("iso")
             self.view.show_geometry(True)
+            if covered:
+                self._zoom_to_model()
+            if model and self.panels["mesh"].model_covered():
+                self._focus_parts()
             self.panels[self.step].draw_marks()
         except Exception as e:  # noqa: BLE001
             self._draw_failed(e)

@@ -1140,8 +1140,8 @@ puts the path into the dialog's own file-name box and presses its Open button wi
 | free-free bar, 10 modes | Blevins free-free | | within 7.2 % |
 
 **What the benchmarks found in the code** (all filed on the public repository): #65 a frictionless support on several faces that meet at an edge held the edge nodes along one averaged normal, so a quarter plate's stress
-concentration was 15 to 21 % high (fixed in `static_fem.py` with `tests/test_frictionless_faces.py`); #66 the free-free modal solve failed above about 8,000 cells (fixed, see "Rigid-body motions in the modal solve"); #67 faces cannot be picked for part sizing once a mesh
-is shown; #68 CalculiX refused a frictionless support with faces of different axis normals (fixed). Also seen, not filed: the maximum stress at a clamped face keeps rising with refinement (a real singularity: compare at points
+concentration was 15 to 21 % high (fixed in `static_fem.py` with `tests/test_frictionless_faces.py`); #66 the free-free modal solve failed above about 8,000 cells (fixed, see "Rigid-body motions in the modal solve"); #67 faces could not be picked for part sizing once a mesh
+was shown (fixed: the model is shown while faces are picked); #68 CalculiX refused a frictionless support with faces of different axis normals (fixed). Also seen, not filed: the maximum stress at a clamped face keeps rising with refinement (a real singularity: compare at points
 a part-depth away); the probe point's Z box does not match the clicked z; the View menu entries for the assistant and output panels are greyed while those panels are shown.
 
 **Pitfall found while building the driver.** Waiting with `QTest.qWait` spins the event loop and, in Python, starves the solver / mesher threads of the interpreter lock: a solve of one second ran for minutes.

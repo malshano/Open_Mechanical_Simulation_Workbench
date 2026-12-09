@@ -277,6 +277,7 @@ To put a condition on part of a face, draw a **face patch** on it first (section
    - **+ Tip-vortex rings**: one-click ring of fine cells (0.65-1.0 zone radius, one radius long, cells of 1/50 zone radius) along the path of blade-tip vortices. Use with the DES flow model.
    Each region shows an estimate of its cell count; check it before you generate (millions of cells need hours).
 5. Sizing is kept when you replace the geometry (part sizing follows parts of the same name; what cannot be placed is dropped with a note).
+   - You can pick faces for a sizing before or after meshing (section 15.5). After a change, generate the mesh again.
 6. Warning "Max non-orthogonality ... > 75 degrees can make OpenFOAM unstable": refine the mesh near the sharp or thin features, or accept the risk for a quick look.
 6a. **Mesh advisor** (external aerodynamics, tetrahedral mesh; under the resolution buttons, in Simple and Expert mode): what a good mesh of this body in this flow needs, and how yours measures up.
    Background, measurements and sources: `docs/MESHING_GUIDE.md`.
@@ -886,8 +887,18 @@ layers** - and **Generate mesh**.
   **＋ Part sizing**, or press **Pick a part in the 3D view** and click the part: all its faces get a cell size, which you then change in
   the list. The faces that have a part sizing are tinted in the 3D view. A whole part has one sizing; change its size instead of adding another.
   To size only some faces of a part, press **Pick faces in the 3D view** and click the faces one by one (a second click takes a face out again; the air volume cannot be picked),
-  then press **＋ Size the selected faces**. The picking stays on: pick the next group and add it, as many sizings as you need, each with its own size. The list names each
+  then press **Size them** under the 3D view (or **＋ Size the selected faces** in the panel). The picking stays on: pick the next group and add it, as many sizings as you need, each with its own size. The list names each
   one by its part and faces; **◎** shows its faces in the 3D view and **✕** removes it. The same faces cannot have two sizings.
+- **Picking faces when a mesh exists** (tetrahedral and hex-dominant):
+  - **Pick a part**, **Pick faces** and **Line up with a face…** show the CAD model in place of the mesh. Picked faces are orange. Faces with a sizing are teal.
+  - If the object is too small to click (flow and cooling studies), the view zooms to it. **Fit** and the view buttons stay on it.
+  - **Done** (or **Cancel**) under the 3D view shows the mesh again. A cut, a colour or **Generate mesh** does the same.
+  - After **Pick a part** and **◎**, the model stays in view. Press **Show the mesh** to go back.
+- **Picking and a region's Move / turn** do not run together:
+  - Starting one ends the other.
+  - A region change that is not stored is kept: press **Apply** or **Cancel** before you pick or press **◎**.
+  - **Simple** mode ends the picking.
+- **Out of date mesh**: after a change of size or setup, the bar under the 3D view says *The setup changed since this mesh was made: regenerate it.* Press **Regenerate mesh** there (or in the panel).
 - **Edge refinement** (flow studies, tetrahedral mesh; Expert mode): finer cells along the sharp edges that cross the flow - the leading and trailing edge of a wing, the corner of a box -
   where the flow changes fastest. Edges along the flow are left alone. The cells at the edge are the wall cells divided by the number in **edge cell size = wall cell size /** (2 to 20, default 6) and grow
   back to the wall size away from the edge. **Refine sharp edges** switches it on; **refine edges sharper than** is the angle between the two surfaces at the edge (180° smooth, 90° the corner of a box,
@@ -1415,7 +1426,7 @@ steps a person takes; the complete, numbered record of the real run is in `docs/
    - The six rigid-body motions are not listed.
    - You get the number of vibration modes that you ask for. This is also true with only a symmetry plane.
    - Parts that can move against each other (apart, or joined only along an edge or at a point) are refused, also with a symmetry plane.
-7. **Mesh.** Step **Mesh**: press a preset (**Quick ... Very fine**) or open **Advanced sizes and defeaturing** and type the largest cell size in mm; to refine a feature open **Part sizing**, press **Pick faces in the 3D view**, click the faces (the hole of a plate), **Size the selected faces**, press **Done** and type the cell size. Press **Generate mesh**. Do this before the first mesh: faces cannot be picked once a mesh is shown (issue #67). Mesh at least two sizes to see convergence.
+7. **Mesh.** Step **Mesh**: press a preset (**Quick ... Very fine**) or open **Advanced sizes and defeaturing** and type the largest cell size in mm; to refine a feature open **Part sizing**, press **Pick faces in the 3D view**, click the faces (the hole of a plate), **Size the selected faces**, press **Done** and type the cell size. Press **Generate mesh**. You can also pick faces after a mesh is made: the model takes the place of the mesh while you pick; then press **Regenerate mesh**. Mesh at least two sizes to see convergence.
 8. **Solve.** Step **Solve**, **Run the simulation**; the progress and the state line say when it is done.
 9. **Read the result.** Step **Results**. *Static:* the **Summary** cards give the largest deformation and the largest von Mises stress. For the stress at a place: **Display** tab: untick **Show the deformation** and **Label the highest and lowest values**; **Probe** tab: press **Probe**, press the **Z** (or another) view button, click the result at the place: the value and the point's position appear in the list (the position boxes can be typed). *Modal:* the **Summary** lists **Mode k - f Hz**; click a mode to see and animate its shape.
 10. **Cross-check (optional).** Setup > **Advanced settings** > **Solver** = calculix (installed from the Solve step), **Solve** again: same mesh and loads, other solver.

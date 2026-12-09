@@ -74,6 +74,7 @@ class RegionTransform:
 
     def stop(self):
         was = self.index is not None
+        was_aligning = self.aligning
         self.stop_align(sync=False)
         self.index = None
         self.R, self.shift, self.live = np.eye(3), np.zeros(3), False
@@ -88,6 +89,8 @@ class RegionTransform:
             self.adv.panel.draw_marks()
             if self.adv.panel.win is not None:
                 self.adv.panel.win.shell.sync()
+        if was_aligning:
+            self.adv.panel._view_changed()                  # (the mesh again, in place of the model the face was picked on)
 
     def cancel(self):
         self.stop()
@@ -122,7 +125,8 @@ class RegionTransform:
         grown = region_tools.grown(r0, self.grow)
         regs[self.index] = region_tools.moved_and_turned(grown, self.R, self.shift)
         self.view.region_view.set(regs, self.index)
-        self.handles.show(regs[self.index])
+        if not self.aligning:                               # (a redraw while a face is picked must not bring the handles back over the model)
+            self.handles.show(regs[self.index])
         self._fill_fields()
         self.view.render()
 
@@ -232,13 +236,15 @@ class RegionTransform:
         if self.index is None:
             return
         p = self.adv.panel
-        p.set_picking_part(False)
-        p.set_picking_faces(False)
+        p.set_picking_part(False, redraw=False)
+        p.set_picking_faces(False, redraw=False)
+        p.shown_faces = False
         self.aligning = True
         self.view.handles.clear()                           # (the handles run over the model: a click on a face would take one instead)
         self.view.set_pick_mode("face")
         self.view.set_selection([])
         self._sync_align_button()
+        p._view_changed()                                   # (the face is clicked on the model: it takes the place of a mesh)
         if p.win is not None:
             p.win.shell.sync()
 
@@ -252,6 +258,7 @@ class RegionTransform:
         if self.index is not None:
             self._preview()                                 # (the handles come back)
         if sync and self.adv.panel.win is not None:
+            self.adv.panel._view_changed()
             self.adv.panel.win.shell.sync()
 
     def _sync_align_button(self):
