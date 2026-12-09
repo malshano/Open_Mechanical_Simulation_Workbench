@@ -692,6 +692,7 @@ def _union_bbox(bbs):
 ZONE_CELLS = {"quick": 36, "coarse": 48, "medium": 64, "fine": 96, "very_fine": 128}  # facets round a moving zone
 # cells across narrow fluid gaps (fin channels) and across a rotor radius in the wake, per preset
 SOLID_STUDIES = ("heat_conduction", "vibration_modal", "static_structural", "topology_optimization", "aeroelastic_flutter")  # solid-only domains (no air)
+REPEATABLE_MESH_STUDIES = ("topology_optimization",)  # meshed on one thread: the same setup gives the same mesh (see task_mesh)
 GAP_CELLS = {"quick": 4, "coarse": 6, "medium": 8, "fine": 10, "very_fine": 12}
 WAKE_CELLS = {"quick": 5, "coarse": 5, "medium": 8, "fine": 11, "very_fine": 15}
 # cells across the smallest solid feature (arm / boom diameter) for external aerodynamics
@@ -1315,7 +1316,10 @@ def task_mesh(job: dict) -> dict:
     gmsh.option.setNumber("Mesh.Algorithm3D", int(ms.get("algorithm3d", 10)))  # HXT
     gmsh.option.setNumber("Mesh.Optimize", 1)
     gmsh.option.setNumber("Mesh.OptimizeNetgen", 1)
-    gmsh.option.setNumber("General.NumThreads", 0)
+    # (all cores; but the threaded mesher does not make the same mesh twice, and an optimised shape follows its mesh: two studies set up alike gave different shapes.
+    # A topology optimisation is meshed on one thread, which is repeatable and, at the sizes the optimiser takes, about as quick)
+    threads = 1 if study in REPEATABLE_MESH_STUDIES else 0
+    gmsh.option.setNumber("General.NumThreads", threads)
 
     fields = gmsh.model.mesh.field
     wall_faces = [f["id"] for f in faces if f["kind"] not in ("farfield", "enclosure")]
@@ -1572,7 +1576,7 @@ def task_mesh(job: dict) -> dict:
         if merged:
             gmsh.option.setNumber("General.NumThreads", 1)
         gmsh.model.mesh.generate(2)
-        gmsh.option.setNumber("General.NumThreads", 0)
+        gmsh.option.setNumber("General.NumThreads", threads)
 
     progress(0.15, "Meshing surfaces")
     surfaces()

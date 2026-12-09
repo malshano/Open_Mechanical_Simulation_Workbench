@@ -201,22 +201,30 @@ def build(mesh: dict, body_props: dict, bcs: list, design_bodies=None, keep_laye
                     fixed[int(3 * nd + k)] = float(v) * 1e-3
         elif kind in ("frictionless_support", "symmetry"):
             n_support += 1
-            nn = np.zeros((len(p), 3))
-            for col in range(3):
-                np.add.at(nn, tr[:, col], n_hat * A[:, None])
-            nn = nn[nodes]
-            nn /= np.maximum(np.linalg.norm(nn, axis=1), 1e-300)[:, None]
-            axis = np.argmax(np.abs(nn), axis=1)
-            along = np.abs(nn[np.arange(len(nn)), axis]) > 0.999
-            if kind == "symmetry" and along.all() and len(set(axis.tolist())) == 1:  # (the project's symmetry plane: the filter sees the mirror image; a roller is not a mirror)
-                ax0 = int(axis[0])
-                coord = p[nodes, ax0]
-                if np.ptp(coord) < 1e-6 * max(float(np.ptp(p, axis=0).max()), 1e-30):
-                    planes.append((ax0, float(coord.mean())))
-            for nd, k in zip(nodes[along], axis[along]):          # (a plane across an axis: that one displacement is held, exactly)
-                fixed[int(3 * nd + k)] = 0.0
-            if (~along).any():                                     # (a tilted or curved face: held by a stiff penalty)
-                pen.append((nodes[~along], nn[~along]))
+            # normals are worked out for each CAD face on its own (as the static solver does): a node on the edge between two faces of one condition must be
+            # held along BOTH normals; one normal averaged over the two faces (a diagonal) left it free to slide along the edge
+            tsel = ts[sel]
+            tol = 1e-6 * max(float(np.ptp(p, axis=0).max()), 1e-30)
+            for fid in np.unique(tsel):
+                mk = tsel == fid
+                nodes_f = np.unique(tr[mk].ravel())
+                nn = np.zeros((len(p), 3))
+                for col in range(3):
+                    np.add.at(nn, tr[mk][:, col], n_hat[mk] * A[mk][:, None])
+                nn = nn[nodes_f]
+                nn /= np.maximum(np.linalg.norm(nn, axis=1), 1e-300)[:, None]
+                axis = np.argmax(np.abs(nn), axis=1)
+                along = np.abs(nn[np.arange(len(nn)), axis]) > 0.999
+                if kind == "symmetry" and along.all() and len(set(axis.tolist())) == 1:  # (the project's symmetry plane: the filter sees the mirror image; a roller is not a mirror)
+                    ax0 = int(axis[0])
+                    coord = p[nodes_f, ax0]
+                    at = float(coord.mean())
+                    if np.ptp(coord) < tol and not any(a == ax0 and abs(x - at) < tol for a, x in planes):   # (two faces in one plane: one mirror, not two)
+                        planes.append((ax0, at))
+                for nd, k in zip(nodes_f[along], axis[along]):          # (a plane across an axis: that one displacement is held, exactly)
+                    fixed[int(3 * nd + k)] = 0.0
+                if (~along).any():                                     # (a tilted or curved face: held by a stiff penalty)
+                    pen.append((nodes_f[~along], nn[~along]))
         elif kind == "keep_solid":                                 # (no force, no support: only the material next to these faces stays)
             pass
         else:                                                      # force or pressure

@@ -131,3 +131,17 @@ def test_the_check_runs_at_several_thresholds_and_lists_what_cannot_be_checked(b
     ck = _wait(pr.topopt_check(0.999999, sweep=True))
     assert ck["threshold"] == 0.7 and len(ck["sweep"]) == 4 and "error" in ck["sweep"][-1]
     assert "sweep" not in _wait(pr.topopt_check(0.5))
+
+
+def test_two_studies_set_up_alike_get_the_same_mesh(bracket, P):
+    """Issue #76: the threaded mesher did not make the same mesh twice, so two runs of one setup gave different shapes."""
+    pr, holes, front = bracket
+    meshes = []
+    for study in (pr, P.create_project("Again", "topology_optimization")):
+        if study is not pr:
+            _wait(study.import_step(EXAMPLES / "camera_mount.step"))
+        study.set_mesh(preset="coarse")
+        _wait(study.generate_mesh())
+        meshes.append(study.load_mesh())
+    for key in ("nodes", "tets", "tris", "tri_surf"):
+        assert np.array_equal(meshes[0][key], meshes[1][key]), key
