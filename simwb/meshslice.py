@@ -37,6 +37,17 @@ def cell_centres(nodes: np.ndarray, tets: np.ndarray, split: np.ndarray, axis: i
     return np.where(split, x[t[:, 3]], x[t].mean(1))
 
 
+def inside(nodes, tets, split, axis: int, pos: float, style: str) -> float:
+    """pos moved in to the first cut that shows something: the low end of the slider gives the first cells, as the high end gives the last
+    (nothing lies on the low side of the plane at the very end of the mesh). Flat: just past the end face. Whole cells: the first cell centre."""
+    x = np.asarray(nodes)[:, axis]
+    if not len(x):
+        return pos
+    lo, hi = float(x.min()), float(x.max())
+    first = float(cell_centres(nodes, tets, split, axis).min()) if style == "whole" else lo + 1e-6 * (hi - lo)
+    return max(pos, first)
+
+
 def flat_cut(nodes, tets, tris, tri_cell, split, axis: int, pos: float) -> dict:
     """The part of a mesh on the low side of the plane x[axis] = pos, cut exactly there.
 
@@ -44,8 +55,11 @@ def flat_cut(nodes, tets, tris, tri_cell, split, axis: int, pos: float) -> dict:
     split_mask. A node on the plane counts as above it, so a face that lies in the plane belongs to the cell below only.
 
     Returns points (the nodes and then the points made on the plane), tris (the cut face first, then what is left of the outer surface), cells (the
-    tetrahedron of each triangle), src (the row of `tris` each came from, -1 on the cut face), n_cut (triangles of the cut face) and lines (index pairs:
-    the outlines of the cells, on the cut face and on the outer surface; the splitting of cells into pieces is not among them)."""
+    tetrahedron of each triangle), src (the row of `tris` each came from, -1 on the cut face), n_cut (triangles of the cut face) and lines (index pairs,
+    the outlines to draw).
+    On the cut face the outlines are the real faces of the cells: a hex or prism cell has one outline, not the lines of its pieces. On the outer
+    surface they are the edges of the stored surface triangles, so the diagonals of the quadrilateral faces of hex-dominant and layered meshes show
+    there, as in the view without a cut."""
     nodes = np.asarray(nodes, float)
     tets, tris = np.asarray(tets, np.int64), np.asarray(tris, np.int64).reshape(-1, 3)
     tri_cell, split = np.asarray(tri_cell, np.int64), np.asarray(split, bool)

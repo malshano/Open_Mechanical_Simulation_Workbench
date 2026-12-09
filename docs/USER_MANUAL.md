@@ -271,6 +271,7 @@ To put a condition on part of a face, draw a **face patch** on it first (section
 3. Look inside with a cut: **Cut through the mesh** (or **Section** above the 3D view), X, Y or Z, then move the slider.
    - **Flat cut** (default): the cells are cut at the plane. The cut face is flat. Each cell shows its outline and colour.
    - **Whole cells**: keeps whole cells whose centre is on one side. True cell shapes; the face is uneven.
+   - The two buttons are in the **Section** bar above the 3D view (the one on show is lit), and again under the cut slider in the panel.
    - Section 15.5 gives the details. The **mesh metrics** view shows only the cells below a quality you choose, on the CAD, and zooms to the worst.
 4. Local control:
    - **Face sizing**: cell size on chosen faces.
@@ -1000,7 +1001,8 @@ layers** - and **Generate mesh**.
     - Tetrahedral, wall-layer and hex-dominant meshes (including polyhedra) are all cut this way. The polygon is the section of the cell: it can be small where the plane only clips a corner.
     - The outside of the mesh is clipped at the same plane.
   - **Whole cells**: keeps every whole cell whose centre is below the plane. Use it to see true cell shapes. Cells stick out past the plane.
-  - **Show cells below** and a click on a histogram bar or budget band show those cells only, on the whole mesh (no cut).
+  - The same two buttons are in the **Section** bar above the 3D view. They are grey (with the reason in the tip) when no cut is open, and while **Show cells below** or a click on a histogram bar or budget band shows only some cells: those are drawn whole, with no cut.
+  - The two ends of the slider both show cells: the low end shows the first layer of cells, the high end the last.
   - The assistant's action is `mesh.view` (`cut`, `position`, `style`: `flat` or `whole`).
 - **Export** (end of the Mesh step, once there is a mesh): **Mesh report (HTML)** and **Mesh report (PDF)** write the same report: the verdict and remarks, the statistics, the settings the mesh was made
   with, the cell budget as a table with bars, the findings, a histogram of each metric (cell size, aspect ratio, size jump, volume, quality) in the colours of the 3D view, four cuts through the mesh (across

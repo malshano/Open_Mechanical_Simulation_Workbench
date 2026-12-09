@@ -6,7 +6,7 @@ The bars only hold widgets and send signals; what a button does to the study liv
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QButtonGroup, QCheckBox, QFileDialog, QLabel, QPushButton, QSlider, QWidget
+from PySide6.QtWidgets import QButtonGroup, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QPushButton, QSlider, QWidget
 
 from .flow import FlowLayout
 from .ids import wid
@@ -95,6 +95,7 @@ class SectionBar(QWidget):
     moved = Signal(int)               # 0..1000 while it is dragged (only the value label follows)
     playToggled = Signal(bool)
     hideAirToggled = Signal(bool)
+    styleChosen = Signal(str)         # Mesh step: "flat" (cells cut at the plane) or "whole" (whole cells)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -137,6 +138,24 @@ class SectionBar(QWidget):
         self.play.setShortcut(KEYS["play"])
         self.play.toggled.connect(self.playToggled.emit)
         row.addWidget(self.play)
+        self.style_btns: dict = {}                    # (Mesh step only: how the cut is made; the panel has the same choice)
+        self.style_grp = QButtonGroup(self)
+        self.style_grp.setExclusive(True)
+        self.style_box = QWidget()                    # (the two buttons are one item of the row: they wrap together)
+        sb = QHBoxLayout(self.style_box)
+        sb.setContentsMargins(0, 0, 0, 0)
+        sb.setSpacing(4)
+        for key, text in (("flat", "Flat cut"), ("whole", "Whole cells")):
+            b = wid(QPushButton(text), f"viewbar.section.{key}")
+            b.setObjectName("viewbtn")
+            b.setCheckable(True)
+            b.setChecked(key == "flat")
+            self.style_grp.addButton(b)
+            b.clicked.connect(lambda _=False, k=key: self.styleChosen.emit(k))
+            sb.addWidget(b)
+            self.style_btns[key] = b
+        self.style_box.setVisible(False)
+        row.addWidget(self.style_box)
         self.hide_air = wid(QCheckBox("Hide air"), "viewbar.section.hide_air")
         self.hide_air.setToolTip("Draw only the solid parts; untick to see the air and the field in it")
         self.hide_air.toggled.connect(self.hideAirToggled.emit)
@@ -158,6 +177,20 @@ class SectionBar(QWidget):
                              else f"Choose X, Y or Z first: play sweeps the plane through the model ({KEYS['play']})")
         if not on:
             self.value.setText("")
+
+    TIPS = {"flat": "Cut the cells at the plane: a flat cut face with the outline and colour of each cell",
+            "whole": "Keep whole cells whose centre is on one side of the plane: true cell shapes, with an uneven face"}
+
+    def set_styles(self, style: str | None, why: str = ""):
+        """Mesh step: show the buttons (None hides them), tick the one in use, and grey them with the reason when the choice has no effect."""
+        self.style_box.setVisible(style is not None)
+        for k, b in self.style_btns.items():
+            b.setEnabled(not why)
+            b.setToolTip(why or self.TIPS[k])
+            if style is not None and b.isChecked() != (k == style):
+                self.style_grp.blockSignals(True)
+                b.setChecked(k == style)
+                self.style_grp.blockSignals(False)
 
     def set_pos(self, v: int):
         self.slider.blockSignals(True)

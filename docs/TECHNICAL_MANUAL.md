@@ -370,6 +370,8 @@ An optional mesher for `external_aero` (`mesh.method == "hex"`, set with `set_me
 - Concave cells of a snapped mesh can have a display tetrahedron that is inside out: its piece of the section lies over a neighbour's (a few 1e-5 of the area on a quick box mesh).
 - **Whole** (`ResultSet.clip_tris` with `meshslice.cell_centres`): the tetrahedra whose CELL centre is below the plane, so split cells stay whole.
 - The Results step's section is not changed (it still keeps whole cells).
+- `meshslice.inside` moves a position at the very low end of the mesh in to the first cut that shows cells (flat: just past the end face; whole: the first cell centre), so the two ends of the slider behave alike.
+- The choice is also in the Section bar (`SectionBar.styleChosen`, `viewbar.section.flat` / `.whole`; `shell.sync_section` follows the panel; `view.section` returns `style` in the Mesh step). `MeshPanel.style_usable()` gives the reason when it has no effect (no cut, or a cells-below / histogram view).
 - Tested in `tests/test_mesh_cut.py`.
 
 ### Mesh report and the slice renderer (`simwb/meshreport.py`, `simwb/qt/panels/mesh_report.py`)

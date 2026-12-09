@@ -261,3 +261,43 @@ def test_the_mesh_step_cuts_flat_and_offers_whole_cells(ctl, solved):  # noqa: F
     assert c.win.view.overlay_info["cut_style"] == "flat"
     c.do("mesh.view", {"cut": "off"})
     assert "cut_style" not in c.win.view.overlay_info and not pn.style_box.isEnabled()
+
+
+def test_both_ends_of_the_slider_show_something(workspace, tmp_path, monkeypatch):
+    pr = hex_project(workspace, tmp_path, monkeypatch)
+    for style in ("flat", "whole"):
+        low = pr.mesh_view("x", 0.0, False, None, "size", None, style)
+        high = pr.mesh_view("x", XS[-1], False, None, "size", None, style)
+        assert low["n_tris"] > 0 and high["n_tris"] > 0 and low["min"] > 0, style
+    tri, _ = cut_face(pr.mesh_view("x", 0.0, False, None, "size"))
+    assert area(tri) == pytest.approx(YS[-1] * ZS[-1], rel=1e-5) and tri[:, :, 0].max() < XS[1] * 1e-3       # (the first layer of cells, just past the end face)
+
+
+def test_the_choice_is_in_the_section_bar_in_sight_and_follows_the_panel(ctl, solved):  # noqa: F811
+    c = open_mesh(ctl, solved)
+    c.do("window.resize", {"width": 1366, "height": 768})
+    c.do("mesh.view", {"cut": "x", "position": 0.5})
+    c._settle()
+    w, bar = c.win, c.win.view.secbar
+    assert bar.style_btns["flat"].isEnabled() and bar.style_btns["flat"].isChecked()
+    for k, b in bar.style_btns.items():
+        assert b.isVisibleTo(w) and b.text() in ("Flat cut", "Whole cells")
+        r = b.mapTo(w, b.rect().topLeft())
+        assert 0 <= r.y() and r.y() + b.height() <= w.height() and r.x() + b.width() <= w.width(), (k, r, w.size())     # (on the screen, no scrolling)
+        assert w.view.rect().contains(b.mapTo(w.view, b.rect().center()))                                                 # (and in the 3D view)
+    assert c.do("view.section")["result"]["style"] == "flat"
+    c.widget_do("viewbar.section.whole", "click")                                       # (the bar drives the panel and the picture)
+    assert w.panels["mesh"].cut_style == "whole" and w.view.overlay_info["cut_style"] == "whole"
+    assert bar.style_btns["whole"].isChecked() and w.panels["mesh"].style_btns["whole"].isChecked()
+    c.do("mesh.view", {"style": "flat"})                                                # (the panel, or the assistant, drives the bar)
+    assert bar.style_btns["flat"].isChecked() and not bar.style_btns["whole"].isChecked()
+    w.panels["mesh"].poor_chk.setChecked(True)                                          # (cells below a quality are drawn whole, with no cut)
+    c._settle()
+    assert not bar.style_btns["flat"].isEnabled() and not w.panels["mesh"].style_box.isEnabled()
+    assert "without a cut" in bar.style_btns["flat"].toolTip() and "without a cut" in w.panels["mesh"].style_btns["flat"].toolTip()
+    w.panels["mesh"].poor_chk.setChecked(False)
+    c._settle()
+    assert bar.style_btns["flat"].isEnabled() and w.panels["mesh"].style_box.isEnabled()
+    c.do("mesh.view", {"cut": "off"})
+    c._settle()
+    assert not bar.style_btns["flat"].isEnabled() and "Choose X, Y or Z" in bar.style_btns["flat"].toolTip()

@@ -4718,6 +4718,7 @@ class Project:
                 d["zone_lines"] = m["nodes"][e].astype(np.float32).ravel().tolist()
             return d
         ax, split = "xyz".index(clip_axis), meshslice.split_mask(m)
+        clip_pos = meshslice.inside(m["nodes"], m["tets"], split, ax, float(clip_pos), cut_style)
         if cut_style == "whole":
             tris, cells = rs.clip_tris(ax, float(clip_pos), hide_regions=hide, centres=meshslice.cell_centres(m["nodes"], m["tets"], split, ax))
             d = paint(tris, cells)

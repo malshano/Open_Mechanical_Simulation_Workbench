@@ -372,11 +372,9 @@ class MeshPanel(_Panel):
         self.slider.valueChanged.connect(lambda x: self._set(frac=x / 1000))
         self.v.addWidget(self.slider)
         self.style_box, self.style_grp, self.style_btns = _seg([("flat", "Flat cut"), ("whole", "Whole cells")], "flat", prefix="mesh.cut_style")
-        for k, tip in (("flat", "Cut the cells at the plane: a flat cut face with the outline and colour of each cell"),
-                       ("whole", "Keep whole cells whose centre is on one side of the plane: true cell shapes, with an uneven face")):
-            self.style_btns[k].setToolTip(tip)
+        for k in self.style_btns:
             self.style_btns[k].clicked.connect(lambda _=False, k=k: self._set(cut_style=k))
-        self.style_box.setEnabled(False)
+        self._sync_style()
         self.v.addWidget(self.style_box)
         self.cut_hint = _muted("A cut shows the cells inside (colour by Cell size).")
         self.v.addWidget(self.cut_hint)
@@ -471,12 +469,33 @@ class MeshPanel(_Panel):
         if kw.get("color") == "layers" and not self.axis and "axis" not in kw:
             self._default_cut()                 # (the layers lie on the walls: they are seen in a cut through the object, so open one)
         self.slider.setEnabled(bool(self.axis))
-        self.style_box.setEnabled(bool(self.axis))
+        self._sync_style()
         if "color" in kw:
             self._hists(self.hist_h.isVisibleTo(self) or self.mv.isVisibleTo(self))      # (the cells of a band belong to the metric they were chosen in)
         self.changed.emit()
         if "color" in kw:
             self.draw_marks()                   # (the shell that previews the layers is not drawn beside the real ones)
+
+    STYLE_TIPS = {"flat": "Cut the cells at the plane: a flat cut face with the outline and colour of each cell",
+                  "whole": "Keep whole cells whose centre is on one side of the plane: true cell shapes, with an uneven face"}
+
+    def style_usable(self) -> str:
+        """"" when the way of cutting (flat or whole cells) is in use, else why it is not."""
+        if not self.axis:
+            return "Choose X, Y or Z first: a cut is open"
+        if self.poor_on or self.mv.band:
+            return "Not used while only some cells are shown (Show cells below, or a bar of a histogram): they are drawn whole, without a cut"
+        return ""
+
+    def _sync_style(self):
+        """Flat cut / Whole cells: usable with a cut and all the cells; the tips say why not; the view's Section bar follows."""
+        why = self.style_usable()
+        self.style_box.setEnabled(not why)
+        for k, b in self.style_btns.items():
+            b.setToolTip(why or self.STYLE_TIPS[k])
+        shell = getattr(self.win, "shell", None)
+        if shell is not None:
+            shell.sync_section()
 
     def _default_cut(self):
         try:
@@ -508,6 +527,7 @@ class MeshPanel(_Panel):
                 self.color_btns[metric].setChecked(True)
         self._hists(True)
         self.budget.mark(self.mv.request() if self.mv.band and self.mv.band[0] == "size" else None)
+        self._sync_style()
         self.changed.emit()
 
     def highlight(self, metric: str, lo: float, hi: float):
@@ -609,6 +629,7 @@ class MeshPanel(_Panel):
             self.mv.clear()                                 # (only one choice of cells is shown at a time)
         self.poor_zoom.setEnabled(on)
         self.poor_zoom.setToolTip("Look at the poorest cell" if on else "Switch on 'Show cells below' first")
+        self._sync_style()
         self.changed.emit()
 
     def _poor_thr(self):
@@ -791,7 +812,7 @@ class MeshPanel(_Panel):
         self.poor_zoom.setEnabled(bool(s) and self.poor_on)
         self.poor_zoom.setToolTip("Look at the poorest cell" if self.poor_on else "Switch on 'Show cells below' first")
         self.slider.setEnabled(bool(self.axis))
-        self.style_box.setEnabled(bool(self.axis))
+        self._sync_style()
         if not (self.poor_on and s):
             self.poor_info.setText("")          # (when they are shown, the window writes how many cells are below the threshold)
         self.draw_marks()

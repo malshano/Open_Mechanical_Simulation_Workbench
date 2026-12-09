@@ -259,6 +259,17 @@ class Shell(QObject):
         s.moved.connect(lambda v: self._value_label(v))
         s.playToggled.connect(self._play_toggled)
         s.hideAirToggled.connect(self._hide_air_toggled)
+        s.styleChosen.connect(self._style_chosen)
+
+    def sync_section(self):
+        """The section bar follows the panel of the step (a choice made in the panel, or by the assistant)."""
+        if getattr(self, "_ext", None) is not None:
+            self._sync_section()
+
+    def _style_chosen(self, style: str):
+        t = self._target()
+        if t is not None and t.get("styles"):
+            t["styles"][style].click()                  # (the panel's own button: its handler redraws)
 
     def _target(self) -> dict | None:
         """The panel controls the section bar works: the Results step (the section) or the Mesh step (the cut)."""
@@ -269,7 +280,7 @@ class Shell(QObject):
                     "air": p.hide_air if f.get("study") == "cht_enclosure" else None}
         if w.step == "mesh" and f.get("mesh") in ("ready", "stale"):
             p = w.panels["mesh"]
-            return {"kind": "mesh", "btns": p.cut_btns, "slider": p.slider, "air": None}
+            return {"kind": "mesh", "btns": p.cut_btns, "slider": p.slider, "air": None, "styles": p.style_btns, "style": p.cut_style, "style_why": p.style_usable()}
         return None
 
     def section_state(self) -> dict:
@@ -279,6 +290,7 @@ class Shell(QObject):
             return {"visible": False}
         axis = next((k for k, b in t["btns"].items() if k and b.isChecked()), "")
         return {"visible": True, "kind": t["kind"], "axis": axis, "position": t["slider"].value() / 1000, "value": s.value.text(),
+                **({"style": t["style"]} if t.get("styles") else {}),
                 "playing": self._play.isActive(), "hide_air": None if t["air"] is None else t["air"].isChecked()}
 
     def _sync_section(self):
@@ -300,6 +312,7 @@ class Shell(QObject):
             s.set_pos(t["slider"].value())
         if not axis and self._play.isActive():
             self._stop_play()
+        s.set_styles(t["style"] if t.get("styles") else None, t.get("style_why", ""))
         s.hide_air.setVisible(t["air"] is not None)
         if t["air"] is not None and s.hide_air.isChecked() != t["air"].isChecked():
             s.hide_air.blockSignals(True)
