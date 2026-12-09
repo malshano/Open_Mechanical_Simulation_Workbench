@@ -291,6 +291,9 @@ def _enclosed_cells(tets, barrier_tris, guess):
 FLAT_PLATE_CF = 0.058    # turbulent flat plate, Cf = 0.058 Re^-0.2: the one constant of the layer sizing and of every y+ estimate
 
 
+LAYER_PROBLEM_FIX = "Set layers to 0, use the laminar model, or set the first layer."
+
+
 def wall_layer_problem(first, delta, size, y_plus, zones=False) -> str | None:
     """Why the automatic first layer of a wall-function model is of no use on this body, or None. A wall function reads the first cell inside the
     boundary layer: a first layer thicker than the whole boundary layer `delta` is of no use (a slow flow or a small body). `size`: the smallest
@@ -301,7 +304,7 @@ def wall_layer_problem(first, delta, size, y_plus, zones=False) -> str | None:
         return None
     mm = lambda v: f"{v * 1000:.0f}" if v >= 0.1 else f"{v * 1000:.3g}"  # noqa: E731
     head = f"Flow too slow for wall functions: y+ {y_plus:g} needs a {mm(first)} mm first layer"
-    fix = "Set layers to 0, use the laminar model, or set the first layer."
+    fix = LAYER_PROBLEM_FIX
     if size and first >= size:
         return f"{head}; the body is {mm(size)} mm. No layers will be made. {fix}"
     return f"{head}; the boundary layer is only {mm(delta)} mm. {fix}"
@@ -975,7 +978,8 @@ relaxationFactors
     if n_lay:
         g = float(lay.get("growth", 1.2))
         # automatic first layer: y+ ~ 30 for the wall-function models, a resolved boundary layer when laminar
-        first = layer_plan(V, L, nu, s.get("turbulence", "kOmegaSST"), n_lay, g, project.get("moving_zones") or [],
+        from ... import meshadvisor
+        first = layer_plan(V, meshadvisor.flow_length(project, info), nu, s.get("turbulence", "kOmegaSST"), n_lay, g, project.get("moving_zones") or [],
                            lay.get("first"), lay.get("y_plus"), rotors=bool(rotors))["first"]
         if lay.get("clamp"):
             # (#33) all the layers together fit inside a share (half) of the local thickness of the body on most of the wall: fewer layers, or a thinner one

@@ -128,7 +128,10 @@ def test_the_recipe_recommends_no_layers_and_says_why():
     an = ma.analyse({"settings": BAR_SETTINGS}, [], BAR)
     rc = ma.recipe(an, "quick")
     assert rc["layers"]["n"] == 0 and "No layers will be made" in rc["layers"]["problem"] and "y+ 40" in rc["layers"]["problem"]
-    assert any(rc["layers"]["problem"] in r for r in rc["rationale"])
+    said = [r for r in rc["rationale"] if "Flow too slow" in r]
+    assert len(said) == 1 and said[0].count("No layers will be made") == 1                 # (said once)
+    assert "Set layers to 0" not in said[0] and "Wall layers: none" not in said[0]          # (the recipe sets 0 layers: it does not ask for them)
+    assert "laminar model or set the first layer" in said[0]
 
 
 def test_the_layer_result_gives_the_flow_as_the_reason_not_the_mesh():

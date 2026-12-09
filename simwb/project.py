@@ -3863,6 +3863,21 @@ class Project:
                 "clamp": meta.get("layer_clamp"),
                 "seconds": round(time.time() - t0, 1)}
 
+    def _layer_plan(self) -> dict | None:
+        """cases.layer_plan of the layer settings now, as the run works it out (the length along the flow: meshadvisor.flow_length), or None without layers
+        or without a flow. The one plan of the layer readouts, the advisor and the layer step."""
+        from . import meshadvisor
+        from .solvers.openfoam import cases
+
+        d = self.data
+        ly, se, info = d["mesh"].get("layers") or {}, d["settings"], d["geometry"].get("info") or {}
+        n = int(ly.get("n") or 0)
+        if self.study != "external_aero" or n <= 0 or float(se.get("speed") or 0) <= 0 or not info:
+            return None
+        fl = materials.get_fluid(se.get("fluid", "air"))
+        return cases.layer_plan(float(se.get("speed") or 0), meshadvisor.flow_length(d, info), fl["mu"] / fl["rho"], se.get("turbulence", "kOmegaSST"), n,
+                                float(ly.get("growth", 1.2)), d.get("moving_zones") or [], ly.get("first"), ly.get("y_plus"), rotors=bool(d.get("rotors")))
+
     def _wall_layer_problem(self, first_mm: float | None = None) -> str | None:
         """cases.wall_layer_problem for the layers set now; `first_mm`: the first layer the layer step really used (a clamp can make it thinner)."""
         from .solvers.openfoam import cases
@@ -3873,9 +3888,7 @@ class Project:
             n = int(ly.get("n") or 0)
             if self.study != "external_aero" or n <= 0:
                 return None
-            fl = materials.get_fluid(se.get("fluid", "air"))
-            pl = cases.layer_plan(float(se.get("speed") or 0), float(info["ref_length"]), fl["mu"] / fl["rho"], se.get("turbulence", "kOmegaSST"), n,
-                                  float(ly.get("growth", 1.2)), d.get("moving_zones") or [], ly.get("first"), ly.get("y_plus"), rotors=bool(d.get("rotors")))
+            pl = self._layer_plan()
             bb = np.asarray(info["parts_bbox"], float)
             return cases.wall_layer_problem(first_mm / 1000 if first_mm else pl["first"], pl["delta"], float((bb[3:] - bb[:3]).min()),
                                             pl["y_plus"], bool(d.get("moving_zones")))
@@ -3899,10 +3912,8 @@ class Project:
         if V <= 0 or L <= 0:
             return None
         try:
-            fl = materials.get_fluid(se.get("fluid", "air"))
             g = float(ly.get("growth", 1.2))
-            pl = cases.layer_plan(V, L, fl["mu"] / fl["rho"], se.get("turbulence", "kOmegaSST"), n, g, d.get("moving_zones") or [], ly.get("first"), ly.get("y_plus"),
-                                  rotors=bool(d.get("rotors")))
+            pl = self._layer_plan()
             ck = ly["clamp"]
             th = layermesh.wall_thickness(self.faces(), self.study, L, 1.5 * pl["total"] / float(ck["fraction"]))
             return layermesh.clamp_layers(pl["first"], g, n, th, float(ck["fraction"]), float(ck["coverage"]))
@@ -4091,6 +4102,12 @@ class Project:
         an = meshadvisor.analyse(self.data, self.faces(), info)
         m = self.data["mesh"]
         rec = meshadvisor.recipe(an, m.get("preset", "medium"), m.get("growth"))
+        pl = self._layer_plan()                                   # (the layers the run will use: the recipe says what it recommends, and what the user's own come to)
+        if pl:
+            ul = m.get("layers") or {}
+            first_set = bool(ul.get("first"))
+            meshadvisor.own_layers(rec, {"n": pl["n"], "first_mm": pl["first"] * 1000, "y_plus": ul.get("y_plus") or pl["y_plus"], "first_set": first_set,
+                                         "own": first_set or bool(ul.get("y_plus")), "problem": self._wall_layer_problem()})
         keep = ("length", "span", "depth", "feature", "thin", "reynolds", "boundary_layer", "speed", "flow", "domain", "turbulence")
         out = {"analysis": {k: an.get(k) for k in keep}, "recipe": rec, "smart": bool(m.get("smart")), "scorecard": None}
         st = m.get("stats") or {}

@@ -175,7 +175,8 @@ def make_plan(data: dict, faces: list, info: dict, surf2patch: dict, patches: li
 
     lay = ms.get("layers") or {}
     n_lay = int(lay.get("n") or 0)
-    lp = cases.layer_plan(V, L, nu, s.get("turbulence", "kOmegaSST"), n_lay, float(lay.get("growth", 1.2)),
+    from ... import meshadvisor
+    lp = cases.layer_plan(V, meshadvisor.flow_length(data, info), nu, s.get("turbulence", "kOmegaSST"), n_lay, float(lay.get("growth", 1.2)),
                           data.get("moving_zones") or [], lay.get("first"), lay.get("y_plus"), rotors=bool(data.get("rotors"))) if n_lay else None
     first = lp["first"] if lp else 0.0
 

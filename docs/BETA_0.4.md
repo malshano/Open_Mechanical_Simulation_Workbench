@@ -15,6 +15,9 @@ The first test version after 0.4.0. It fixes eight issues of the Mesh step, flow
   - Without rotors, the stream keeps its direction at every speed above 0. Below 0.1 m/s the wake box was put under the body.
   - The first wall layer and the y+ readouts use the real speed.
   - If the flow is too slow for wall functions, the layer summary, the advisor and the layer result say so, in plain words.
+  - The layer summary, the advisor, the scorecard and the run use one length: the length of the body along the flow. Before, the summary used the largest side of the body.
+  - After **Use the recommended setup**, the advisor says "Your layers are kept" for layers you set by hand. It shows the slow-flow warning only for the layers the run will use.
+  - In Simple mode the Mesh step shows the advisor and its slow-flow text. The wall-layer settings and their readouts are in Expert mode only.
 - **Stop when forces settle.** The smallest limit now scales with the dynamic pressure and the area. A tiny force (a small cylinder at Re 40) no longer counts as settled while it still changes.
 - **Vibration (#66).** A free-free part solves on fine meshes (checked from 4,900 to 42,800 cells). The rigid-body motions are taken out of the eigen-solver.
 - **CalculiX (#68).** One frictionless support can have faces with different axis directions. A tilted or curved face is still refused, and the message names it.
