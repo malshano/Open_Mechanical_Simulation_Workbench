@@ -1299,7 +1299,8 @@ class ResultsPanel(_Panel):
         g = lambda kg: fmt_num(round(kg * 1000, 1)) + " g"          # noqa: E731
         kept, stiff = t.get("mass_fraction") or 0.0, t.get("stiffness_kept") or 0.0
         target = t.get("mass_target") or 0.0
-        off = f" (target {100 * target:.0f} %)" if target and abs(kept - target) > MASS_TOL else ""
+        missed = target and t.get("optimiser") != "beso" and abs(kept - target) > MASS_TOL    # (beso removes whole elements: it ends near the target, not on it)
+        off = f" (target {100 * target:.0f} %)" if missed else ""
         pct = f"{100 * kept:.1f}" if off else f"{100 * kept:.0f}"          # (one decimal when the target is missed: 39.6 must not read as 40)
         lay.addWidget(wid(_note(f"A stiff shape: {pct} % of the mass{off} ({g(t.get('mass_kg_kept') or 0)} of {g(t.get('mass_kg_solid') or 0)}), "
                                 f"{100 * stiff:.0f} % of the stiffness (estimate). A concept: stress is not checked.",

@@ -1157,8 +1157,8 @@ shows its own stress (the stress jumps there in reality).
    - Thin members come and go with the threshold: do not rely on a figure that changes much between the rows.
    - A threshold that cannot be checked is listed with the reason. It takes a few times as long as one check, and does not use CalculiX.
 8. **Save as STL…** writes the shape at the threshold as a binary STL in millimetres, for CAD or 3D printing. The faces the optimiser made are smoothed, as in the 3D view. The part's own faces keep their form; the line where a cut meets them is smoothed. Pieces that float are included: look at them first.
-   - Smoothing keeps the volume: each piece is within 0.5 % of the volume of its elements, thin members too.
-   - A thin member that cannot keep its volume is smoothed less.
+   - Smoothing keeps the volume: each separate piece is within 0.5 % of the volume of its elements, thin pieces too.
+   - A piece that cannot keep its volume is smoothed less.
 9. **Save as STEP…** saves the shape as a STEP file (mm). The file is large: one flat face for each triangle.
    - After **Save as STL…** or **Save as STEP…**, the status bar gives the volume of the file and its change from the kept material.
 10. **Keep this shape…** adds the shape to the design as a solid shape. See "Keep shapes".
