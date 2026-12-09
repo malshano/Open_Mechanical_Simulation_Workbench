@@ -301,3 +301,26 @@ def test_the_choice_is_in_the_section_bar_in_sight_and_follows_the_panel(ctl, so
     c.do("mesh.view", {"cut": "off"})
     c._settle()
     assert not bar.style_btns["flat"].isEnabled() and "Choose X, Y or Z" in bar.style_btns["flat"].toolTip()
+
+
+def test_whole_cells_start_with_the_first_full_row_not_one_cell():
+    """At the low end of the slider a whole-cell cut on a tetrahedral mesh kept one cell (the lowest centre): a speck. It keeps the first row."""
+    nodes, tets = tet_grid(XS, YS, ZS)
+    split = meshslice.split_mask({"tets": tets})
+    for axis, xs in ((0, XS), (1, YS), (2, ZS)):
+        pos = meshslice.inside(nodes, tets, split, axis, 0.0, "whole")
+        centres = meshslice.cell_centres(nodes, tets, split, axis)
+        first_slab = nodes[tets].mean(1)[:, axis] < xs[1]                                   # (the cells of the first row of the grid)
+        kept = centres <= pos
+        assert first_slab.sum() > 1 and kept[first_slab].all(), axis                        # (the whole row is there, not one cell)
+        assert kept.sum() < 2 * first_slab.sum() and pos < xs[1] * 1.5 + 1e-12              # (and not far into the mesh)
+    far = meshslice.inside(nodes, tets, split, 0, XS[-1] * 0.9, "whole")
+    assert far == XS[-1] * 0.9                                                              # (a plane inside the mesh is left where it is)
+    assert meshslice.inside(nodes, tets, split, 0, 0.0, "flat") == pytest.approx(1e-6 * XS[-1])
+
+
+def test_whole_cells_at_the_low_end_show_a_row_in_the_view(workspace, tmp_path):
+    pr, nodes, tets = tet_project(workspace, tmp_path)
+    low = pr.mesh_view("x", 0.0, False, None, "size", None, "whole")
+    one = len(tets[meshslice.cell_centres(nodes, tets, meshslice.split_mask({"tets": tets}), 0) <= 0.2e-3])      # (what the first centre alone would keep)
+    assert low["n_tris"] > 4 * max(one, 1) and low["n_tris"] > 20

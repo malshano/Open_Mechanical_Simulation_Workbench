@@ -107,6 +107,8 @@ class SectionBar(QWidget):
         lab.setObjectName("h")
         lab.setToolTip("Cut the model with a plane to see the inside")
         row.addWidget(lab)
+        self._lock = ""                               # (why the bar is greyed: "" when it is in use)
+        self._styles: tuple = (None, "", "")          # (what set_styles was last given)
         self.btns: dict = {}
         self.grp = QButtonGroup(self)
         self.grp.setExclusive(True)
@@ -156,6 +158,10 @@ class SectionBar(QWidget):
             self.style_btns[key] = b
         self.style_box.setVisible(False)
         row.addWidget(self.style_box)
+        self.style_note = wid(QLabel(""), "viewbar.section.note")      # (why the two buttons are grey: one short line, only while they are)
+        self.style_note.setObjectName("muted")
+        self.style_note.setVisible(False)
+        row.addWidget(self.style_note)
         self.hide_air = wid(QCheckBox("Hide air"), "viewbar.section.hide_air")
         self.hide_air.setToolTip("Draw only the solid parts; untick to see the air and the field in it")
         self.hide_air.toggled.connect(self.hideAirToggled.emit)
@@ -163,26 +169,48 @@ class SectionBar(QWidget):
         row.addWidget(self.hide_air)
         self.set_axis("")
 
+    def set_locked(self, why: str):
+        """Grey the whole bar with the reason (the model stands in for the mesh while faces are picked: a cut would do nothing); "" gives it back
+        with the state it had (the axis, the position and the style are not touched)."""
+        if why == self._lock:
+            return
+        self._lock = why
+        for k, b in self.btns.items():
+            b.setEnabled(not why)
+            b.setToolTip(why or ("No section" if not k else f"Cut across the {k.upper()} axis: the plane is moved with the slider"))
+        self.set_axis(next((k for k, b in self.btns.items() if k and b.isChecked()), ""))
+        self.set_styles(*self._styles)
+
+    def locked(self) -> str:
+        return self._lock
+
     def set_axis(self, axis: str):
         """Show the chosen axis (without sending a signal), enable what needs one, and say why when it is not usable."""
         b = self.btns.get(axis, self.btns[""])
         self.grp.blockSignals(True)
         b.setChecked(True)
         self.grp.blockSignals(False)
-        on = bool(axis)
+        on = bool(axis) and not self._lock
         self.slider.setEnabled(on)
         self.play.setEnabled(on)
-        self.slider.setToolTip("Where the plane cuts the model, from one end to the other" if on else "Choose X, Y or Z first: the slider moves the plane")
-        self.play.setToolTip(_tip("Sweep the plane through the model, from one end to the other (press again to stop)", "play") if on
-                             else f"Choose X, Y or Z first: play sweeps the plane through the model ({KEYS['play']})")
-        if not on:
+        self.slider.setToolTip(self._lock or ("Where the plane cuts the model, from one end to the other" if axis else "Choose X, Y or Z first: the slider moves the plane"))
+        self.play.setToolTip(self._lock or (_tip("Sweep the plane through the model, from one end to the other (press again to stop)", "play") if axis
+                                            else f"Choose X, Y or Z first: play sweeps the plane through the model ({KEYS['play']})"))
+        if not axis:
             self.value.setText("")
 
     TIPS = {"flat": "Cut the cells at the plane: a flat cut face with the outline and colour of each cell",
             "whole": "Keep whole cells whose centre is on one side of the plane: true cell shapes, with an uneven face"}
 
-    def set_styles(self, style: str | None, why: str = ""):
-        """Mesh step: show the buttons (None hides them), tick the one in use, and grey them with the reason when the choice has no effect."""
+    def set_styles(self, style: str | None, why: str = "", short: str = ""):
+        """Mesh step: show the buttons (None hides them), tick the one in use, and grey them with the reason when the choice has no effect: the
+        reason is the tooltip, and its short form (default: the same) stands beside the buttons."""
+        self._styles = (style, why, short)
+        if self._lock:
+            why = short = self._lock
+        short = (short or why) if style is not None else ""
+        self.style_note.setText(short)
+        self.style_note.setVisible(bool(short))
         self.style_box.setVisible(style is not None)
         for k, b in self.style_btns.items():
             b.setEnabled(not why)

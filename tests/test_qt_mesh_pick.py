@@ -312,11 +312,12 @@ def test_the_bar_sizes_the_picked_faces(meshed, monkeypatch):
     (a, ra), (b, rb) = two_rays(c)
     click(c, ra, monkeypatch)
     click(c, rb, monkeypatch)
-    assert second_button(c) == "Size them" and "press Size them" in hint(c) and main_button(c) == "Done"
+    assert second_button(c) == "Size picked faces" and "press Size picked faces" in hint(c) and main_button(c) == "Done"
     c.widget_do("view.banner.button2", "click")
     c._settle()
     refs = c.engine.state()["mesh"]["refinements"]
-    assert sorted(refs[0]["faces"]) == sorted([a, b]) and c.win.panels["mesh"].picking_faces and second_button(c) == ""
+    assert sorted(refs[0]["faces"]) == sorted([a, b]) and c.win.panels["mesh"].picking_faces
+    assert second_button(c) == "Regenerate mesh" and "out of date" in hint(c)          # (nothing picked, the mesh is old: the bar has the button for it)
 
 
 def test_the_out_of_date_note_regenerates_and_esc_does_not(meshed, monkeypatch):
@@ -343,6 +344,108 @@ def test_simple_mode_ends_the_picking(meshed):
         mode.set_simple(True)
         c._settle()
         mp = c.win.panels["mesh"]
-        assert not mp.model_wanted() and overlay(c) == "Cell quality" and "Size them" not in hint(c)
+        assert not mp.model_wanted() and overlay(c) == "Cell quality" and "Size picked faces" not in hint(c)
     finally:
         mode.set_simple(False)
+
+
+def test_the_regenerate_button_in_the_pick_bar_ends_the_picking_and_makes_the_mesh(meshed, monkeypatch):
+    c = meshed
+    c.widget_do("mesh.part.pick_faces", "set", True)
+    c.widget_do("mesh.part.add", "click")                                          # (a sizing from the panel: the mesh is out of date)
+    c._settle()
+    mp = c.win.panels["mesh"]
+    assert mp.picking_faces and second_button(c) == "Regenerate mesh" and main_button(c) == "Done" and "out of date" in hint(c)
+    made = []
+    monkeypatch.setattr(c.engine, "generate_mesh", lambda: made.append(1))
+    c.widget_do("view.banner.button2", "click")
+    c._settle()
+    assert made == [1] and not mp.picking_faces and not model_shown(c)             # (picking ended; the mesh is what is shown again)
+    # faces picked and a stale mesh: the sizing comes first, the mesh after it
+    monkeypatch.undo()
+    c.widget_do("mesh.part.pick_faces", "set", True)
+    c._settle()
+    a, ra = ray_to(c)
+    click(c, ra, monkeypatch)
+    assert second_button(c) == "Size picked faces" and "out of date" not in hint(c)
+
+
+def test_the_section_bar_is_grey_while_faces_are_picked_and_comes_back_as_it_was(meshed):
+    c = meshed
+    w, mp, bar = c.win, c.win.panels["mesh"], c.win.view.secbar
+    c.do("mesh.view", {"cut": "y", "position": 0.3, "style": "whole"})
+    c._settle()
+    c.widget_do("mesh.part.pick_faces", "set", True)
+    c._settle()
+    assert bar.isVisibleTo(w) and bar.locked() == "Not used while you pick faces"
+    live = [*bar.btns.values(), bar.slider, bar.play, *bar.style_btns.values()]
+    assert not any(x.isEnabled() for x in live) and all("pick faces" in x.toolTip() for x in live)
+    assert bar.btns["y"].isChecked() and bar.style_btns["whole"].isChecked() and bar.style_note.text() == "Not used while you pick faces"
+    assert not mp.cut_box.isEnabled() and not mp.slider.isEnabled() and not mp.style_box.isEnabled()
+    for call, args in (("mesh.view", {"cut": "x"}), ("mesh.view", {"position": 0.7}), ("mesh.view", {"style": "flat"}),
+                       ("view.section", {"axis": "x"}), ("view.section", {"position": 0.7})):
+        with pytest.raises(ValueError, match="picking is on"):                    # (said plainly; the picking goes on, the cut is not changed)
+            c.do(call, args)
+    assert mp.picking_faces and mp.axis == "y" and abs(mp.frac - 0.3) < 1e-9 and mp.cut_style == "whole"
+    assert c.do("view.section")["result"]["locked"] == "Not used while you pick faces"
+    c.widget_do("mesh.part.pick_faces", "set", False)
+    c._settle()
+    assert bar.locked() == "" and all(x.isEnabled() for x in [*bar.btns.values(), bar.slider, bar.play, *bar.style_btns.values()])
+    assert bar.btns["y"].isChecked() and bar.style_btns["whole"].isChecked() and abs(bar.slider.value() - 300) <= 1 and not bar.style_note.isVisibleTo(bar)
+    assert mp.cut_box.isEnabled() and mp.slider.isEnabled() and mp.style_box.isEnabled() and "locked" not in c.do("view.section")["result"]
+    c.do("mesh.view", {"cut": "x"})                                                # (usable again)
+    assert mp.axis == "x"
+
+
+def test_picking_a_part_greys_the_section_bar_too(meshed):
+    c = meshed
+    bar = c.win.view.secbar
+    c.do("mesh.view", {"cut": "z"})
+    c.widget_do("mesh.part.pick_3d", "set", True)
+    c._settle()
+    assert bar.locked() == "Not used while you pick a part" and not bar.btns["x"].isEnabled()
+    c.do("view.hint_button")                                                       # Cancel
+    c._settle()
+    assert bar.locked() == "" and bar.btns["x"].isEnabled() and bar.btns["z"].isChecked()
+
+
+def test_the_style_buttons_say_why_they_are_grey_in_sight(meshed):
+    c = meshed
+    bar = c.win.view.secbar
+    c.do("mesh.view", {"cut": "off"})
+    c._settle()
+    assert not bar.style_btns["flat"].isEnabled() and bar.style_btns["flat"].toolTip() == "Choose X, Y or Z to open a cut"
+    assert bar.style_note.isVisibleTo(bar) and bar.style_note.text() == "Choose X, Y or Z to open a cut"
+    c.do("mesh.view", {"cut": "x"})
+    c._settle()
+    assert bar.style_btns["flat"].isEnabled() and not bar.style_note.isVisibleTo(bar)
+
+
+def test_a_sizing_that_names_its_faces_does_not_repeat_the_count(meshed, monkeypatch):
+    c = meshed
+    c.widget_do("mesh.part.pick_faces", "set", True)
+    c._settle()
+    (a, ra), (b, rb) = two_rays(c)
+    click(c, ra, monkeypatch)
+    click(c, rb, monkeypatch)
+    assert c.widget_do("mesh.part.add_selected")["text"] == "＋ Size picked faces (2)"      # (the bar says Size picked faces: the same action)
+    c.widget_do("mesh.part.add_selected", "click")
+    c._settle()
+    adv = c.win.panels["mesh"].adv
+    r = c.engine.state()["mesh"]["refinements"][0]
+    assert "faces" in adv._title(r).lower() and adv._lists_faces(r)
+    assert not adv._lists_faces({"faces": list(range(9)), "part": "bracket"}) and not adv._lists_faces({"faces": list(range(9))})
+
+
+def test_view_pick_face_while_picking_never_changes_the_step(meshed):
+    """A grader once saw the window on Geometry after view.pick_face: nothing in the pick path goes to a step (only opening a study does)."""
+    c = meshed
+    c.widget_do("mesh.part.pick_faces", "set", True)
+    c._settle()
+    ids = [f["id"] for f in c.engine.project().faces()]
+    air = [f["id"] for f in c.engine.project().faces() if f.get("kind") in ("farfield", "enclosure")]
+    for fid in [ids[0], ids[0], ids[-1], 99999, *air[:1]]:                         # (a face, the same again, the last, none, the air volume)
+        c.do("view.pick_face", {"id": fid})
+        c.do("view.pick_face", {"id": fid, "add": True})
+        c._settle()
+        assert c.win.step == "mesh" and c.win.panels["mesh"].picking_faces

@@ -174,6 +174,7 @@ class MeshPanel(_Panel):
             b.setChecked(on)
             b.blockSignals(False)
         self.adv._sig = None
+        self.apply_cut_lock()
         self.engine.changed.emit()
         if redraw:
             self._view_changed()
@@ -200,6 +201,7 @@ class MeshPanel(_Panel):
             b.blockSignals(True)
             b.setChecked(on)
             b.blockSignals(False)
+        self.apply_cut_lock()
         if redraw:
             self._view_changed()
         if self.win is not None:
@@ -479,20 +481,49 @@ class MeshPanel(_Panel):
     STYLE_TIPS = {"flat": "Cut the cells at the plane: a flat cut face with the outline and colour of each cell",
                   "whole": "Keep whole cells whose centre is on one side of the plane: true cell shapes, with an uneven face"}
 
-    def style_usable(self) -> str:
-        """"" when the way of cutting (flat or whole cells) is in use, else why it is not."""
-        if not self.axis:
-            return "Choose X, Y or Z first: a cut is open"
-        if self.poor_on or self.mv.band:
-            return "Not used while only some cells are shown (Show cells below, or a bar of a histogram): they are drawn whole, without a cut"
+    def cut_lock(self) -> str:
+        """"" when a cut can be changed, else why not: while faces or a part are picked the model stands in for the mesh, and a cut would end the picking
+        without a word. The cut controls (here and in the view's Section bar) are grey, and keep what they had."""
+        if self.picking_faces:
+            return "Not used while you pick faces"
+        if getattr(self, "picking_part", False):
+            return "Not used while you pick a part"
+        if self.adv.xform.aligning:
+            return "Not used while you pick a face"
         return ""
 
-    def _sync_style(self):
-        """Flat cut / Whole cells: usable with a cut and all the cells; the tips say why not; the view's Section bar follows."""
+    def style_reason(self) -> tuple[str, str]:
+        """("", "") when the way of cutting (flat or whole cells) is in use, else (why, the same in a few words)."""
+        lock = self.cut_lock()
+        if lock:
+            return lock, lock
+        if not self.axis:
+            return "Choose X, Y or Z to open a cut", "Choose X, Y or Z to open a cut"
+        if self.poor_on or self.mv.band:
+            return ("Not used while only some cells are shown (Show cells below, or a bar of a histogram): they are drawn whole, without a cut",
+                    "Not used while only some cells are shown")
+        return "", ""
+
+    def style_usable(self) -> str:
+        """"" when the way of cutting (flat or whole cells) is in use, else why it is not."""
+        return self.style_reason()[0]
+
+    def apply_cut_lock(self):
+        """The cut controls of the panel follow the lock (the view's Section bar follows through the shell)."""
+        lock = self.cut_lock()
+        self.cut_box.setEnabled(not lock)
+        self.slider.setEnabled(bool(self.axis) and not lock)
+        for k, b in self.cut_btns.items():
+            b.setToolTip(lock or ("No cut: the outside of the mesh" if not k else f"Cut the mesh across the {k.upper()} axis (move the cut with the slider)"))
+        self.slider.setToolTip(lock or "Where the cut is, from one end of the mesh to the other")
         why = self.style_usable()
         self.style_box.setEnabled(not why)
         for k, b in self.style_btns.items():
             b.setToolTip(why or self.STYLE_TIPS[k])
+
+    def _sync_style(self):
+        """Flat cut / Whole cells: usable with a cut and all the cells; the tips say why not; the view's Section bar follows."""
+        self.apply_cut_lock()
         shell = getattr(self.win, "shell", None)
         if shell is not None:
             shell.sync_section()

@@ -1226,6 +1226,9 @@ class Control(QObject):
         return {"body_id": body_id, "material": need.currentText()}
 
     def _mesh_view(self, color, cut, position, style=None):
+        lock = self.win.panels["mesh"].cut_lock()
+        if lock and (cut is not None or position is not None or style):
+            raise ValueError(f"{lock}: picking is on, so the cut is greyed. End the picking first (Done under the 3D view, or mesh.part.pick_faces off), then change the cut")
         if color:
             self._click(f"mesh.color.{color}")
         if cut is not None:
